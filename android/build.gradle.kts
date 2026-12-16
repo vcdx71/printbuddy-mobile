@@ -20,6 +20,7 @@ subprojects {
     // not compiled against an older API than the app.
     // Registered BEFORE evaluationDependsOn (which evaluates the projects).
     afterEvaluate {
+        if (project.name == "wear") return@afterEvaluate
         extensions.findByName("android")?.let { ext ->
             (ext as com.android.build.gradle.BaseExtension).apply {
                 val current = compileSdkVersion
@@ -44,7 +45,9 @@ subprojects {
     }
 }
 subprojects {
-    project.evaluationDependsOn(":app")
+    if (project.name != "wear") {
+        project.evaluationDependsOn(":app")
+    }
 }
 
 tasks.register<Delete>("clean") {
