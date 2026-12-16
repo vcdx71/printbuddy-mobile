@@ -49,7 +49,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,7 +59,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import coil3.ColorImage
 import coil3.ImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.asImage
+import coil3.compose.AsyncImagePreviewHandler
+import coil3.compose.LocalAsyncImagePreviewHandler
+import tech.printbuddy.mobile.R
 import tech.printbuddy.mobile.phone.data.model.AmsTray
 import tech.printbuddy.mobile.phone.data.model.AmsUnit
 import tech.printbuddy.mobile.phone.data.model.ArchiveStats
@@ -100,6 +108,34 @@ import tech.printbuddy.mobile.phone.ui.theme.AccentPreset
 import tech.printbuddy.mobile.phone.ui.theme.PrintbuddyPhoneTheme
 
 private const val PHONE_BG = 0xFF0A0F12
+
+@OptIn(ExperimentalCoilApi::class)
+@Composable
+private fun PreviewTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val handler = remember(context) {
+        AsyncImagePreviewHandler { request ->
+            val resId = when (request.data.toString()) {
+                "preview://gv_box" -> R.drawable.preview_gv_box
+                "preview://gv_drypod" -> R.drawable.preview_gv_drypod
+                "preview://gv_rack" -> R.drawable.preview_gv_rack
+                "preview://gv_hook" -> R.drawable.preview_gv_hook
+                "preview://gv_carousel" -> R.drawable.preview_gv_carousel
+                "preview://print_bin" -> R.drawable.preview_print_bin
+                "preview://print_skadis" -> R.drawable.preview_print_skadis
+                "preview://printer_x1c" -> R.drawable.preview_printer_x1c
+                "preview://printer_a1mini" -> R.drawable.preview_printer_a1mini
+                "preview://printer_voron" -> R.drawable.preview_printer_voron
+                else -> null
+            }
+            resId?.let { ContextCompat.getDrawable(context, it)?.asImage() }
+                ?: ColorImage(0xFF161E24.toInt())
+        }
+    }
+    CompositionLocalProvider(LocalAsyncImagePreviewHandler provides handler) {
+        PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN, content = content)
+    }
+}
 
 private data class PreviewTab(val label: String, val icon: ImageVector)
 
@@ -156,9 +192,9 @@ private val sampleA1Ams = AmsUnit(
 )
 
 private val samplePrinters = listOf(
-    Printer(id = 1, name = "Studio X1C", model = "X1C", provider = PrinterProvider.BAMBU),
-    Printer(id = 2, name = "Bench A1 Mini", model = "A1 Mini", provider = PrinterProvider.BAMBU),
-    Printer(id = 3, name = "Voron 2.4 350", model = "Voron 2.4", provider = PrinterProvider.MAINSAIL, hasExternalCamera = true),
+    Printer(id = 1, name = "Studio X1C", model = "X1C", provider = PrinterProvider.BAMBU, hasCustomImage = true, customImageFilename = "preview://printer_x1c"),
+    Printer(id = 2, name = "Bench A1 Mini", model = "A1 Mini", provider = PrinterProvider.BAMBU, hasCustomImage = true, customImageFilename = "preview://printer_a1mini"),
+    Printer(id = 3, name = "Voron 2.4 350", model = "Voron 2.4", provider = PrinterProvider.MAINSAIL, hasExternalCamera = true, hasCustomImage = true, customImageFilename = "preview://printer_voron"),
 )
 
 private val sampleX1cStatus = PrinterStatus(
@@ -180,6 +216,7 @@ private val sampleX1cStatus = PrinterStatus(
     ams = listOf(sampleX1cAms),
     wifiSignal = -48,
     trayNow = 0,
+    coverUrl = "preview://print_bin",
     chamberLightSupported = true,
 )
 
@@ -224,7 +261,7 @@ private val sampleA1Plug = SmartPlugReading(
 @Preview(name = "Printers Dashboard", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun PrintersDashboardPreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             topBar = {
@@ -331,7 +368,7 @@ fun PrintersDashboardPreview() {
 @Preview(name = "Printer Detail", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun PrinterDetailPreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             topBar = {
@@ -454,7 +491,7 @@ fun PrinterDetailPreview() {
 @Preview(name = "Print Queue", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun QueuePreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         val items = listOf(
             QueueItem(
                 id = 101,
@@ -464,6 +501,7 @@ fun QueuePreview() {
                 printerName = "Studio X1C",
                 libraryFileId = 42,
                 libraryFileName = "Gridfinity 4x2 Deep Bin",
+                libraryFileThumbnail = "preview://print_bin",
                 printTimeSeconds = 11_400,
                 filamentUsedGrams = 148.5,
                 filamentType = "PLA",
@@ -477,7 +515,8 @@ fun QueuePreview() {
                 printerId = 1,
                 printerName = "Studio X1C",
                 libraryFileId = 43,
-                libraryFileName = "Gridfinity 4x2 Latch Lid",
+                libraryFileName = "Gridfinity Rugged Box (5x4)",
+                libraryFileThumbnail = "preview://gv_box",
                 printTimeSeconds = 10_200,
                 filamentUsedGrams = 132.0,
                 filamentType = "PLA",
@@ -491,6 +530,7 @@ fun QueuePreview() {
                 targetModel = "X1C",
                 libraryFileId = 51,
                 libraryFileName = "Skadis Hex Driver Rack",
+                libraryFileThumbnail = "preview://print_skadis",
                 printTimeSeconds = 5_700,
                 filamentUsedGrams = 64.2,
                 filamentType = "PETG",
@@ -575,7 +615,7 @@ fun QueuePreview() {
 @Preview(name = "GyroidVault", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun GyroidVaultPreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         val context = LocalContext.current
         val imageLoader = remember(context) { ImageLoader.Builder(context).build() }
         val models = listOf(
@@ -584,6 +624,7 @@ fun GyroidVaultPreview() {
                 name = "Gridfinity Rugged Box (5x4)",
                 description = "Parametric latched storage case with gasket groove.",
                 categoryName = "Organization",
+                thumbnailPath = "preview://gv_box",
                 fileCount = 4,
                 fileTypes = listOf("3mf", "stl"),
                 printCount = 12,
@@ -595,6 +636,7 @@ fun GyroidVaultPreview() {
                 name = "AMS Silica Dry Pod v3",
                 description = "Snap-fit desiccant pods with hygrometer window for AMS.",
                 categoryName = "Printer Mods",
+                thumbnailPath = "preview://gv_drypod",
                 fileCount = 3,
                 fileTypes = listOf("3mf"),
                 printCount = 8,
@@ -605,6 +647,7 @@ fun GyroidVaultPreview() {
                 name = "Modular 10-Inch Rack Shelf",
                 description = "Ventilated 1U mini-PC and switch tray with cable tie slots.",
                 categoryName = "Homelab",
+                thumbnailPath = "preview://gv_rack",
                 fileCount = 6,
                 fileTypes = listOf("3mf", "step"),
                 printCount = 5,
@@ -615,6 +658,7 @@ fun GyroidVaultPreview() {
                 name = "Under-Desk Headphone Hook",
                 description = "No-supports curved clamp for 20–38 mm desks.",
                 categoryName = "Desk",
+                thumbnailPath = "preview://gv_hook",
                 fileCount = 2,
                 fileTypes = listOf("3mf", "stl"),
                 printCount = 3,
@@ -624,6 +668,7 @@ fun GyroidVaultPreview() {
                 name = "Hex-Bit Driver Carousel",
                 description = "36-bit rotating magnetic stand with print-in-place bearing.",
                 categoryName = "Workshop",
+                thumbnailPath = "preview://gv_carousel",
                 fileCount = 3,
                 fileTypes = listOf("3mf"),
                 printCount = 9,
@@ -674,7 +719,7 @@ fun GyroidVaultPreview() {
                     items(models) { model ->
                         ModelCard(
                             model = model,
-                            thumbnailUrl = null,
+                            thumbnailUrl = model.thumbnailPath,
                             imageLoader = imageLoader,
                             isImported = model.id == 1 || model.id == 5,
                             onClick = {},
@@ -690,7 +735,7 @@ fun GyroidVaultPreview() {
 @Preview(name = "Filaments", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun FilamentsPreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         val spools = listOf(
             FilamentSpool(
                 id = 1,
@@ -832,7 +877,7 @@ fun FilamentsPreview() {
 @Preview(name = "Statistics", widthDp = 412, heightDp = 915, showBackground = true, backgroundColor = PHONE_BG)
 @Composable
 fun StatsPreview() {
-    PrintbuddyPhoneTheme(darkTheme = true, accentPreset = AccentPreset.CYAN) {
+    PreviewTheme {
         val dailyCounts = listOf(
             2, 1, 3, 0, 4, 2, 1, 0, 3, 5,
             2, 1, 2, 0, 4, 3, 6, 2, 1, 3,

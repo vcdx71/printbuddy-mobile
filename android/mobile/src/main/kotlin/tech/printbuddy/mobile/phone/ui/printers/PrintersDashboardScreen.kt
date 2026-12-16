@@ -71,10 +71,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -939,10 +942,19 @@ private fun ActivePrintStrip(
     session: Session?,
     is24Hour: Boolean,
 ) {
+    val isPreview = LocalInspectionMode.current
+    val context = LocalContext.current
+    val previewLoader = remember(isPreview, context) {
+        if (isPreview) ImageLoader.Builder(context).build() else null
+    }
     val printTitle = activePrintTitle(status) ?: "Printing"
     val coverKey = status.coverUrl ?: printTitle
-    val coverUrl = remember(session, printerId, coverKey) {
-        session?.printers?.coverUrl(printerId)?.takeIf { it.isNotBlank() }
+    val coverUrl = remember(session, isPreview, printerId, coverKey) {
+        when {
+            session != null -> session.printers.coverUrl(printerId).takeIf { it.isNotBlank() }
+            isPreview -> status.coverUrl?.takeIf { it.isNotBlank() }
+            else -> null
+        }
     }
     var coverFailed by remember(coverUrl, coverKey) { mutableStateOf(false) }
     val etaText = formatRemainingAndEta(status, is24Hour)
@@ -960,11 +972,12 @@ private fun ActivePrintStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (coverUrl != null && !coverFailed && session != null) {
+            val activeLoader = session?.imageLoader ?: previewLoader
+            if (coverUrl != null && !coverFailed && activeLoader != null) {
                 AsyncImage(
                     model = coverUrl,
                     contentDescription = printTitle,
-                    imageLoader = session.imageLoader,
+                    imageLoader = activeLoader,
                     contentScale = ContentScale.Crop,
                     onError = { coverFailed = true },
                     modifier = Modifier

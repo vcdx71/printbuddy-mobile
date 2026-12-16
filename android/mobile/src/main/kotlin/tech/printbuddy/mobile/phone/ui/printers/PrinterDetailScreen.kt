@@ -89,6 +89,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -1109,14 +1112,20 @@ internal fun DetailHeaderCard(
     onClearPlate: () -> Unit,
     onOpenQueue: () -> Unit,
 ) {
+    val isPreview = LocalInspectionMode.current
+    val context = LocalContext.current
+    val previewLoader = remember(isPreview, context) {
+        if (isPreview) ImageLoader.Builder(context).build() else null
+    }
     val badge = printerStatusBadge(status, hmsCatalog::describe)
     val printTitle = activePrintTitle(status)
     val coverKey = status?.coverUrl ?: printTitle.orEmpty()
-    val coverUrl = remember(session, printer.id, coverKey, status?.isJobActive) {
-        if (status?.isJobActive == true && session != null) {
-            session.printers.coverUrl(printer.id).takeIf { it.isNotBlank() }
-        } else {
-            null
+    val coverUrl = remember(session, isPreview, printer.id, coverKey, status?.isJobActive) {
+        when {
+            status?.isJobActive != true -> null
+            session != null -> session.printers.coverUrl(printer.id).takeIf { it.isNotBlank() }
+            isPreview -> status.coverUrl?.takeIf { it.isNotBlank() }
+            else -> null
         }
     }
     var coverFailed by remember(coverUrl, coverKey) { mutableStateOf(false) }
@@ -1138,7 +1147,8 @@ internal fun DetailHeaderCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (coverUrl != null && !coverFailed && session != null) {
+                val activeLoader = session?.imageLoader ?: previewLoader
+                if (coverUrl != null && !coverFailed && activeLoader != null) {
                     Box(
                         modifier = Modifier
                             .size(72.dp)
@@ -1148,7 +1158,7 @@ internal fun DetailHeaderCard(
                         AsyncImage(
                             model = coverUrl,
                             contentDescription = printTitle ?: printer.name,
-                            imageLoader = session.imageLoader,
+                            imageLoader = activeLoader,
                             contentScale = ContentScale.Crop,
                             onError = { coverFailed = true },
                             modifier = Modifier.fillMaxSize(),

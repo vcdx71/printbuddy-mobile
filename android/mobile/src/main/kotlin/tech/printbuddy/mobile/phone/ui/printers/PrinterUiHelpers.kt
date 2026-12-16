@@ -23,10 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import tech.printbuddy.mobile.phone.Session
@@ -294,12 +297,18 @@ internal fun PrinterAvatar(
     imageRevision: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val isPreview = LocalInspectionMode.current
+    val context = LocalContext.current
+    val previewLoader = remember(isPreview, context) {
+        if (isPreview) ImageLoader.Builder(context).build() else null
+    }
     val version = resolveImageVersion(printer.customImageFilename, imageRevision)
-    val imageUrl = remember(session, printer.id, version, printer.hasCustomImage) {
-        if (printer.hasCustomImage && session != null) {
-            session.printers.imageUrl(printer.id, version).takeIf { it.isNotBlank() }
-        } else {
-            null
+    val imageUrl = remember(session, isPreview, printer.id, version, printer.hasCustomImage) {
+        when {
+            !printer.hasCustomImage -> null
+            session != null -> session.printers.imageUrl(printer.id, version).takeIf { it.isNotBlank() }
+            isPreview -> printer.customImageFilename?.takeIf { it.isNotBlank() }
+            else -> null
         }
     }
     var loaded by remember(imageUrl) { mutableStateOf(false) }
@@ -323,11 +332,12 @@ internal fun PrinterAvatar(
                     modifier = Modifier.size(size * 0.46f),
                 )
             }
-            if (imageUrl != null && !failed && session != null) {
+            val activeLoader = session?.imageLoader ?: previewLoader
+            if (imageUrl != null && !failed && activeLoader != null) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = printer.name,
-                    imageLoader = session.imageLoader,
+                    imageLoader = activeLoader,
                     contentScale = ContentScale.Crop,
                     onSuccess = { loaded = true },
                     onError = { failed = true },

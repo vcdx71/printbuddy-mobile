@@ -84,10 +84,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -1135,8 +1137,13 @@ internal fun ActiveQueueCard(
     onRequestDelete: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val thumbUrl = remember(session, item.archiveId, item.archiveDeleted, item.archiveThumbnail, item.libraryFileId, item.libraryFileThumbnail) {
-        session?.let { queueThumbnailUrl(it, item) }
+    val isPreview = LocalInspectionMode.current
+    val thumbUrl = remember(session, isPreview, item.archiveId, item.archiveDeleted, item.archiveThumbnail, item.libraryFileId, item.libraryFileThumbnail) {
+        when {
+            session != null -> queueThumbnailUrl(session, item)
+            isPreview -> item.libraryFileThumbnail?.takeIf { it.isNotBlank() }
+            else -> null
+        }
     }
     val swatches = remember(item.filamentColor) { parseSwatchList(item.filamentColor) }
     val timeLabel = remember(item.scheduledTime, item.createdAt, is24Hour) {
@@ -1800,11 +1807,17 @@ private fun QueueThumbnail(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size((sizeDp * 0.42f).dp),
         )
-        if (!url.isNullOrBlank() && session != null) {
+        val isPreview = LocalInspectionMode.current
+        val context = LocalContext.current
+        val previewLoader = remember(isPreview, context) {
+            if (isPreview) ImageLoader.Builder(context).build() else null
+        }
+        val activeLoader = session?.imageLoader ?: previewLoader
+        if (!url.isNullOrBlank() && activeLoader != null) {
             AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
-                imageLoader = session.imageLoader,
+                imageLoader = activeLoader,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
