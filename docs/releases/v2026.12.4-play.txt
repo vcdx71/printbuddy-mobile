@@ -1,0 +1,3 @@
+• Rebuilt the Wear OS app in native Kotlin + Wear Compose Material 3 (no Flutter engine): ~95% smaller release APK (3.5 MiB vs 75.3 MiB), faster startup, and smooth native rotary crown scrolling.
+• Added a live Wear OS camera viewer with MJPEG streaming, 5-second snapshot fallback, Fit/Fill toggle, and double-tap/pinch/crown zoom.
+• Full feature parity (controls, HMS faults, smart plugs, queue & AMS mapping, Ongoing Activity, 9 languages) with automatic server profile migration.
