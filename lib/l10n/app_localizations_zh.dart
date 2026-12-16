@@ -12108,4 +12108,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ofdbErrFailed => 'Open Filament Database 查询失败';
+
+  @override
+  String get editPrinterImageSection => '打印机图片';
+
+  @override
+  String get editPrinterImageUpload => '选择图片';
+
+  @override
+  String get editPrinterImageReplace => '更换图片';
+
+  @override
+  String get editPrinterImageRemove => '移除图片';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle => '移除打印机图片？';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody => '仪表板将重新显示默认的打印机图标。';
+
+  @override
+  String get editPrinterImageUploaded => '打印机图片已更新';
+
+  @override
+  String get editPrinterImageRemoved => '打印机图片已移除';
+
+  @override
+  String get editPrinterImageTooLarge => '图片过大（最大 10 MB）';
+
+  @override
+  String get editPrinterImagePickFailed => '无法打开图片选择器';
+
+  @override
+  String get editPrinterImageErrType => '不支持的图片格式';
 }

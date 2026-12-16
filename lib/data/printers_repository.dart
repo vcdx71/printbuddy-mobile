@@ -14,6 +14,7 @@ import '../core/models/printer_create.dart';
 import '../core/models/printer_diagnostic.dart';
 import '../core/models/printer_status.dart';
 import '../core/models/wled_config.dart';
+import 'streamed_download.dart';
 
 /// Why creating a printer failed — mapped to a localized message in the UI.
 /// Kept separate from [AppErrorCode] because the create flow needs the server's
@@ -86,6 +87,13 @@ class PrintersRepository {
     _serverVersion,
   );
 
+  /// Whether the server stores per-printer custom photos (`custom_image_filename`,
+  /// Printbuddy).
+  late final customImageCapability = ObservedCapability(
+    ServerFeature.printerCustomImage,
+    _serverVersion,
+  );
+
   /// Whether the server holds the jobs of a user without
   /// `queue:start_unreviewed` for review (#1620). Every daily of the cycle
   /// reports `1.2.6b1`, so no version can answer, and nothing on the queue
@@ -114,6 +122,11 @@ class PrintersRepository {
     if (body.isNotEmpty) {
       printerProvidersCapability.observe(
         present: body.any((r) => r is Map && r.containsKey('provider')),
+      );
+      customImageCapability.observe(
+        present: body.any(
+          (r) => r is Map && r.containsKey(PrinterKey.customImageFilename),
+        ),
       );
     }
     return parseJsonList(body, Printer.fromJson);
@@ -252,6 +265,32 @@ class PrintersRepository {
     );
     return Printer.fromJson(res.data!);
   });
+
+  /// Uploads or replaces a printer's custom image (`POST /printers/{id}/image`,
+  /// Printbuddy; requires `printers:update`).
+  Future<Printer> uploadPrinterImage(
+    int printerId, {
+    required String filePath,
+    required String filename,
+  }) => guardKeepingDetail(() async {
+    final res = await postFile<Map<String, dynamic>>(
+      _dio,
+      Endpoints.printerImage(printerId),
+      filePath: filePath,
+      filename: filename,
+    );
+    return Printer.fromJson(res.data ?? const <String, dynamic>{});
+  });
+
+  /// Removes a printer's custom image (`DELETE /printers/{id}/image`,
+  /// Printbuddy; requires `printers:update`).
+  Future<Printer> deletePrinterImage(int printerId) =>
+      guardKeepingDetail(() async {
+        final res = await _dio.delete<Map<String, dynamic>>(
+          Endpoints.printerImage(printerId),
+        );
+        return Printer.fromJson(res.data ?? const <String, dynamic>{});
+      });
 
   /// Replaces [printerId]'s WLED mapping, sending nothing else, as the web
   /// does. A 422 is a URL the server refuses (credentials, a scheme other than

@@ -12787,4 +12787,40 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get ofdbErrFailed => 'Vyhledávání v Open Filament Database selhalo';
+
+  @override
+  String get editPrinterImageSection => 'Obrázek tiskárny';
+
+  @override
+  String get editPrinterImageUpload => 'Vybrat obrázek';
+
+  @override
+  String get editPrinterImageReplace => 'Změnit obrázek';
+
+  @override
+  String get editPrinterImageRemove => 'Odebrat obrázek';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle => 'Odebrat obrázek tiskárny?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'Na přehledu se znovu zobrazí výchozí ikona tiskárny.';
+
+  @override
+  String get editPrinterImageUploaded => 'Obrázek tiskárny byl aktualizován';
+
+  @override
+  String get editPrinterImageRemoved => 'Obrázek tiskárny byl odebrán';
+
+  @override
+  String get editPrinterImageTooLarge =>
+      'Obrázek je příliš velký (maximálně 10 MB)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Nepodařilo se otevřít výběr obrázku';
+
+  @override
+  String get editPrinterImageErrType => 'Nepodporovaný formát obrázku';
 }

@@ -4832,5 +4832,16 @@
   "ofdbVariantCount": "{count, plural, =1{1 kolor} few{{count} kolory} other{{count} kolorów}}",
   "ofdbFilamentCount": "{count, plural, =1{1 filament} few{{count} filamenty} other{{count} filamentów}}",
   "ofdbErrUnavailable": "Open Filament Database jest teraz nieosiągalna",
-  "ofdbErrFailed": "Wyszukiwanie w Open Filament Database nie powiodło się"
+  "ofdbErrFailed": "Wyszukiwanie w Open Filament Database nie powiodło się",
+  "editPrinterImageSection": "Zdjęcie drukarki",
+  "editPrinterImageUpload": "Wybierz zdjęcie",
+  "editPrinterImageReplace": "Zmień zdjęcie",
+  "editPrinterImageRemove": "Usuń zdjęcie",
+  "editPrinterImageRemoveConfirmTitle": "Usunąć zdjęcie drukarki?",
+  "editPrinterImageRemoveConfirmBody": "Na pulpicie ponownie pojawi się domyślna ikona drukarki.",
+  "editPrinterImageUploaded": "Zaktualizowano zdjęcie drukarki",
+  "editPrinterImageRemoved": "Usunięto zdjęcie drukarki",
+  "editPrinterImageTooLarge": "Zdjęcie jest za duże (maksymalnie 10 MB)",
+  "editPrinterImagePickFailed": "Nie udało się otworzyć wyboru zdjęć",
+  "editPrinterImageErrType": "Nieobsługiwany format obrazu"
 }

@@ -20862,6 +20862,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open Filament Database lookup failed'**
   String get ofdbErrFailed;
+
+  /// No description provided for @editPrinterImageSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer image'**
+  String get editPrinterImageSection;
+
+  /// No description provided for @editPrinterImageUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose image'**
+  String get editPrinterImageUpload;
+
+  /// No description provided for @editPrinterImageReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Change image'**
+  String get editPrinterImageReplace;
+
+  /// No description provided for @editPrinterImageRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove image'**
+  String get editPrinterImageRemove;
+
+  /// No description provided for @editPrinterImageRemoveConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove printer image?'**
+  String get editPrinterImageRemoveConfirmTitle;
+
+  /// No description provided for @editPrinterImageRemoveConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The dashboard will show the default printer icon again.'**
+  String get editPrinterImageRemoveConfirmBody;
+
+  /// No description provided for @editPrinterImageUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer image updated'**
+  String get editPrinterImageUploaded;
+
+  /// No description provided for @editPrinterImageRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer image removed'**
+  String get editPrinterImageRemoved;
+
+  /// No description provided for @editPrinterImageTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Image is too large (10 MB maximum)'**
+  String get editPrinterImageTooLarge;
+
+  /// No description provided for @editPrinterImagePickFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the image picker'**
+  String get editPrinterImagePickFailed;
+
+  /// No description provided for @editPrinterImageErrType.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported image type'**
+  String get editPrinterImageErrType;
 }
 
 class _AppLocalizationsDelegate

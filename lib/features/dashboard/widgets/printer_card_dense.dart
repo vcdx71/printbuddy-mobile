@@ -54,7 +54,11 @@ class _DenseCard extends ConsumerWidget {
         _HeaderLine(
           leading: _PlateChangerGlyph(
             printer: item.printer,
-            child: _DenseGlyph(tokens: t, status: status),
+            child: _DenseGlyph(
+              printer: item.printer,
+              tokens: t,
+              status: status,
+            ),
           ),
           leadingWidth: _PlateChangerGlyph.leadingWidth(item.printer),
           leadingGap: _PlateChangerGlyph.leadingGap(item.printer),
@@ -135,8 +139,13 @@ class _DenseCard extends ConsumerWidget {
 /// amber is paused; red is failed. The word is the glyph's
 /// spoken name, so the colour is never the only carrier.
 class _DenseGlyph extends StatelessWidget {
-  const _DenseGlyph({required this.tokens, required this.status});
+  const _DenseGlyph({
+    required this.printer,
+    required this.tokens,
+    required this.status,
+  });
 
+  final Printer printer;
   final DashTokens tokens;
   final PrinterStatus? status;
 
@@ -175,7 +184,12 @@ class _DenseGlyph extends StatelessWidget {
                   color: ringColor,
                 )
               : null,
-          child: _IconSquare(tokens: tokens, offline: offline, tint: tint),
+          child: _PrinterGlyph(
+            printer: printer,
+            tokens: tokens,
+            offline: offline,
+            tint: tint,
+          ),
         ),
       ),
     );

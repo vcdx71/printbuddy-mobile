@@ -12787,6 +12787,43 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get ofdbErrFailed => 'Falha na pesquisa da Open Filament Database';
+
+  @override
+  String get editPrinterImageSection => 'Imagem da impressora';
+
+  @override
+  String get editPrinterImageUpload => 'Escolher imagem';
+
+  @override
+  String get editPrinterImageReplace => 'Alterar imagem';
+
+  @override
+  String get editPrinterImageRemove => 'Remover imagem';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle =>
+      'Remover imagem da impressora?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'O painel voltará a mostrar o ícone predefinido da impressora.';
+
+  @override
+  String get editPrinterImageUploaded => 'Imagem da impressora atualizada';
+
+  @override
+  String get editPrinterImageRemoved => 'Imagem da impressora removida';
+
+  @override
+  String get editPrinterImageTooLarge =>
+      'A imagem é demasiado grande (máximo 10 MB)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Não foi possível abrir o seletor de imagens';
+
+  @override
+  String get editPrinterImageErrType => 'Tipo de imagem não suportado';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -25581,4 +25618,41 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get ofdbErrFailed => 'Falha na consulta à Open Filament Database';
+
+  @override
+  String get editPrinterImageSection => 'Imagem da impressora';
+
+  @override
+  String get editPrinterImageUpload => 'Escolher imagem';
+
+  @override
+  String get editPrinterImageReplace => 'Alterar imagem';
+
+  @override
+  String get editPrinterImageRemove => 'Remover imagem';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle =>
+      'Remover imagem da impressora?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'O painel voltará a mostrar o ícone padrão da impressora.';
+
+  @override
+  String get editPrinterImageUploaded => 'Imagem da impressora atualizada';
+
+  @override
+  String get editPrinterImageRemoved => 'Imagem da impressora removida';
+
+  @override
+  String get editPrinterImageTooLarge =>
+      'A imagem é grande demais (máximo 10 MB)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Não foi possível abrir o seletor de imagens';
+
+  @override
+  String get editPrinterImageErrType => 'Tipo de imagem não suportado';
 }

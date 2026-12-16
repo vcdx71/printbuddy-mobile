@@ -85,6 +85,15 @@ abstract final class Endpoints {
   static String printerStatus(int printerId) =>
       '$apiPrefix/printers/$printerId/status';
 
+  /// Custom image for a printer (`GET`, `POST` multipart `file`, `DELETE`;
+  /// Printbuddy). Passing [version] (`Printer.customImageFilename`) busts the
+  /// Flutter image cache when a photo is replaced.
+  static String printerImage(int printerId, {String? version}) {
+    final base = '$apiPrefix/printers/$printerId/image';
+    if (version == null || version.isEmpty) return base;
+    return '$base?v=${Uri.encodeQueryComponent(version)}';
+  }
+
   /// WLED behind a printer (server #1528), all `POST` with the URL in the body
   /// so a URL not yet saved can be tried: `presets` lists WLED's own presets,
   /// `test-connection` reads its name and version, `test-preset` switches one

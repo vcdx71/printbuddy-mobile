@@ -3503,5 +3503,16 @@
   "ofdbVariantCount": "{count, plural, =1{1 barva} few{{count} barvy} other{{count} barev}}",
   "ofdbFilamentCount": "{count, plural, =1{1 filament} few{{count} filamenty} other{{count} filamentů}}",
   "ofdbErrUnavailable": "Open Filament Database je momentálně nedostupná",
-  "ofdbErrFailed": "Vyhledávání v Open Filament Database selhalo"
+  "ofdbErrFailed": "Vyhledávání v Open Filament Database selhalo",
+  "editPrinterImageSection": "Obrázek tiskárny",
+  "editPrinterImageUpload": "Vybrat obrázek",
+  "editPrinterImageReplace": "Změnit obrázek",
+  "editPrinterImageRemove": "Odebrat obrázek",
+  "editPrinterImageRemoveConfirmTitle": "Odebrat obrázek tiskárny?",
+  "editPrinterImageRemoveConfirmBody": "Na přehledu se znovu zobrazí výchozí ikona tiskárny.",
+  "editPrinterImageUploaded": "Obrázek tiskárny byl aktualizován",
+  "editPrinterImageRemoved": "Obrázek tiskárny byl odebrán",
+  "editPrinterImageTooLarge": "Obrázek je příliš velký (maximálně 10 MB)",
+  "editPrinterImagePickFailed": "Nepodařilo se otevřít výběr obrázku",
+  "editPrinterImageErrType": "Nepodporovaný formát obrázku"
 }

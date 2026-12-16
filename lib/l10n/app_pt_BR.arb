@@ -3454,5 +3454,16 @@
   "ofdbVariantCount": "{count, plural, =1{1 cor} other{{count} cores}}",
   "ofdbFilamentCount": "{count, plural, =1{1 filamento} other{{count} filamentos}}",
   "ofdbErrUnavailable": "Open Filament Database está inacessível no momento",
-  "ofdbErrFailed": "Falha na consulta à Open Filament Database"
+  "ofdbErrFailed": "Falha na consulta à Open Filament Database",
+  "editPrinterImageSection": "Imagem da impressora",
+  "editPrinterImageUpload": "Escolher imagem",
+  "editPrinterImageReplace": "Alterar imagem",
+  "editPrinterImageRemove": "Remover imagem",
+  "editPrinterImageRemoveConfirmTitle": "Remover imagem da impressora?",
+  "editPrinterImageRemoveConfirmBody": "O painel voltará a mostrar o ícone padrão da impressora.",
+  "editPrinterImageUploaded": "Imagem da impressora atualizada",
+  "editPrinterImageRemoved": "Imagem da impressora removida",
+  "editPrinterImageTooLarge": "A imagem é grande demais (máximo 10 MB)",
+  "editPrinterImagePickFailed": "Não foi possível abrir o seletor de imagens",
+  "editPrinterImageErrType": "Tipo de imagem não suportado"
 }

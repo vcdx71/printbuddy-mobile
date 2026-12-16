@@ -12922,4 +12922,41 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get ofdbErrFailed => 'Échec de la recherche Open Filament Database';
+
+  @override
+  String get editPrinterImageSection => 'Image de l’imprimante';
+
+  @override
+  String get editPrinterImageUpload => 'Choisir une image';
+
+  @override
+  String get editPrinterImageReplace => 'Changer l’image';
+
+  @override
+  String get editPrinterImageRemove => 'Supprimer l’image';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle =>
+      'Supprimer l’image de l’imprimante ?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'Le tableau de bord affichera de nouveau l’icône par défaut.';
+
+  @override
+  String get editPrinterImageUploaded => 'Image de l’imprimante mise à jour';
+
+  @override
+  String get editPrinterImageRemoved => 'Image de l’imprimante supprimée';
+
+  @override
+  String get editPrinterImageTooLarge =>
+      'L’image est trop volumineuse (10 Mo maximum)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Impossible d’ouvrir le sélecteur d’images';
+
+  @override
+  String get editPrinterImageErrType => 'Format d’image non pris en charge';
 }

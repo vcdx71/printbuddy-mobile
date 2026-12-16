@@ -195,6 +195,10 @@ const Map<ServerFeature, CapabilitySpec> capabilitySpecs = {
     RouteSpec('GET', '/open-filament-database/brands'),
     RouteSpec('GET', '/open-filament-database/search'),
   ]),
+  ServerFeature.printerCustomImage: AllSpec([
+    RouteSpec('POST', '/printers/{}/image'),
+    RouteSpec('DELETE', '/printers/{}/image'),
+  ]),
 };
 
 /// The highest chamber target the document lets a request carry: the `maximum`

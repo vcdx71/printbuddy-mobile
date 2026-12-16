@@ -9491,5 +9491,16 @@
     }
   },
   "ofdbErrUnavailable": "Open Filament Database is unreachable right now",
-  "ofdbErrFailed": "Open Filament Database lookup failed"
+  "ofdbErrFailed": "Open Filament Database lookup failed",
+  "editPrinterImageSection": "Printer image",
+  "editPrinterImageUpload": "Choose image",
+  "editPrinterImageReplace": "Change image",
+  "editPrinterImageRemove": "Remove image",
+  "editPrinterImageRemoveConfirmTitle": "Remove printer image?",
+  "editPrinterImageRemoveConfirmBody": "The dashboard will show the default printer icon again.",
+  "editPrinterImageUploaded": "Printer image updated",
+  "editPrinterImageRemoved": "Printer image removed",
+  "editPrinterImageTooLarge": "Image is too large (10 MB maximum)",
+  "editPrinterImagePickFailed": "Could not open the image picker",
+  "editPrinterImageErrType": "Unsupported image type"
 }

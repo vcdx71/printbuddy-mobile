@@ -843,6 +843,11 @@ final printerProvidersProvider = capabilityGate(
   (ref) => ref.watch(printersRepositoryProvider).printerProvidersCapability,
 );
 
+/// Whether the server supports custom per-printer images (Printbuddy).
+final printerCustomImageSupportedProvider = capabilityGate(
+  (ref) => ref.watch(printersRepositoryProvider).customImageCapability,
+);
+
 /// Whether the server takes an upload to a printer's storage and prints from it.
 /// See `PrinterFilesRepository.uploadCapability`.
 final printerFileUploadProvider = capabilityGate(

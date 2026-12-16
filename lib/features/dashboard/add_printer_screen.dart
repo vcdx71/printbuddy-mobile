@@ -27,6 +27,7 @@ import '../../core/models/printer_location.dart';
 import '../../core/printers/model_registry.dart';
 import '../locations/printer_locations_providers.dart';
 import 'dashboard_filters.dart';
+import 'printer_image_section.dart';
 
 /// Bambu Lab model options for the (optional) model dropdown, grouped by series
 /// to mirror the web form. `value` is the code stored on the server; `label` is
@@ -939,6 +940,11 @@ class _AddPrinterScreenState extends ConsumerState<AddPrinterScreen> {
       _plateClearSelect(t, l10n),
     ],
     if (widget.printer!.servesPlateChanger) ..._plateChangerFields(t, l10n),
+    if (widget.printer!.servesCustomImage ||
+        ref.watch(printerCustomImageSupportedProvider).orFalse) ...[
+      const SizedBox(height: DashSpace.md),
+      PrinterImageSection(printer: widget.printer!, disabled: _busy),
+    ],
   ];
 
   /// The keys this save sends: every one the server served, except a plate

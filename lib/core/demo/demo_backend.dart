@@ -126,7 +126,8 @@ class DemoBackend {
 
   Map<String, dynamic> _asServed(Map<String, dynamic> row) =>
       flavor == ServerFlavor.printbuddy
-      ? ({...row}..removeWhere((key, _) => _bambuddyOnlyRowKeys.contains(key)))
+      ? ({'custom_image_filename': null, ...row}
+          ..removeWhere((key, _) => _bambuddyOnlyRowKeys.contains(key)))
       : row;
 
   /// A demo in its opening state, for the guided tour: everything a tour step
@@ -438,6 +439,10 @@ class DemoBackend {
       ),
       ['printers', _, 'cover'] when statusData(id ?? 0)['cover_url'] != null =>
         _jobPictures[id] == null ? null : 'thumbs/${_jobPictures[id]}',
+      ['printers', _, 'image'] =>
+        rowById(_printers, id)?['custom_image_filename'] == null
+            ? null
+            : 'thumbs/box.webp',
       ['printers', _, 'camera', 'snapshot' || 'stream'] => cameraFrames(
         id ?? 0,
       ).firstOrNull,
@@ -591,6 +596,21 @@ class DemoBackend {
         }
         if (at(2, 'cover')) {
           // No rendered images in demo; the skip screen falls back gracefully.
+          return demoNotFound();
+        }
+        if (at(2, 'image')) {
+          if (flavor != ServerFlavor.printbuddy) return demoNotFound();
+          final p = rowById(_printers, pid);
+          if (p == null) return demoNotFound();
+          if (m == 'POST') {
+            p['custom_image_filename'] =
+                'printer_${pid}_${DateTime.now().millisecondsSinceEpoch}.png';
+            return demoOk(_asServed(p));
+          }
+          if (m == 'DELETE') {
+            p['custom_image_filename'] = null;
+            return demoOk(_asServed(p));
+          }
           return demoNotFound();
         }
         if (at(2, 'chamber-light')) {

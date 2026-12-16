@@ -131,7 +131,8 @@ class _CollapsedCard extends ConsumerWidget {
     // and on the expanded card in these.
     return _PlateChangerGlyph(
       printer: printer,
-      child: _IconSquare(
+      child: _PrinterGlyph(
+        printer: printer,
         tokens: t,
         offline: offline || !(status?.connected ?? false),
       ),

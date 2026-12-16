@@ -11,6 +11,7 @@ import '../../../core/ams/drying_presets.dart';
 import '../../../core/ams/slot_addressing.dart';
 import '../../../core/api/action_outcome.dart';
 import '../../../core/api/api_exceptions.dart';
+import '../../../core/api/endpoints.dart';
 import '../../../core/format/datetime_format.dart';
 import '../../../core/format/duration_format.dart';
 import '../../../core/models/ams_filament_preset.dart';
@@ -253,7 +254,11 @@ class _PrinterCardState extends ConsumerState<PrinterCard> {
             _HeaderLine(
               leading: _PlateChangerGlyph(
                 printer: widget.item.printer,
-                child: _IconSquare(tokens: t, offline: true),
+                child: _PrinterGlyph(
+                  printer: widget.item.printer,
+                  tokens: t,
+                  offline: true,
+                ),
               ),
               leadingWidth: _PlateChangerGlyph.leadingWidth(
                 widget.item.printer,
@@ -344,7 +349,11 @@ class _PrinterCardState extends ConsumerState<PrinterCard> {
           _HeaderLine(
             leading: _PlateChangerGlyph(
               printer: widget.item.printer,
-              child: _IconSquare(tokens: t, offline: !connected),
+              child: _PrinterGlyph(
+                printer: widget.item.printer,
+                tokens: t,
+                offline: !connected,
+              ),
             ),
             leadingWidth: _PlateChangerGlyph.leadingWidth(widget.item.printer),
             leadingGap: _PlateChangerGlyph.leadingGap(widget.item.printer),
@@ -560,6 +569,37 @@ class _IconSquare extends StatelessWidget {
       ink: color,
       fill: fill,
     );
+  }
+}
+
+/// A printer's header glyph: its custom uploaded photo when set (Printbuddy),
+/// falling back to [_IconSquare] when absent, loading or unavailable.
+class _PrinterGlyph extends StatelessWidget {
+  const _PrinterGlyph({
+    required this.printer,
+    required this.tokens,
+    this.offline = false,
+    this.tint,
+  });
+
+  final Printer printer;
+  final DashTokens tokens;
+  final bool offline;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final filename = printer.customImageFilename?.trim();
+    final fallback = _IconSquare(tokens: tokens, offline: offline, tint: tint);
+    if (filename == null || filename.isEmpty) return fallback;
+    final photo = MediaImage(
+      path: Endpoints.printerImage(printer.id, version: filename),
+      width: _HeaderLine.glyphSquare,
+      height: _HeaderLine.glyphSquare,
+      borderRadius: BorderRadius.circular(DashRadius.md),
+      placeholder: (_) => fallback,
+    );
+    return offline ? Opacity(opacity: 0.45, child: photo) : photo;
   }
 }
 

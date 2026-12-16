@@ -3503,5 +3503,16 @@
   "ofdbVariantCount": "{count, plural, other{{count} 种颜色}}",
   "ofdbFilamentCount": "{count, plural, other{{count} 款耗材}}",
   "ofdbErrUnavailable": "Open Filament Database 当前不可访问",
-  "ofdbErrFailed": "Open Filament Database 查询失败"
+  "ofdbErrFailed": "Open Filament Database 查询失败",
+  "editPrinterImageSection": "打印机图片",
+  "editPrinterImageUpload": "选择图片",
+  "editPrinterImageReplace": "更换图片",
+  "editPrinterImageRemove": "移除图片",
+  "editPrinterImageRemoveConfirmTitle": "移除打印机图片？",
+  "editPrinterImageRemoveConfirmBody": "仪表板将重新显示默认的打印机图标。",
+  "editPrinterImageUploaded": "打印机图片已更新",
+  "editPrinterImageRemoved": "打印机图片已移除",
+  "editPrinterImageTooLarge": "图片过大（最大 10 MB）",
+  "editPrinterImagePickFailed": "无法打开图片选择器",
+  "editPrinterImageErrType": "不支持的图片格式"
 }

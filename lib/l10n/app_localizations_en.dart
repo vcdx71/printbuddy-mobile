@@ -12660,4 +12660,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ofdbErrFailed => 'Open Filament Database lookup failed';
+
+  @override
+  String get editPrinterImageSection => 'Printer image';
+
+  @override
+  String get editPrinterImageUpload => 'Choose image';
+
+  @override
+  String get editPrinterImageReplace => 'Change image';
+
+  @override
+  String get editPrinterImageRemove => 'Remove image';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle => 'Remove printer image?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'The dashboard will show the default printer icon again.';
+
+  @override
+  String get editPrinterImageUploaded => 'Printer image updated';
+
+  @override
+  String get editPrinterImageRemoved => 'Printer image removed';
+
+  @override
+  String get editPrinterImageTooLarge => 'Image is too large (10 MB maximum)';
+
+  @override
+  String get editPrinterImagePickFailed => 'Could not open the image picker';
+
+  @override
+  String get editPrinterImageErrType => 'Unsupported image type';
 }

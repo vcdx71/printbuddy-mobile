@@ -105,6 +105,10 @@ class Printer {
   /// `power_watts` is sent, null or not, by a Printbuddy.
   bool get servesPowerWatts => servedKeys.contains(PrinterKey.powerWatts);
 
+  /// `custom_image_filename` is sent, null or not, by a Printbuddy.
+  bool get servesCustomImage =>
+      servedKeys.contains(PrinterKey.customImageFilename);
+
   /// Plates left, floored at zero; null where nothing is counted. A capacity
   /// below 1 is no changer: the server refuses to store one, but a row read back
   /// is not checked, and `clamp` throws on an upper bound under the lower.
@@ -183,6 +187,7 @@ abstract final class PrinterKey {
   static const plateCapacity = 'plate_capacity';
   static const plateChangerShowCount = 'plate_changer_show_count';
   static const powerWatts = 'power_watts';
+  static const customImageFilename = 'custom_image_filename';
 }
 
 /// The distinct models of [printers], sorted, spelled exactly as the server

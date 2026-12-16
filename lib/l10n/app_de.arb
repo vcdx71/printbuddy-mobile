@@ -5521,5 +5521,16 @@
   "ofdbVariantCount": "{count, plural, =1{1 Farbe} other{{count} Farben}}",
   "ofdbFilamentCount": "{count, plural, =1{1 Filament} other{{count} Filamente}}",
   "ofdbErrUnavailable": "Open Filament Database ist derzeit nicht erreichbar",
-  "ofdbErrFailed": "Abfrage der Open Filament Database fehlgeschlagen"
+  "ofdbErrFailed": "Abfrage der Open Filament Database fehlgeschlagen",
+  "editPrinterImageSection": "Druckerbild",
+  "editPrinterImageUpload": "Bild wählen",
+  "editPrinterImageReplace": "Bild ändern",
+  "editPrinterImageRemove": "Bild entfernen",
+  "editPrinterImageRemoveConfirmTitle": "Druckerbild entfernen?",
+  "editPrinterImageRemoveConfirmBody": "Auf dem Dashboard wird wieder das Standardsymbol angezeigt.",
+  "editPrinterImageUploaded": "Druckerbild aktualisiert",
+  "editPrinterImageRemoved": "Druckerbild entfernt",
+  "editPrinterImageTooLarge": "Das Bild ist zu groß (maximal 10 MB)",
+  "editPrinterImagePickFailed": "Bildauswahl konnte nicht geöffnet werden",
+  "editPrinterImageErrType": "Nicht unterstütztes Bildformat"
 }

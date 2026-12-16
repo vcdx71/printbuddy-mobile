@@ -12787,4 +12787,39 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get ofdbErrFailed =>
       'Abfrage der Open Filament Database fehlgeschlagen';
+
+  @override
+  String get editPrinterImageSection => 'Druckerbild';
+
+  @override
+  String get editPrinterImageUpload => 'Bild wählen';
+
+  @override
+  String get editPrinterImageReplace => 'Bild ändern';
+
+  @override
+  String get editPrinterImageRemove => 'Bild entfernen';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle => 'Druckerbild entfernen?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'Auf dem Dashboard wird wieder das Standardsymbol angezeigt.';
+
+  @override
+  String get editPrinterImageUploaded => 'Druckerbild aktualisiert';
+
+  @override
+  String get editPrinterImageRemoved => 'Druckerbild entfernt';
+
+  @override
+  String get editPrinterImageTooLarge => 'Das Bild ist zu groß (maximal 10 MB)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Bildauswahl konnte nicht geöffnet werden';
+
+  @override
+  String get editPrinterImageErrType => 'Nicht unterstütztes Bildformat';
 }

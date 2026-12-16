@@ -12888,4 +12888,40 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get ofdbErrFailed =>
       'Wyszukiwanie w Open Filament Database nie powiodło się';
+
+  @override
+  String get editPrinterImageSection => 'Zdjęcie drukarki';
+
+  @override
+  String get editPrinterImageUpload => 'Wybierz zdjęcie';
+
+  @override
+  String get editPrinterImageReplace => 'Zmień zdjęcie';
+
+  @override
+  String get editPrinterImageRemove => 'Usuń zdjęcie';
+
+  @override
+  String get editPrinterImageRemoveConfirmTitle => 'Usunąć zdjęcie drukarki?';
+
+  @override
+  String get editPrinterImageRemoveConfirmBody =>
+      'Na pulpicie ponownie pojawi się domyślna ikona drukarki.';
+
+  @override
+  String get editPrinterImageUploaded => 'Zaktualizowano zdjęcie drukarki';
+
+  @override
+  String get editPrinterImageRemoved => 'Usunięto zdjęcie drukarki';
+
+  @override
+  String get editPrinterImageTooLarge =>
+      'Zdjęcie jest za duże (maksymalnie 10 MB)';
+
+  @override
+  String get editPrinterImagePickFailed =>
+      'Nie udało się otworzyć wyboru zdjęć';
+
+  @override
+  String get editPrinterImageErrType => 'Nieobsługiwany format obrazu';
 }
