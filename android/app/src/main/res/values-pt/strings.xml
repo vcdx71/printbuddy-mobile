@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="widget_name">Printbuddy</string>
-    <string name="widget_description">Estado da impressora com atalho para ler bobinas</string>
-    <string name="widget_scan">Ler bobina</string>
-    <string name="widget_multi_name">Printbuddy · Impressoras</string>
-    <string name="widget_multi_description">Todas as impressoras num relance</string>
-</resources>

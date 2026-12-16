@@ -14,21 +14,16 @@ val keyProperties = Properties().apply {
 }
 val hasReleaseKeystore = keyPropertiesFile.exists()
 
-// Share the single version source of truth (`pubspec.yaml`) with the phone app,
-// while allowing Gradle `-PversionName=... -PversionCode=...` overrides.
-val pubspecVersion: Pair<String, Int> = run {
-    val line = rootProject.file("../pubspec.yaml")
-        .readLines()
-        .firstOrNull { it.startsWith("version:") }
-        ?.removePrefix("version:")
-        ?.trim()
-        ?: error("Missing version in pubspec.yaml")
-    val parts = line.split("+")
-    require(parts.size == 2) { "Expected version: X.Y.Z+CODE in pubspec.yaml, got '$line'" }
-    parts[0] to parts[1].toInt()
-}
-val resolvedVersionName = (findProperty("versionName") as String?) ?: pubspecVersion.first
-val baseVersionCode = (findProperty("versionCode") as String?)?.toInt() ?: pubspecVersion.second
+// Single version source of truth in `android/gradle.properties`, with
+// per-build `-PversionName=... -PversionCode=...` overrides.
+val resolvedVersionName = (findProperty("versionName") as String?)
+    ?: (findProperty("VERSION_NAME") as String?)
+    ?: error("Missing VERSION_NAME in android/gradle.properties")
+val baseVersionCode = (
+    (findProperty("versionCode") as String?)
+        ?: (findProperty("VERSION_CODE") as String?)
+        ?: error("Missing VERSION_CODE in android/gradle.properties")
+    ).toInt()
 // Play requires a distinct versionCode band for Wear OS under the shared listing.
 val wearVersionCode = baseVersionCode + 1_000_000_000
 

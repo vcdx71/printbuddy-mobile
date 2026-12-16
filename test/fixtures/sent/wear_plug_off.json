@@ -1,9 +1,0 @@
-[
-  {
-    "method": "POST",
-    "path": "/api/v1/smart-plugs/3/control",
-    "body": {
-      "action": "off"
-    }
-  }
-]

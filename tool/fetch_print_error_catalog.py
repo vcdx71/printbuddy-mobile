@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate assets/hms/print_errors_{en,pl}.json — the app's only HMS catalog.
+"""Regenerate print_errors_{en,pl}.json for :mobile and :wear — the app's HMS catalog.
 
 The card names exactly the faults bambuddy's own UI names, and no others. That
 is a deliberate choice, not a limitation: bambuddy's table covers the 32-bit
@@ -35,7 +35,10 @@ HA_BAMBULAB = (
 )
 LANGS = ("en", "pl")
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = REPO_ROOT / "assets" / "hms"
+OUT_DIRS = (
+    REPO_ROOT / "android" / "mobile" / "src" / "main" / "assets" / "hms",
+    REPO_ROOT / "android" / "wear" / "src" / "main" / "assets" / "hms",
+)
 
 # Descriptions Bambu wrote for its own dialog, where the sentence "select
 # 'Resume' to resume the print job" sat right above a Resume button. The app
@@ -232,12 +235,12 @@ def main() -> None:
         table.update({code: variants[lang] for code, variants in EXTRA.items()})
         for note in apply_overrides(table, english, lang):
             print(f"  stale override: {note} — re-read it before trusting our wording")
-        out = OUT_DIR / f"print_errors_{lang}.json"
-        out.write_text(
-            json.dumps(table, ensure_ascii=False, indent=0, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        print(f"{out.relative_to(REPO_ROOT)}: {len(table)} codes, {len(missing)} missing {missing[:5]}")
+        payload = json.dumps(table, ensure_ascii=False, indent=0, sort_keys=True) + "\n"
+        for out_dir in OUT_DIRS:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out = out_dir / f"print_errors_{lang}.json"
+            out.write_text(payload, encoding="utf-8")
+            print(f"{out.relative_to(REPO_ROOT)}: {len(table)} codes, {len(missing)} missing {missing[:5]}")
 
 
 if __name__ == "__main__":

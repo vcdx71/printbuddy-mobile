@@ -1,7 +1,0 @@
-{
-  "access_token": null,
-  "token_type": "bearer",
-  "requires_2fa": true,
-  "pre_auth_token": "pre-auth-xyz",
-  "two_fa_methods": ["totp"]
-}

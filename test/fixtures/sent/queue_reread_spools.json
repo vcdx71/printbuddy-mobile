@@ -1,9 +1,0 @@
-[
-  {
-    "method": "PUT",
-    "path": "/api/v1/settings/",
-    "body": {
-      "queue_reread_unidentified_spools": true
-    }
-  }
-]
