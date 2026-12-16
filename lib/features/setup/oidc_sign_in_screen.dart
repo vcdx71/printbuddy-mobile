@@ -193,7 +193,7 @@ class _OidcWebViewState extends State<_OidcWebView> {
           top: 0,
           left: 0,
           right: 0,
-          child: LinearProgressIndicator(minHeight: 2),
+          child: LinearProgressIndicator(),
         ),
     ],
   );
