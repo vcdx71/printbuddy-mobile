@@ -5,7 +5,7 @@
 package = "tech.printbuddy.mobile"
 
 # The service-account key, outside the repo; PLAY_SA_KEY overrides it.
-key = "~/.config/printbuddy/play-sa.json"
+key = "~/.android/play-publisher-sa.json"
 
 # Which track a bundle goes to, by its versionCode (the table in the justfile):
 # the watch band starts a billion up.
@@ -17,10 +17,14 @@ track = "internal"
 from = 1_000_000_000
 track = "wear:internal"
 
-# What `just play-screenshots` puts on the en-US listing (the other languages
-# inherit it), in order: Play takes 8 per device type, so the dashboard's
-# details and maintenance stay in the repo only. Retaken by
-# tool/store_screenshots.sh.
+# Store listing graphics (`tool/play_upload.py assets`).
+[graphics]
+language = "en-US"
+icon = "docs/store-assets/play-icon-512.png"
+feature_graphic = "docs/store-assets/play-feature-1024x500.png"
+
+# What `tool/play_upload.py assets` puts on the en-US listing (other languages
+# inherit it), in order: Play takes up to 8 per device type.
 [screenshots]
 language = "en-US"
 phone = [
@@ -30,7 +34,6 @@ phone = [
   "docs/store-assets/screenshots/phone/phone-05-spool-details.png",
   "docs/store-assets/screenshots/phone/phone-07-statistics.png",
   "docs/store-assets/screenshots/phone/phone-08-library.png",
-  "docs/store-assets/screenshots/phone/phone-09-appearance.png",
   "docs/store-assets/screenshots/phone/phone-10-controller.png",
 ]
 tablet7 = [
@@ -40,7 +43,6 @@ tablet7 = [
   "docs/store-assets/screenshots/tablet7/tablet7-05-spool-details.png",
   "docs/store-assets/screenshots/tablet7/tablet7-07-statistics.png",
   "docs/store-assets/screenshots/tablet7/tablet7-08-library.png",
-  "docs/store-assets/screenshots/tablet7/tablet7-09-appearance.png",
   "docs/store-assets/screenshots/tablet7/tablet7-10-controller.png",
 ]
 tablet10 = [
@@ -50,7 +52,6 @@ tablet10 = [
   "docs/store-assets/screenshots/tablet10/tablet10-05-spool-details.png",
   "docs/store-assets/screenshots/tablet10/tablet10-07-statistics.png",
   "docs/store-assets/screenshots/tablet10/tablet10-08-library.png",
-  "docs/store-assets/screenshots/tablet10/tablet10-09-appearance.png",
   "docs/store-assets/screenshots/tablet10/tablet10-10-controller.png",
 ]
 wear = [

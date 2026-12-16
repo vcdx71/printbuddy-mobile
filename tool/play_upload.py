@@ -102,7 +102,7 @@ def read_bundle_manifest(path: str) -> tuple[str | None, str | None, int | None]
     return pkg, ver_name, ver_code
 
 
-def load_config(path: str) -> tuple[str, Path | None, list[tuple[int, str]]]:
+def load_config(path: str) -> tuple[str, Path | None, list[tuple[int, str]], dict]:
     with open(path, "rb") as f:
         cfg = tomllib.load(f)
     package = cfg["package"]
@@ -112,7 +112,7 @@ def load_config(path: str) -> tuple[str, Path | None, list[tuple[int, str]]]:
         ((int(b["from"]), str(b["track"])) for b in cfg.get("bands", [])),
         reverse=True,
     )
-    return package, key_path, bands
+    return package, key_path, bands, cfg
 
 
 def track_for(code: int, bands: list[tuple[int, str]]) -> str:
@@ -288,18 +288,100 @@ def release_internal(
     return changed, applied_status
 
 
-def commit_edit(edits, package: str, edit_id: str) -> None:
+def commit_edit(edits, package: str, edit_id: str) -> bool:
     from googleapiclient.errors import HttpError
 
     try:
         edits.commit(
             packageName=package, editId=edit_id, changesNotSentForReview=True
         ).execute(num_retries=RETRIES)
+        return False
     except HttpError as err:
         detail = _http_error_detail(err).lower()
         if err.status_code != 400 or "must not be set" not in detail:
             raise
         edits.commit(packageName=package, editId=edit_id).execute(num_retries=RETRIES)
+        return True
+
+
+def _collect_asset_plan(cfg: dict) -> tuple[str, list[tuple[str, list[Path], bool]]]:
+    """Return (language, [(imageType, [Path...], replace_all), ...])."""
+    graphics = cfg.get("graphics", {})
+    shots = cfg.get("screenshots", {})
+    language = str(graphics.get("language") or shots.get("language") or "en-US")
+
+    plan: list[tuple[str, list[Path], bool]] = []
+    single_map = [
+        ("icon", graphics.get("icon")),
+        ("featureGraphic", graphics.get("feature_graphic")),
+    ]
+    for image_type, rel in single_map:
+        if not rel:
+            continue
+        p = Path(rel)
+        if not p.is_file():
+            sys.exit(f"error: missing {image_type} asset: {p}")
+        plan.append((image_type, [p], False))
+
+    shot_map = [
+        ("phoneScreenshots", shots.get("phone", [])),
+        ("sevenInchScreenshots", shots.get("tablet7", [])),
+        ("tenInchScreenshots", shots.get("tablet10", [])),
+        ("wearScreenshots", shots.get("wear", [])),
+    ]
+    for image_type, rels in shot_map:
+        if not rels:
+            continue
+        paths = [Path(r) for r in rels]
+        for p in paths:
+            if not p.is_file():
+                sys.exit(f"error: missing {image_type} asset: {p}")
+        plan.append((image_type, paths, True))
+    return language, plan
+
+
+def upload_assets(edits, package: str, edit_id: str, cfg: dict, apply_changes: bool) -> bool:
+    from googleapiclient.http import MediaFileUpload
+
+    language, plan = _collect_asset_plan(cfg)
+    if not plan:
+        sys.exit("error: no [graphics] or [screenshots] configured in play.toml")
+
+    images = edits.images()
+    for image_type, paths, _ in plan:
+        held = (
+            images.list(
+                packageName=package,
+                editId=edit_id,
+                language=language,
+                imageType=image_type,
+            )
+            .execute(num_retries=RETRIES)
+            .get("images", [])
+        )
+        print(f"{language} {image_type:<22}: {len(held)} remote -> {len(paths)} local")
+
+    if not apply_changes:
+        return False
+
+    for image_type, paths, replace_all in plan:
+        if replace_all:
+            images.deleteall(
+                packageName=package,
+                editId=edit_id,
+                language=language,
+                imageType=image_type,
+            ).execute(num_retries=RETRIES)
+        for p in paths:
+            images.upload(
+                packageName=package,
+                editId=edit_id,
+                language=language,
+                imageType=image_type,
+                media_body=MediaFileUpload(str(p), mimetype="image/png"),
+            ).execute(num_retries=RETRIES)
+            print(f"  uploaded {image_type}: {p}")
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -320,6 +402,15 @@ def main(argv: list[str]) -> int:
 
     sub.add_parser("tracks", help="List Play tracks and active releases")
 
+    p_assets = sub.add_parser(
+        "assets", help="Inspect or upload store listing image assets (icon, feature graphic, screenshots)"
+    )
+    p_assets.add_argument(
+        "--apply",
+        action="store_true",
+        help="Upload all configured image assets and commit the edit",
+    )
+
     p_internal = sub.add_parser(
         "internal", help="Upload bundles to internal & wear:internal tracks"
     )
@@ -337,7 +428,7 @@ def main(argv: list[str]) -> int:
     p_internal.add_argument("bundles", nargs="+", metavar="AAB")
 
     args = parser.parse_args(argv)
-    package, key_path, bands = load_config(args.config)
+    package, key_path, bands, cfg = load_config(args.config)
 
     if args.command == "inspect":
         bundles = resolve_bundles(args.bundles, package, bands)
@@ -350,6 +441,8 @@ def main(argv: list[str]) -> int:
         if args.command == "internal"
         else []
     )
+    if args.command == "assets":
+        _collect_asset_plan(cfg)
 
     edits = _open_play_edits(key_path)
     from googleapiclient.errors import HttpError
@@ -363,6 +456,15 @@ def main(argv: list[str]) -> int:
         try:
             if args.command == "tracks":
                 list_tracks(edits, package, edit_id)
+            elif args.command == "assets":
+                if upload_assets(edits, package, edit_id, cfg, args.apply):
+                    sent = commit_edit(edits, package, edit_id)
+                    committed = True
+                    print(
+                        "Committed store image assets to Google Play."
+                        if sent
+                        else "Committed store image assets to Google Play (held in Console)."
+                    )
             elif args.command == "internal":
                 changed, applied_status = release_internal(
                     edits, package, edit_id, bundles, args.status, args.dry_run
