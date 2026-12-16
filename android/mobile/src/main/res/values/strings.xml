@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Printbuddy</string>
+    <string name="loading">Loading…</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
+
+    <!-- Print alarm -->
+    <string name="alarm_stop">Dismiss</string>
+    <string name="channel_print_alarm">Print alarm</string>
+    <string name="channel_print_alarm_system">Print alarm (system sound)</string>
+    <string name="channel_print_alarm_description">Rings when a print ends or stops, or drying finishes</string>
+
+    <!-- Background monitoring & notification channels -->
+    <string name="channel_bg_monitoring">Background monitoring</string>
+    <string name="channel_bg_monitoring_description">Shows live print progress while monitoring in the background</string>
+    <string name="channel_print_alerts">Print alerts</string>
+    <string name="channel_print_alerts_description">Print finished, failed, paused, and status updates</string>
+    <string name="channel_hms_errors">Printer errors (HMS)</string>
+    <string name="channel_hms_errors_description">HMS fault and warning alerts from your printers</string>
+    <string name="channel_ams_alerts">AMS humidity and drying</string>
+    <string name="channel_ams_alerts_description">High AMS humidity warnings and drying completion alerts</string>
+    <string name="notif_ongoing_idle_title">Printbuddy</string>
+    <string name="notif_ongoing_idle_body">Monitoring printers</string>
+
+    <!-- Home-screen widgets -->
+    <string name="widget_name">Printbuddy</string>
+    <string name="widget_description">Printer status on your home screen</string>
+    <string name="widget_multi_name">Printbuddy · Printers</string>
+    <string name="widget_multi_description">All printers at a glance</string>
+    <string name="widget_no_printer">No printer</string>
+    <string name="widget_status_unavailable">Status unavailable</string>
+    <string name="widget_status_printing">Printing</string>
+    <string name="widget_status_paused">Paused</string>
+    <string name="widget_status_finished">Finished</string>
+    <string name="widget_status_failed">Failed</string>
+    <string name="widget_status_idle">Idle</string>
+    <string name="widget_status_offline">Offline</string>
+    <string name="widget_status_error">Error</string>
+    <string name="widget_multi_title">Printers</string>
+    <string name="widget_multi_active">%1$d/%2$d active</string>
+    <string name="widget_multi_more">+%1$d more</string>
+    <string name="widget_multi_gauge_label">printing</string>
+    <string name="widget_multi_idle_count">%1$d idle</string>
+    <string name="widget_multi_offline_count">%1$d offline</string>
+
+    <!-- Idle/offline widget quips (PEGI 16). -->
+    <string-array name="widget_idle_quips">
+        <item>I\'ll be back. After this print. Maybe.</item>
+        <item>Hasta la vista, print errors.</item>
+        <item>One does not simply level a bed.</item>
+        <item>All g-code and no printing makes Printbuddy a dull boy.</item>
+        <item>I find your lack of filament disturbing.</item>
+        <item>Do or do not. There is no warp.</item>
+        <item>It\'s a trap! The bed was never leveled.</item>
+        <item>Houston, we have nothing. The plate is empty.</item>
+        <item>You\'re gonna need a bigger build plate.</item>
+        <item>Why so serious? The plate is empty, relax.</item>
+        <item>If you slice it, it will warp.</item>
+        <item>Are you not entertained? No? Fine, I\'m idle.</item>
+        <item>King of the world! Ruler of an empty plate.</item>
+        <item>Frankly, my dear, I don\'t give a clog.</item>
+        <item>Life is like a box of filament: you never know what\'ll warp.</item>
+        <item>The first rule of Print Club: we don\'t print right now.</item>
+        <item>Freedom! Zero layers, total freedom.</item>
+        <item>There is no spool.</item>
+        <item>I know g-code. I just won\'t run it.</item>
+        <item>The print is a lie.</item>
+        <item>I used to print like you, then I took a clog to the nozzle.</item>
+        <item>Idle. Idle never changes.</item>
+        <item>Would you kindly slice a model?</item>
+        <item>Press F to pay respects to the last failed print.</item>
+        <item>This is fine. The bed is cold and empty.</item>
+        <item>Task failed successfully: no print started.</item>
+        <item>It ain\'t printing, but it\'s honest idling.</item>
+        <item>I am once again asking you to slice a model.</item>
+        <item>All your bed are belong to dust.</item>
+        <item>Wind\'s howling. Bed\'s cold.</item>
+        <item>Winter is coming. Your print is not.</item>
+        <item>You know nothing, Jon Slow.</item>
+        <item>I am the one who clogs.</item>
+        <item>Say my filament.</item>
+        <item>Never gonna print you up, never gonna let you cool down.</item>
+        <item>Beam me up, nothing\'s printing down here.</item>
+        <item>Resistance is futile. So is printing today.</item>
+        <item>Live long and procrastinate.</item>
+    </string-array>
+</resources>

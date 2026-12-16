@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#121820</color>
+
+    <!-- Home-screen widget palette. -->
+    <color name="widget_bg_glow">#111B22</color>
+    <color name="widget_bg_bottom">#050608</color>
+    <color name="widget_bg_stroke">#14FFFFFF</color>
+    <color name="widget_accent">#00D8EC</color>
+    <color name="widget_accent_dark">#009FB2</color>
+    <color name="widget_text_primary">#FBFCF9</color>
+    <color name="widget_text_secondary">#8C9089</color>
+    <color name="widget_progress_track">#14FFFFFF</color>
+    <color name="widget_surface">#08FFFFFF</color>
+    <color name="widget_surface_stroke">#10FFFFFF</color>
+
+    <!-- Status dot/label colors (neutral grey for idle/offline; red for error/failed). -->
+    <color name="widget_status_printing">#00D8EC</color>
+    <color name="widget_status_paused">#FFC24B</color>
+    <color name="widget_status_finished">#00D8EC</color>
+    <color name="widget_status_failed">#FF8A8A</color>
+    <color name="widget_status_idle">#8C9089</color>
+    <color name="widget_status_offline">#8C9089</color>
+    <color name="widget_status_error">#FF8A8A</color>
+</resources>

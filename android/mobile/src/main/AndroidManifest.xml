@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Do not hide the app from Wi-Fi-less devices (e.g. Ethernet-only tablets). -->
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
+    <!-- Print alarm full-screen alert over the lock screen. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- LAN Printbuddy servers commonly run over plain HTTP. -->
+    <application
+        android:name=".phone.PrintbuddyPhoneApp"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Printbuddy"
+        android:usesCleartextTraffic="true">
+
+        <!-- Keeps default package taskAffinity so AlarmActivity (taskAffinity="")
+             always stays isolated in its own task over the lock screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Printbuddy"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Isolated full-screen print alarm shown over the lock screen without
+             exposing MainActivity or dismissing the keyguard. -->
+        <activity
+            android:name=".AlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Printbuddy"
+            android:turnScreenOn="true" />
+
+        <receiver
+            android:name=".AlarmStopReceiver"
+            android:exported="false" />
+
+        <!-- Background WebSocket monitor; survives swipe-away from recents. -->
+        <service
+            android:name=".phone.bg.PrintMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="false" />
+
+        <!-- Watch RPC relay bound by Google Play services Wearable (cold wake).
+             No pathPrefix: "watch_connectivity" has no leading slash, so the
+             path is validated in code alongside NodeClient.connectedNodes.
+             Config flows phone -> watch only, so DATA_CHANGED is omitted. -->
+        <service
+            android:name=".phone.wear.PhoneWearRelayListenerService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
+        <!-- Home-screen single-printer widget (FQCN preserved for upgrades). -->
+        <receiver
+            android:name=".PrintbuddyWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bambuddy_widget_info" />
+        </receiver>
+
+        <!-- Home-screen multi-printer widget (FQCN preserved for upgrades). -->
+        <receiver
+            android:name=".PrintbuddyMultiWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_multi_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bambuddy_multi_widget_info" />
+        </receiver>
+    </application>
+</manifest>

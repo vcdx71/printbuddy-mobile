@@ -1,0 +1,1873 @@
+package tech.printbuddy.mobile.phone.ui.files
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tech.printbuddy.mobile.phone.Session
+import tech.printbuddy.mobile.phone.data.model.FilamentMapping
+import tech.printbuddy.mobile.phone.data.model.LibraryFile
+import tech.printbuddy.mobile.phone.data.model.LibraryFolder
+import tech.printbuddy.mobile.phone.data.model.PlateInfo
+import tech.printbuddy.mobile.phone.data.model.Printer
+import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
+import tech.printbuddy.mobile.phone.data.net.ApiException
+import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
+import tech.printbuddy.mobile.phone.data.store.AuthMode
+import tech.printbuddy.mobile.phone.data.store.CurrentUser
+import tech.printbuddy.mobile.phone.data.store.Permissions
+import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
+import tech.printbuddy.mobile.phone.ui.common.EmptyState
+import tech.printbuddy.mobile.phone.ui.common.ErrorState
+import tech.printbuddy.mobile.phone.ui.common.LoadingState
+import tech.printbuddy.mobile.phone.ui.common.SearchField
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private sealed interface MoveTarget {
+    data class Folder(val folder: LibraryFolder) : MoveTarget
+    data class File(val file: LibraryFile) : MoveTarget
+}
+
+private data class QueueRequestTarget(
+    val file: LibraryFile,
+    val insertAtTop: Boolean,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilesScreen(
+    session: Session,
+    currentUser: CurrentUser?,
+    onOpenDrawer: () -> Unit,
+    onOpenGyroidVault: () -> Unit,
+    onOpenQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val authMode = session.profile.authMode
+
+    fun hasPermission(permission: String): Boolean {
+        if (authMode == AuthMode.NONE) return true
+        if (authMode == AuthMode.API_KEY && Permissions.isDeniedForApiKey(permission)) return false
+        return currentUser?.can(permission, authMode) ?: true
+    }
+
+    var currentFolderId by remember(session) { mutableStateOf<Int?>(null) }
+    var folderTree by remember(session) { mutableStateOf<List<LibraryFolder>>(emptyList()) }
+    var files by remember(session) { mutableStateOf<List<LibraryFile>>(emptyList()) }
+    var printers by remember(session) { mutableStateOf<List<Printer>>(emptyList()) }
+    var hasLoaded by remember(session) { mutableStateOf(false) }
+    var loading by remember(session) { mutableStateOf(true) }
+    var refreshing by remember(session) { mutableStateOf(false) }
+    var error by remember(session) { mutableStateOf<String?>(null) }
+    var searchQuery by remember(session) { mutableStateOf("") }
+    var refreshNonce by remember(session) { mutableIntStateOf(0) }
+
+    var uploadingFileName by remember(session) { mutableStateOf<String?>(null) }
+    val uploadProgressFlow = remember(session) { MutableStateFlow<Pair<Long, Long>?>(null) }
+    val uploadProgress by uploadProgressFlow.collectAsState()
+    var uploadJob by remember(session) { mutableStateOf<Job?>(null) }
+
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var renamingFolder by remember { mutableStateOf<LibraryFolder?>(null) }
+    var moveTarget by remember { mutableStateOf<MoveTarget?>(null) }
+    var deletingFolder by remember { mutableStateOf<LibraryFolder?>(null) }
+    var deletingFile by remember { mutableStateOf<LibraryFile?>(null) }
+    var queueTarget by remember { mutableStateOf<QueueRequestTarget?>(null) }
+    var dialogBusy by remember { mutableStateOf(false) }
+    var dialogError by remember { mutableStateOf<String?>(null) }
+
+    fun showSnack(
+        message: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onAction?.invoke()
+            }
+        }
+    }
+
+    LaunchedEffect(session) {
+        printers = try {
+            session.printers.list()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    LaunchedEffect(session, currentFolderId, refreshNonce) {
+        val targetFolder = currentFolderId
+        if (hasLoaded) {
+            refreshing = true
+        } else {
+            loading = true
+        }
+        error = null
+        try {
+            val listing = session.files.listFolder(targetFolder)
+            folderTree = listing.folders
+            files = listing.files
+            hasLoaded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = formatFilesError(e, "Could not load library.")
+            if (hasLoaded) showSnack(msg) else error = msg
+        } finally {
+            loading = false
+            refreshing = false
+        }
+    }
+
+    val flatFolders = remember(folderTree) { LibraryFolder.flatten(folderTree) }
+    val folderById = remember(flatFolders) { flatFolders.associateBy { it.id } }
+    val currentFolder = currentFolderId?.let { folderById[it] }
+
+    val childFolders = remember(folderTree, flatFolders, currentFolderId) {
+        val raw = if (currentFolderId == null) {
+            folderTree.filter { it.parentId == null || it.parentId == 0 }.ifEmpty { folderTree }
+        } else {
+            val nested = flatFolders.firstOrNull { it.id == currentFolderId }?.children.orEmpty()
+            nested.ifEmpty { flatFolders.filter { it.parentId == currentFolderId } }
+        }
+        raw.sortedBy { it.name.lowercase(Locale.US) }
+    }
+
+    val breadcrumbs = remember(folderById, currentFolderId) {
+        buildBreadcrumbs(folderById, currentFolderId)
+    }
+
+    val filteredFolders = remember(childFolders, searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) {
+            childFolders
+        } else {
+            childFolders.filter { it.name.lowercase(Locale.US).contains(q) }
+        }
+    }
+
+    val filteredFiles = remember(files, searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        val sorted = files.sortedBy { it.displayName.lowercase(Locale.US) }
+        if (q.isEmpty()) {
+            sorted
+        } else {
+            sorted.filter { file ->
+                file.displayName.lowercase(Locale.US).contains(q) ||
+                    file.filename.lowercase(Locale.US).contains(q) ||
+                    file.fileType.lowercase(Locale.US).contains(q) ||
+                    file.tags.any { it.name.lowercase(Locale.US).contains(q) }
+            }
+        }
+    }
+
+    val folderWritable = currentFolder?.externalReadonly != true && currentFolder?.canWrite != false
+    val canUpload = hasPermission(Permissions.LIBRARY_UPLOAD) && folderWritable
+    val canCreateFolder = hasPermission(Permissions.LIBRARY_UPLOAD) && folderWritable
+    val canQueue = hasPermission(Permissions.QUEUE_CREATE)
+
+    fun canMoveFile(file: LibraryFile): Boolean {
+        if (file.isExternal) return false
+        if (hasPermission(Permissions.LIBRARY_UPDATE_ALL)) return true
+        return hasPermission(Permissions.LIBRARY_UPLOAD) &&
+            currentUser != null &&
+            file.createdById == currentUser.id
+    }
+
+    fun canDeleteFile(file: LibraryFile): Boolean {
+        if (file.isExternal) return false
+        if (hasPermission(Permissions.LIBRARY_DELETE_ALL)) return true
+        return hasPermission(Permissions.LIBRARY_DELETE_OWN) &&
+            currentUser != null &&
+            file.createdById == currentUser.id
+    }
+
+    fun canRenameFolder(folder: LibraryFolder): Boolean {
+        if (folder.isExternal || folder.externalReadonly) return false
+        return (folder.canRename ?: folder.canWrite) && hasPermission(Permissions.LIBRARY_UPLOAD)
+    }
+
+    fun canMoveFolder(folder: LibraryFolder): Boolean {
+        if (folder.isExternal || folder.externalReadonly) return false
+        return folder.canWrite && hasPermission(Permissions.LIBRARY_UPDATE_ALL)
+    }
+
+    fun canDeleteFolder(folder: LibraryFolder): Boolean {
+        if (folder.isExternal || folder.externalReadonly) return false
+        return (folder.canDelete ?: folder.canWrite) &&
+            (hasPermission(Permissions.LIBRARY_DELETE_ALL) || hasPermission(Permissions.LIBRARY_DELETE_OWN))
+    }
+
+    DisposableEffect(session) {
+        onDispose { uploadJob?.cancel() }
+    }
+
+    val uploadLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val targetFolderId = currentFolderId
+        uploadJob?.cancel()
+        uploadingFileName = "Preparing…"
+        uploadProgressFlow.value = 0L to -1L
+        uploadJob = scope.launch {
+            var fileName = "file"
+            try {
+                val (resolvedName, fileSize) = withContext(Dispatchers.IO) {
+                    resolveDocumentMeta(context, uri)
+                }
+                fileName = resolvedName
+                uploadingFileName = fileName
+                uploadProgressFlow.value = 0L to (fileSize ?: -1L)
+                withContext(Dispatchers.IO) {
+                    session.files.uploadFile(
+                        contentResolver = context.contentResolver,
+                        uri = uri,
+                        fileName = fileName,
+                        folderId = targetFolderId,
+                        contentLength = fileSize,
+                        onProgress = { written, total ->
+                            uploadProgressFlow.value = written to total
+                        },
+                    )
+                }
+                if (currentFolderId == targetFolderId) {
+                    refreshNonce++
+                }
+                showSnack("Uploaded $fileName.")
+            } catch (e: CancellationException) {
+                showSnack("Upload cancelled.")
+                throw e
+            } catch (e: Exception) {
+                showSnack(formatFilesError(e, "Could not upload $fileName."))
+            } finally {
+                uploadingFileName = null
+                uploadProgressFlow.value = null
+                uploadJob = null
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Library") },
+                navigationIcon = {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Open navigation menu",
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onOpenGyroidVault) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("GyroidVault", maxLines = 1)
+                    }
+                    IconButton(onClick = { refreshNonce++ }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh",
+                        )
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (canUpload || canCreateFolder) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (canCreateFolder) {
+                        SmallFloatingActionButton(
+                            onClick = {
+                                dialogError = null
+                                showNewFolderDialog = true
+                            },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CreateNewFolder,
+                                contentDescription = "New folder",
+                            )
+                        }
+                    }
+                    if (canUpload) {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                if (uploadingFileName == null) {
+                                    uploadLauncher.launch(arrayOf("*/*"))
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.UploadFile,
+                                    contentDescription = null,
+                                )
+                            },
+                            text = { Text("Upload") },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            BreadcrumbBar(
+                breadcrumbs = breadcrumbs,
+                onSelectFolder = { folderId ->
+                    if (folderId != currentFolderId) {
+                        searchQuery = ""
+                        currentFolderId = folderId
+                    }
+                },
+            )
+
+            SearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = if (currentFolder != null) {
+                    "Search in ${currentFolder.name}…"
+                } else {
+                    "Search library…"
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+
+            val activeUploadName = uploadingFileName
+            if (activeUploadName != null) {
+                UploadProgressBanner(
+                    fileName = activeUploadName,
+                    progress = uploadProgress,
+                    onCancel = { uploadJob?.cancel() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
+            when {
+                loading && !hasLoaded -> LoadingState(message = "Loading library…")
+                error != null && !hasLoaded -> ErrorState(
+                    message = error ?: "Could not load library.",
+                    onRetry = { refreshNonce++ },
+                )
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = refreshing,
+                        onRefresh = { refreshNonce++ },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        val isFolderEmpty = childFolders.isEmpty() && files.isEmpty()
+                        val isSearchEmpty = filteredFolders.isEmpty() && filteredFiles.isEmpty()
+                        when {
+                            isFolderEmpty -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    EmptyState(
+                                        icon = Icons.Rounded.FolderOpen,
+                                        title = if (currentFolder == null) {
+                                            "Library is empty"
+                                        } else {
+                                            "Folder is empty"
+                                        },
+                                        subtitle = "Upload a 3MF or G-code file, create a folder, or import models from GyroidVault.",
+                                        actionLabel = "Browse GyroidVault",
+                                        onAction = onOpenGyroidVault,
+                                        modifier = Modifier.padding(top = 48.dp, bottom = 140.dp),
+                                    )
+                                }
+                            }
+                            isSearchEmpty -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    EmptyState(
+                                        icon = Icons.Rounded.SearchOff,
+                                        title = "No matching items",
+                                        subtitle = "Try a different search in this folder.",
+                                        actionLabel = "Clear search",
+                                        onAction = { searchQuery = "" },
+                                        modifier = Modifier.padding(top = 48.dp, bottom = 140.dp),
+                                    )
+                                }
+                            }
+                            else -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 6.dp,
+                                        bottom = 144.dp,
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(filteredFolders, key = { "folder_${it.id}" }) { folder ->
+                                        FolderRow(
+                                            folder = folder,
+                                            canRename = canRenameFolder(folder),
+                                            canMove = canMoveFolder(folder),
+                                            canDelete = canDeleteFolder(folder),
+                                            onOpen = {
+                                                searchQuery = ""
+                                                currentFolderId = folder.id
+                                            },
+                                            onRename = {
+                                                dialogError = null
+                                                renamingFolder = folder
+                                            },
+                                            onMove = {
+                                                dialogError = null
+                                                moveTarget = MoveTarget.Folder(folder)
+                                            },
+                                            onDelete = { deletingFolder = folder },
+                                        )
+                                    }
+                                    items(filteredFiles, key = { "file_${it.id}" }) { file ->
+                                        LibraryFileRow(
+                                            file = file,
+                                            thumbnailUrl = if (file.hasThumbnail) {
+                                                session.files.thumbnailUrl(file.id)
+                                            } else {
+                                                null
+                                            },
+                                            imageLoader = session.imageLoader,
+                                            canQueue = canQueue,
+                                            canMove = canMoveFile(file),
+                                            canDelete = canDeleteFile(file),
+                                            onQueue = {
+                                                queueTarget = QueueRequestTarget(file, insertAtTop = false)
+                                            },
+                                            onPrint = {
+                                                queueTarget = QueueRequestTarget(file, insertAtTop = true)
+                                            },
+                                            onMove = {
+                                                dialogError = null
+                                                moveTarget = MoveTarget.File(file)
+                                            },
+                                            onDelete = { deletingFile = file },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewFolderDialog) {
+        FolderNameDialog(
+            title = "New folder",
+            initialName = "",
+            confirmLabel = "Create",
+            busy = dialogBusy,
+            errorMessage = dialogError,
+            onDismiss = { if (!dialogBusy) showNewFolderDialog = false },
+            onConfirm = { name ->
+                scope.launch {
+                    dialogBusy = true
+                    dialogError = null
+                    try {
+                        session.files.createFolder(name = name, parentId = currentFolderId)
+                        showNewFolderDialog = false
+                        refreshNonce++
+                        showSnack("Folder \"$name\" created.")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        dialogError = formatFilesError(e, "Could not create folder.")
+                    } finally {
+                        dialogBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    val folderToRename = renamingFolder
+    if (folderToRename != null) {
+        FolderNameDialog(
+            title = "Rename folder",
+            initialName = folderToRename.name,
+            confirmLabel = "Rename",
+            busy = dialogBusy,
+            errorMessage = dialogError,
+            onDismiss = { if (!dialogBusy) renamingFolder = null },
+            onConfirm = { name ->
+                scope.launch {
+                    dialogBusy = true
+                    dialogError = null
+                    try {
+                        session.files.renameFolder(folderToRename.id, name)
+                        renamingFolder = null
+                        refreshNonce++
+                        showSnack("Renamed to \"$name\".")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        dialogError = formatFilesError(e, "Could not rename folder.")
+                    } finally {
+                        dialogBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    val targetToMove = moveTarget
+    if (targetToMove != null) {
+        val excludedIds = remember(targetToMove, folderTree, flatFolders) {
+            when (targetToMove) {
+                is MoveTarget.Folder -> collectDescendantIds(targetToMove.folder, flatFolders)
+                is MoveTarget.File -> emptySet()
+            }
+        }
+        val currentParentId = when (targetToMove) {
+            is MoveTarget.Folder -> targetToMove.folder.parentId?.takeIf { it > 0 }
+            is MoveTarget.File -> targetToMove.file.folderId?.takeIf { it > 0 }
+        }
+        val destinations = remember(folderTree, excludedIds) {
+            flattenFoldersWithDepth(folderTree).filter { (folder, _) ->
+                folder.id !in excludedIds &&
+                    !folder.isExternal &&
+                    !folder.externalReadonly &&
+                    folder.canWrite
+            }
+        }
+        MoveToFolderDialog(
+            title = when (targetToMove) {
+                is MoveTarget.Folder -> "Move \"${targetToMove.folder.name}\""
+                is MoveTarget.File -> "Move \"${targetToMove.file.displayName}\""
+            },
+            destinations = destinations,
+            currentParentId = currentParentId,
+            busy = dialogBusy,
+            errorMessage = dialogError,
+            onDismiss = { if (!dialogBusy) moveTarget = null },
+            onSelect = { destinationId ->
+                if (destinationId == currentParentId) {
+                    moveTarget = null
+                    return@MoveToFolderDialog
+                }
+                scope.launch {
+                    dialogBusy = true
+                    dialogError = null
+                    try {
+                        when (targetToMove) {
+                            is MoveTarget.Folder -> {
+                                // FilesRepository.moveFolder converts null -> parent_id: 0 sentinel.
+                                session.files.moveFolder(targetToMove.folder.id, destinationId)
+                            }
+                            is MoveTarget.File -> {
+                                session.files.moveFile(targetToMove.file.id, destinationId)
+                            }
+                        }
+                        moveTarget = null
+                        refreshNonce++
+                        showSnack("Moved successfully.")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        dialogError = formatFilesError(e, "Could not move item.")
+                    } finally {
+                        dialogBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    val folderToDelete = deletingFolder
+    if (folderToDelete != null) {
+        ConfirmDialog(
+            title = "Delete folder?",
+            body = "Delete \"${folderToDelete.name}\" and its contents?",
+            confirmLabel = "Delete",
+            destructive = true,
+            onDismiss = { deletingFolder = null },
+            onConfirm = {
+                deletingFolder = null
+                scope.launch {
+                    try {
+                        session.files.deleteFolder(folderToDelete.id)
+                        if (currentFolderId == folderToDelete.id) {
+                            currentFolderId = folderToDelete.parentId?.takeIf { it > 0 }
+                        }
+                        refreshNonce++
+                        showSnack("Folder deleted.")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatFilesError(e, "Could not delete folder."))
+                    }
+                }
+            },
+        )
+    }
+
+    val fileToDelete = deletingFile
+    if (fileToDelete != null) {
+        ConfirmDialog(
+            title = "Delete file?",
+            body = "Move \"${fileToDelete.displayName}\" to trash?",
+            confirmLabel = "Delete",
+            destructive = true,
+            onDismiss = { deletingFile = null },
+            onConfirm = {
+                deletingFile = null
+                scope.launch {
+                    try {
+                        session.files.deleteFile(fileToDelete.id)
+                        refreshNonce++
+                        showSnack("File moved to trash.")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatFilesError(e, "Could not delete file."))
+                    }
+                }
+            },
+        )
+    }
+
+    val pendingQueue = queueTarget
+    if (pendingQueue != null) {
+        QueueFileDialog(
+            session = session,
+            file = pendingQueue.file,
+            insertAtTop = pendingQueue.insertAtTop,
+            printers = printers,
+            onDismiss = { queueTarget = null },
+            onQueued = {
+                queueTarget = null
+                showSnack(
+                    message = if (pendingQueue.insertAtTop) {
+                        "Queued next to print."
+                    } else {
+                        "Added to queue."
+                    },
+                    actionLabel = "View queue",
+                    onAction = onOpenQueue,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun BreadcrumbBar(
+    breadcrumbs: List<LibraryFolder>,
+    onSelectFolder: (Int?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val atRoot = breadcrumbs.isEmpty()
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (atRoot) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                Color.Transparent
+            },
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = !atRoot) { onSelectFolder(null) },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Home,
+                    contentDescription = null,
+                    tint = if (atRoot) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Root",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (atRoot) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (atRoot) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+        breadcrumbs.forEachIndexed { index, folder ->
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            val isLast = index == breadcrumbs.lastIndex
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isLast) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !isLast) { onSelectFolder(folder.id) },
+            ) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isLast) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UploadProgressBanner(
+    fileName: String,
+    progress: Pair<Long, Long>?,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val written = progress?.first ?: 0L
+    val total = progress?.second ?: -1L
+    val hasTotal = total > 0L
+    val fraction = if (hasTotal) (written.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Uploading $fileName",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val detail = if (hasTotal && fraction != null) {
+                        "${formatFileSize(written)} / ${formatFileSize(total)} (${(fraction * 100f).roundToInt()}%)"
+                    } else {
+                        formatFileSize(written)
+                    }
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onCancel) {
+                    Text("Cancel")
+                }
+            }
+            if (fraction != null) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    folder: LibraryFolder,
+    canRename: Boolean,
+    canMove: Boolean,
+    canDelete: Boolean,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasActions = canRename || canMove || canDelete
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val countLabel = if (folder.fileCount == 1) {
+                        "1 file"
+                    } else {
+                        "${folder.fileCount} files"
+                    }
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (folder.externalReadonly) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Read-only",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+            if (hasActions) {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Folder actions",
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (canRename) {
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRename()
+                                },
+                            )
+                        }
+                        if (canMove) {
+                            DropdownMenuItem(
+                                text = { Text("Move to folder") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMove()
+                                },
+                            )
+                        }
+                        if (canDelete) {
+                            if (canRename || canMove) HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryFileRow(
+    file: LibraryFile,
+    thumbnailUrl: String?,
+    imageLoader: ImageLoader,
+    canQueue: Boolean,
+    canMove: Boolean,
+    canDelete: Boolean,
+    onQueue: () -> Unit,
+    onPrint: () -> Unit,
+    onMove: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val showPrint = canQueue && file.isPrintable
+    val hasActions = canQueue || canMove || canDelete
+    val fromGyroidVault = file.folderName.equals("GyroidVault", ignoreCase = true) ||
+        file.externalUrl?.contains("gyroidvault", ignoreCase = true) == true
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = canQueue, onClick = onQueue),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryThumbnail(
+                url = thumbnailUrl,
+                imageLoader = imageLoader,
+                isModel = file.fileType.equals("3mf", ignoreCase = true) ||
+                    file.fileType.equals("gcode.3mf", ignoreCase = true) ||
+                    file.fileType.equals("stl", ignoreCase = true),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = file.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildList {
+                    if (file.fileSize > 0L) add(formatFileSize(file.fileSize))
+                    file.printTimeSeconds?.takeIf { it > 0 }?.let {
+                        add(DateTimeUtils.formatDurationSeconds(it.toLong()))
+                    }
+                    file.filamentUsedGrams?.takeIf { it > 0.0 }?.let {
+                        add("${it.roundToInt()} g")
+                    }
+                }.joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (fromGyroidVault || file.fileType.isNotBlank() || file.isExternal) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (file.fileType.isNotBlank()) {
+                            SmallFileBadge(
+                                text = file.fileType.uppercase(Locale.US),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (fromGyroidVault) {
+                            SmallFileBadge(
+                                text = "GyroidVault",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        } else if (file.isExternal) {
+                            SmallFileBadge(
+                                text = "External",
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            if (hasActions) {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "File actions",
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (canQueue) {
+                            DropdownMenuItem(
+                                text = { Text("Add to queue") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onQueue()
+                                },
+                            )
+                        }
+                        if (showPrint) {
+                            DropdownMenuItem(
+                                text = { Text("Print") },
+                                leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPrint()
+                                },
+                            )
+                        }
+                        if (canMove) {
+                            DropdownMenuItem(
+                                text = { Text("Move") },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.DriveFileMove,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMove()
+                                },
+                            )
+                        }
+                        if (canDelete) {
+                            if (canQueue || canMove) HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryThumbnail(
+    url: String?,
+    imageLoader: ImageLoader,
+    isModel: Boolean,
+) {
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!loaded) {
+            Icon(
+                imageVector = if (isModel) {
+                    Icons.Rounded.ViewInAr
+                } else {
+                    Icons.AutoMirrored.Rounded.InsertDriveFile
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmallFileBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun FolderNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    busy: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    val trimmed = name.trim()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    enabled = !busy,
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg -> { Text(msg) } },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && trimmed.isNotEmpty() && trimmed != initialName.trim(),
+                onClick = { onConfirm(trimmed) },
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun MoveToFolderDialog(
+    title: String,
+    destinations: List<Pair<LibraryFolder, Int>>,
+    currentParentId: Int?,
+    busy: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onSelect: (Int?) -> Unit,
+) {
+    var selectedId by remember(currentParentId) { mutableStateOf(currentParentId) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                DestinationRow(
+                    label = "Root",
+                    depth = 0,
+                    isCurrent = currentParentId == null,
+                    selected = selectedId == null,
+                    enabled = !busy,
+                    onClick = { selectedId = null },
+                )
+                destinations.forEach { (folder, depth) ->
+                    DestinationRow(
+                        label = folder.name,
+                        depth = depth + 1,
+                        isCurrent = currentParentId == folder.id,
+                        selected = selectedId == folder.id,
+                        enabled = !busy,
+                        onClick = { selectedId = folder.id },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !busy && selectedId != currentParentId,
+                onClick = { onSelect(selectedId) },
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text("Move")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun DestinationRow(
+    label: String,
+    depth: Int,
+    isCurrent: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val indent = (depth.coerceAtMost(5) * 14).dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = indent, top = 2.dp, bottom = 2.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = { if (enabled) onClick() },
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isCurrent) {
+            Text(
+                text = "Current",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueFileDialog(
+    session: Session,
+    file: LibraryFile,
+    insertAtTop: Boolean,
+    printers: List<Printer>,
+    onDismiss: () -> Unit,
+    onQueued: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var plates by remember(file.id) { mutableStateOf<List<PlateInfo>>(emptyList()) }
+    var loadingPlates by remember(file.id) { mutableStateOf(true) }
+    var selectedPrinterId by remember(file.id) { mutableStateOf<Int?>(null) }
+    var selectedPlateId by remember(file.id) { mutableStateOf<Int?>(null) }
+    var quantity by remember(file.id) { mutableIntStateOf(1) }
+    var submitting by remember(file.id) { mutableStateOf(false) }
+    var errorMessage by remember(file.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(file.id) {
+        loadingPlates = true
+        try {
+            val response = session.files.getPlates(file.id)
+            plates = response.plates
+            selectedPlateId = if (response.plates.size > 1) response.plates.first().index else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            plates = emptyList()
+        } finally {
+            loadingPlates = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!submitting) onDismiss() },
+        title = {
+            Column {
+                Text(if (insertAtTop) "Print file" else "Add to queue")
+                Text(
+                    text = file.displayName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Text(
+                    text = "Target printer",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !submitting) { selectedPrinterId = null }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selectedPrinterId == null,
+                            onClick = { if (!submitting) selectedPrinterId = null },
+                        )
+                        Text("Any compatible printer", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    printers.forEach { printer ->
+                        val compatible = FilamentMapping.isGcodeCompatible(
+                            file.slicedForModel,
+                            printer.model,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !submitting) { selectedPrinterId = printer.id }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selectedPrinterId == printer.id,
+                                onClick = { if (!submitting) selectedPrinterId = printer.id },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = printer.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val sub = buildList {
+                                    printer.model?.let { add(it) }
+                                    if (!compatible) add("Model mismatch")
+                                }.joinToString(" · ")
+                                if (sub.isNotEmpty()) {
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (compatible) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (loadingPlates) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = "Checking plates…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (plates.size > 1) {
+                    HorizontalDivider()
+                    Text(
+                        text = "Plate",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        plates.forEach { plate ->
+                            val title = plate.name?.trim()?.takeIf { it.isNotEmpty() }
+                                ?.let { "Plate ${plate.index}: $it" }
+                                ?: "Plate ${plate.index}"
+                            val meta = buildList {
+                                plate.printTimeSeconds?.takeIf { it > 0 }?.let {
+                                    add(DateTimeUtils.formatDurationSeconds(it.toLong()))
+                                }
+                                plate.filamentUsedGrams?.takeIf { it > 0.0 }?.let {
+                                    add("${it.roundToInt()} g")
+                                }
+                            }.joinToString(" · ")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = !submitting) { selectedPlateId = plate.index }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedPlateId == plate.index,
+                                    onClick = { if (!submitting) selectedPlateId = plate.index },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (meta.isNotEmpty()) {
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Quantity",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        enabled = !submitting && quantity > 1,
+                        onClick = { quantity = (quantity - 1).coerceAtLeast(1) },
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity")
+                    }
+                    Text(
+                        text = quantity.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    IconButton(
+                        enabled = !submitting && quantity < 99,
+                        onClick = { quantity = (quantity + 1).coerceAtMost(99) },
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Increase quantity")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !submitting,
+                onClick = {
+                    scope.launch {
+                        submitting = true
+                        errorMessage = null
+                        try {
+                            session.files.queueFile(
+                                fileId = file.id,
+                                printerId = selectedPrinterId,
+                                quantity = quantity,
+                                insertAtTop = insertAtTop,
+                                plateId = selectedPlateId,
+                            )
+                            onQueued()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errorMessage = formatFilesError(e, "Could not add file to queue.")
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                },
+            ) {
+                if (submitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(if (insertAtTop) "Print" else "Add to queue")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !submitting) { Text("Cancel") }
+        },
+    )
+}
+
+private fun buildBreadcrumbs(
+    folderById: Map<Int, LibraryFolder>,
+    currentFolderId: Int?,
+): List<LibraryFolder> {
+    if (currentFolderId == null) return emptyList()
+    val path = ArrayList<LibraryFolder>()
+    val visited = HashSet<Int>()
+    var cursor: Int? = currentFolderId
+    while (cursor != null && visited.add(cursor)) {
+        val folder = folderById[cursor] ?: break
+        path.add(folder)
+        cursor = folder.parentId?.takeIf { it > 0 }
+    }
+    return path.asReversed()
+}
+
+private fun flattenFoldersWithDepth(tree: List<LibraryFolder>): List<Pair<LibraryFolder, Int>> {
+    val out = ArrayList<Pair<LibraryFolder, Int>>()
+    val visited = HashSet<Int>()
+    fun visit(nodes: List<LibraryFolder>, depth: Int) {
+        for (node in nodes.sortedBy { it.name.lowercase(Locale.US) }) {
+            if (!visited.add(node.id)) continue
+            out.add(node to depth)
+            if (node.children.isNotEmpty()) visit(node.children, depth + 1)
+        }
+    }
+    visit(tree, 0)
+    return out
+}
+
+private fun collectDescendantIds(
+    root: LibraryFolder,
+    allFolders: List<LibraryFolder>,
+): Set<Int> {
+    val out = HashSet<Int>()
+    val byParent = allFolders.groupBy { it.parentId }
+    val stack = ArrayDeque<LibraryFolder>()
+    stack.add(root)
+    while (stack.isNotEmpty()) {
+        val node = stack.removeLast()
+        if (!out.add(node.id)) continue
+        node.children.forEach(stack::add)
+        byParent[node.id]?.forEach(stack::add)
+    }
+    return out
+}
+
+private fun resolveDocumentMeta(context: Context, uri: Uri): Pair<String, Long?> {
+    var name: String? = null
+    var size: Long? = null
+    try {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                    name = cursor.getString(nameIdx)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                    val raw = cursor.getLong(sizeIdx)
+                    if (raw >= 0L) size = raw
+                }
+            }
+        }
+    } catch (_: Exception) {
+        // Fall back to URI segment when the document provider omits metadata.
+    }
+    val resolvedName = name
+        ?: uri.lastPathSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
+        ?: "upload.3mf"
+    return resolvedName to size
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
+    return String.format(Locale.US, "%.2f GB", mb / 1024.0)
+}
+
+private fun formatFilesError(error: Throwable, fallback: String): String {
+    val api = error as? ApiException ?: return fallback
+    val detail = api.detail?.trim()?.takeIf { it.isNotEmpty() }
+    if (detail != null) return detail
+    return when (api.code) {
+        ApiErrorCode.UNAUTHORIZED -> "Session expired. Sign in again."
+        ApiErrorCode.FORBIDDEN -> "You don't have permission for this action."
+        ApiErrorCode.NOT_FOUND, ApiErrorCode.ROUTE_ABSENT -> "Not found on this server."
+        ApiErrorCode.NETWORK -> "Network error. Check your server connection."
+        ApiErrorCode.BAD_CERTIFICATE, ApiErrorCode.CLIENT_CERT_REFUSED ->
+            "TLS certificate rejected by the server."
+        ApiErrorCode.EDGE_ACCESS_REQUIRED, ApiErrorCode.EDGE_ACCESS_REJECTED ->
+            "Access gateway authentication required."
+        else -> fallback
+    }
+}
