@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.view.MotionEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,7 +18,7 @@ import java.util.TimeZone
 private typealias MethodHandler = (MethodCall, MethodChannel.Result) -> Unit
 
 /**
- * Native side of five platform channels, plus the print alarm's ([PrintAlarm]).
+ * Native side of four platform channels, plus the print alarm's ([PrintAlarm]).
  *
  * `battery` is a bridge to the battery-optimization state: the Dart side asks whether the app
  * is exempt and, at the user's request, opens the app's settings page — that exemption is what
@@ -30,10 +29,6 @@ private typealias MethodHandler = (MethodCall, MethodChannel.Result) -> Unit
  * the view attaches, and never again — so an app that was running while the switch was flipped
  * keeps the old `MediaQuery` value until the process dies, and the foreground service's engine
  * is never told at all (`lib/core/format/datetime_format.dart`).
- *
- * `wear_shape` answers whether the display is round. Flutter never surfaces that: a round
- * watch face is not reported as a view inset, so `SafeArea` resolves to zero on it and the
- * layout has to inset itself (`lib/wear/wear_geometry.dart`).
  *
  * `window` holds the screen on while wall mode is up (`lib/features/wall/`). A window flag
  * rather than a wake lock: it needs no permission, acts only while this window is visible,
@@ -47,11 +42,7 @@ private typealias MethodHandler = (MethodCall, MethodChannel.Result) -> Unit
  */
 class MainActivity : FlutterActivity() {
 
-    // Before super: FlutterActivity swaps the window to NormalTheme in its own onCreate,
-    // and the splash has to be installed while the launch theme is still the one applied.
-    // Does nothing in the phone flavor — see BrandedLaunch.kt in each flavor source set.
     override fun onCreate(savedInstanceState: Bundle?) {
-        installBrandedLaunch()
         // A recreated activity was handed this intent already.
         makerWorldCapture(this, intent, deliver = savedInstanceState == null, engine = null)
         super.onCreate(savedInstanceState)
@@ -62,28 +53,13 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
     }
 
-    // Null in the phone flavor, which keeps an engine per activity — see WearOngoing.kt in each
-    // flavor source set.
-    override fun provideFlutterEngine(context: Context): FlutterEngine? = wearEngine()
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (dispatchWearRotary(this, ev)) return true
-        return super.dispatchGenericMotionEvent(ev)
-    }
-
-    /**
-     * The watch's engine outlives this activity, so nothing it can still call may lead back
-     * here: these handlers would act on a destroyed window, and keep it from being collected.
-     * The next activity registers its own in [configureFlutterEngine].
-     */
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        for (channel in listOf(BATTERY_CHANNEL, CLOCK_CHANNEL, WEAR_SHAPE_CHANNEL, WINDOW_CHANNEL, EDGE_COOKIE_CHANNEL)) {
+        for (channel in listOf(BATTERY_CHANNEL, CLOCK_CHANNEL, WINDOW_CHANNEL, EDGE_COOKIE_CHANNEL)) {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channel).setMethodCallHandler(null)
         }
         PrintAlarm.release(flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.releaseMakerWorld()
         flutterEngine.releaseNfc()
-        flutterEngine.releaseWearRotary()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -101,10 +77,6 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        flutterEngine.serveWearOngoing(this)
-        flutterEngine.serveWearPhoneApp(this)
-        flutterEngine.serveWearRotary()
-        flutterEngine.serveWatchFaceColours(this)
         flutterEngine.serveNfc(this)
         flutterEngine.serveMakerWorld(this)
         // The settings screen asks about the full-screen permission and rings a test alarm.
@@ -144,17 +116,6 @@ class MainActivity : FlutterActivity() {
                     result.success(if (url == null) null else EdgeCookies.header(url))
                 },
                 "clear" to { _, result -> EdgeCookies.clear { result.success(null) } }
-            )
-        )
-        flutterEngine.serve(
-            WEAR_SHAPE_CHANNEL,
-            mapOf<String, MethodHandler>(
-                // Read per call rather than cached: the value comes from the current
-                // Configuration, and an activity that is recreated for a configuration
-                // change asks again anyway.
-                "isScreenRound" to { _, result ->
-                    result.success(resources.configuration.isScreenRound)
-                }
             )
         )
         flutterEngine.serve(
@@ -220,7 +181,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val BATTERY_CHANNEL = "page.codeberg.morganmlgman.bambuddy/battery"
-        const val WEAR_SHAPE_CHANNEL = "page.codeberg.morganmlgman.bambuddy/wear_shape"
         const val CLOCK_CHANNEL = "page.codeberg.morganmlgman.bambuddy/clock"
         const val WINDOW_CHANNEL = "page.codeberg.morganmlgman.bambuddy/window"
         const val EDGE_COOKIE_CHANNEL = "page.codeberg.morganmlgman.bambuddy/edge_cookie"

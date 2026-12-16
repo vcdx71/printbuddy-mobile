@@ -91,22 +91,6 @@ android {
             dimension = "device"
             // Inherits versionCode/versionName from defaultConfig (pubspec).
         }
-        create("wear") {
-            dimension = "device"
-            // Play requires a distinct versionCode per APK under one listing,
-            // so every flavor adds its own offset on top of the phone code. The
-            // band layout, and the arithmetic that keeps the bands apart, is
-            // documented next to `_bump` in the justfile — read it before you
-            // give a new flavor an offset here.
-            //
-            // A billion is far more room than a band needs (~20 M), but this
-            // number can no longer be lowered: 1_001_300_000 is already
-            // published, and Play refuses a code at or below one it has seen.
-            versionCode = (flutter.versionCode ?: 0) + 1_000_000_000
-            // Wear OS 3+ only (API 30). Keeps Play from serving the watch APK
-            // to Wear OS 2 devices, where nothing has ever been tested.
-            minSdk = 30
-        }
     }
 
     buildTypes {
@@ -135,70 +119,6 @@ flutter {
     source = "../.."
 }
 
-// Assets are declared once in pubspec.yaml and Flutter has no per-flavor list,
-// so the watch APK carries the phone's G-code viewer, the slicer schemas, the
-// dashboard's cover placeholder, the demo's pictures and four JetBrains Mono
-// faces — ~3.5 MB behind screens the wear entry point does not have.
-//
-// Unreachable was verified, not assumed: none of these paths, and not the
-// family name "JetBrainsMono", survives Dart tree shaking into the wear
-// snapshot, while the phone's snapshot names them. `tool/check_wear_apk.py`
-// asserts both halves against the built APK on every CI run, which is what
-// makes deleting files out of a build directory safe to do at all — nothing
-// else here would notice a path that stopped matching.
-val wearPrunedAssetPaths = listOf(
-    "assets/gcode",
-    "assets/slicer",
-    "assets/icons/cover_placeholder.png",
-    "assets/demo",
-)
-
-/// Dropped from the APK *and* from FontManifest.json. Leaving the manifest
-/// naming a file that is gone is what turns a saved megabyte into an engine
-/// that logs a missing asset on every start.
-val wearPrunedFontFamilies = listOf("JetBrainsMono")
-
-tasks.configureEach {
-    // `copyFlutterAssets<Variant>` is a Copy into the merged assets directory,
-    // registered by the Flutter plugin — so this runs once the assets are in
-    // place and before they are packaged. Variants are wearDebug/wearProfile/
-    // wearRelease; the mobile ones never match.
-    if (!name.startsWith("copyFlutterAssetsWear")) return@configureEach
-    doLast {
-        // Gradle's Kotlin DSL gives `doLast` a Task receiver, not an `it`.
-        // Use the task's declared @OutputDirectory rather than casting to `Copy`,
-        // because Flutter 3.50+ implements `CopyFlutterAssetsTask` as a `DefaultTask`.
-        val assets = outputs.files.singleFile.resolve("flutter_assets")
-        var freed = 0L
-        for (path in wearPrunedAssetPaths) {
-            val target = assets.resolve(path)
-            if (!target.exists()) continue
-            freed += target.walkBottomUp().filter { f -> f.isFile }.sumOf { f -> f.length() }
-            target.deleteRecursively()
-        }
-
-        val manifest = assets.resolve("FontManifest.json")
-        if (manifest.exists()) {
-            @Suppress("UNCHECKED_CAST")
-            val families = groovy.json.JsonSlurper().parse(manifest) as List<Map<String, Any>>
-            val keep = families.filterNot { family -> family["family"] in wearPrunedFontFamilies }
-            if (keep.size != families.size) {
-                for (family in families - keep.toSet()) {
-                    @Suppress("UNCHECKED_CAST")
-                    for (font in family["fonts"] as List<Map<String, Any>>) {
-                        val file = assets.resolve(font["asset"] as String)
-                        if (!file.exists()) continue
-                        freed += file.length()
-                        file.delete()
-                    }
-                }
-                manifest.writeText(groovy.json.JsonOutput.toJson(keep))
-            }
-        }
-        logger.lifecycle("wear: pruned ${freed / 1024} KiB of phone-only assets")
-    }
-}
-
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Already on the classpath through watch_connectivity's `api` dependency,
@@ -206,20 +126,8 @@ dependencies {
     // and must not break if that plugin ever narrows it to `implementation`.
     // Keep the version equal to the plugin's.
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
-    // Branded launch on the watch (Play's Wear quality check WO-V15). Wear OS 3
-    // (API 30) has no system splash screen, so the icon on black only exists
-    // there through this backport. Wear-only: the phone keeps Flutter's stock
-    // launch theme, and — as with wear-input above — both flavors compile
-    // `src/main`, so the call sits in each flavor's own BrandedLaunch.kt.
-    "wearImplementation"("androidx.core:core-splashscreen:1.2.0")
     // MakerWorld in a Custom Tab (MakerWorldBrowser.kt in the mobile source set). Already
     // in the APK through url_launcher; keep the version equal to its.
     "mobileImplementation"("androidx.browser:browser:1.9.0")
-    // Play's WO-V4: the watch face icon and Recents entry for a print followed from the
-    // watch (WearOngoing.kt in the wear source set).
-    "wearImplementation"("androidx.wear:wear-ongoing:1.1.0")
-    // The install-on-phone prompt of a watch app that needs its phone app (WearPhoneApp.kt in
-    // the wear source set).
-    "wearImplementation"("androidx.wear:wear-remote-interactions:1.2.0")
     androidTestUtil("androidx.test:orchestrator:1.5.1")
 }

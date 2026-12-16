@@ -60,32 +60,7 @@ test a11y='yes':
         echo "On-device tests SKIPPED: no adb or Android emulator on this machine." >&2
         exit 0
     fi
-    patrol=$(command -v patrol || echo "$HOME/.pub-cache/bin/patrol")
-    [ -x "$patrol" ] || { echo "patrol CLI missing: dart pub global activate patrol_cli" >&2; exit 1; }
     just test-device
-    just _test-wear {{wear_avd}} "$patrol"
-    just _test-wear {{wear6_avd}} "$patrol"
-
-# patrol_test/ on one watch AVD. Patrol drives the app from inside, so the watch
-# sees no user: it went to sleep (ungaze, ambient) and froze the test services'
-# process, and sent a waiting permission dialog to the watch face after 60 s. An
-# emulator has no wrist and no battery to save, so all three go.
-_test-wear avd patrol:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    running=0
-    just _emu-serial {{avd}} >/dev/null 2>&1 && running=1
-    just emu-boot {{avd}} cold
-    serial=$(just _emu-serial {{avd}})
-    # Shut down only an AVD this run booted; one already running was opened by hand.
-    if [ "$running" = 0 ]; then
-        trap 'adb -s "$serial" emu kill >/dev/null 2>&1 || true' EXIT
-    fi
-    for setting in ambient_enabled=0 ungaze_sleep_enabled=0 wear_activity_auto_resume_timeout_ms=2147483647; do
-        adb -s "$serial" shell settings put global "${setting%%=*}" "${setting#*=}"
-    done
-    adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
-    {{ quote(patrol) }} test -t patrol_test/wear_app_test.dart --flavor wear -d "$serial"
 
 # The tests a host `flutter test` cannot run. Its binding replaces the HTTP
 # client, so nothing there ever reads a byte off a socket — which is how a
@@ -265,11 +240,16 @@ l10n-status *args:
 run avd=avd: (emu-boot avd)
     flutter run -d "$(just _emu-serial {{avd}})" --flavor mobile
 
-# Same loop as `run`, for the watch: wear flavor, wear entry point.
+# Build and launch the native Wear Compose app on a local Wear AVD.
 [doc('run the watch app on a local Wear AVD, booting it first')]
 [group('1-develop')]
 run-wear avd=wear_avd: (emu-boot avd)
-    flutter run -d "$(just _emu-serial {{avd}})" --flavor wear --target lib/wear/main_wear.dart
+    #!/usr/bin/env bash
+    set -euo pipefail
+    serial=$(just _emu-serial {{avd}})
+    (cd android && ./gradlew :wear:assembleDebug)
+    adb -s "$serial" install -r --user 0 build/wear/outputs/apk/debug/wear-debug.apk
+    adb -s "$serial" shell am start -n tech.printbuddy.mobile/.MainActivity
 
 # ---- 2-emulator — boots the emulator and puts its screen on your desk ----
 

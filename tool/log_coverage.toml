@@ -10,7 +10,7 @@ tag_methods = ["tagged", "taggedMaterial"]
 
 # Left out unless `--all-dirs`: the watch app has no recorder, the bug-report
 # log is a phone feature.
-skip_dirs = ["lib/wear"]
+skip_dirs = []
 
 # Functions that tag whatever they are handed, so their arguments inherit the
 # name. `dashAppBar` names the whole bar, back button and actions included.

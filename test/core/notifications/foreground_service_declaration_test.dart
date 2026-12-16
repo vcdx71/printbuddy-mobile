@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// and a missing one fails the same way: at start, on a device.
 void main() {
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
-  const wearManifestPath = 'android/app/src/wear/AndroidManifest.xml';
+  const wearManifestPath = 'android/wear/src/main/AndroidManifest.xml';
   const monitorPath = 'lib/core/notifications/background_monitor.dart';
 
   /// The service the plugin owns. Scoping the type lookup to it keeps this test
@@ -109,15 +109,13 @@ void main() {
 
   test('the watch keeps what its own service needs', () {
     // The watch's Ongoing Activity (Play's WO-V4) runs in WearOngoingService,
-    // which WearOngoing.kt starts as connectedDevice. The wear manifest strips
-    // phone permissions one by one, so stripping one of these would fail the
-    // same way the phone's pair does: at start, on a wrist.
-    final stripped = permissionsIn(wearManifest, removed: true);
+    // which WearOngoingService.kt starts as connectedDevice.
+    final declared = permissionsIn(wearManifest, removed: false);
     final service = RegExp(
       r'<service\b[^>]*WearOngoingService[^>]*>',
     ).firstMatch(wearManifest)?.group(0);
     final kotlin = File(
-      'android/app/src/wear/kotlin/tech/printbuddy/mobile/WearOngoing.kt',
+      'android/wear/src/main/kotlin/tech/printbuddy/mobile/WearOngoingService.kt',
     ).readAsStringSync();
 
     expect(
@@ -126,18 +124,15 @@ void main() {
     );
     expect(kotlin, contains('FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE'));
     expect(
-      stripped.intersection({
+      declared,
+      containsAll({
         'FOREGROUND_SERVICE',
         'FOREGROUND_SERVICE_CONNECTED_DEVICE',
         'POST_NOTIFICATIONS',
       }),
-      isEmpty,
     );
     expect(
-      permissionsIn(
-        manifest,
-        removed: false,
-      ).intersection(connectedDeviceQualifiers).difference(stripped),
+      declared.intersection(connectedDeviceQualifiers),
       isNotEmpty,
       reason: 'connectedDevice needs one of $connectedDeviceQualifiers',
     );

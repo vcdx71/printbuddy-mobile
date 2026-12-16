@@ -9,9 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const doc = 'docs/play-compliance.md';
   const phoneManifest = 'android/app/src/main/AndroidManifest.xml';
-  const wearManifest = 'android/app/src/wear/AndroidManifest.xml';
+  const wearManifest = 'android/wear/src/main/AndroidManifest.xml';
   const mobileManifest = 'android/app/src/mobile/AndroidManifest.xml';
   const gradle = 'android/app/build.gradle.kts';
+  const wearGradle = 'android/wear/build.gradle.kts';
 
   String read(String path) => File(path).readAsStringSync();
 
@@ -37,7 +38,7 @@ void main() {
         m.group(1)!: (source: m.group(2)!, watch: m.group(4) == 'yes'),
     };
     final declared = permissions(read(phoneManifest), removed: false);
-    final stripped = permissions(read(wearManifest), removed: true);
+    final wearDeclared = permissions(read(wearManifest), removed: false);
 
     test('the table was found', () => expect(rows, isNotEmpty));
 
@@ -59,14 +60,17 @@ void main() {
       expect(declared, isNot(contains('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS')));
     });
 
-    test('the watch column is what the watch manifest leaves in', () {
-      for (final name in declared) {
-        expect(
-          !stripped.contains(name),
-          rows[name]!.watch,
-          reason: '$name: watch column in $doc',
-        );
-      }
+    test('the watch column is what the native watch manifest declares', () {
+      final documentedWatch = {
+        for (final e in rows.entries)
+          if (e.value.source == 'manifest' && e.value.watch) e.key,
+      };
+      expect(
+        wearDeclared,
+        documentedWatch,
+        reason:
+            'watch manifest permissions must match the watch column in $doc',
+      );
     });
   });
 
@@ -121,11 +125,12 @@ void main() {
 
     test('no ABI filter can drop 64-bit (Wear: required from 2026-09-15)', () {
       expect(source, isNot(contains('abiFilters')));
+      expect(read(wearGradle), isNot(contains('abiFilters')));
     });
   });
 
   test('the watch splash is the app icon on black (WO-V15)', () {
-    final styles = read('android/app/src/wear/res/values/styles.xml');
+    final styles = read('android/wear/src/main/res/values/styles.xml');
     final launch = RegExp(
       r'<style name="WearLaunchTheme"[\s\S]*?</style>',
     ).firstMatch(styles)!.group(0)!;

@@ -91,8 +91,6 @@ import 'package:bambuddy_mobile/core/ams/filament_mapping.dart';
 import 'package:bambuddy_mobile/core/settings/server_profile.dart';
 import 'package:bambuddy_mobile/core/watch/wear_queue_op.dart';
 import 'package:bambuddy_mobile/data/watch_queue_gateway.dart';
-import 'package:bambuddy_mobile/wear/screens/wear_queue_mapping_screen.dart';
-import 'package:bambuddy_mobile/wear/wear_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Contract test: every repository the app uses must parse DemoBackend's
@@ -115,26 +113,35 @@ void main() {
       demo: true,
     );
 
-    final queue = WearQueue.fromJson(
-      await gateway.run(WearQueueOp.list, const {}),
-    );
+    final queue = await gateway.run(WearQueueOp.list, const {});
+    final items = [
+      for (final row in queue['items'] as List<dynamic>)
+        QueueItem.fromJson(row as Map<String, dynamic>),
+    ];
+    final waiting = items
+        .where((i) => i.statusKind != QueueItemStatusKind.printing)
+        .toList();
     final history = await gateway.run(WearQueueOp.history, {'limit': 20});
-    final job = queue.waiting.firstWhere(
+    final job = waiting.firstWhere(
       (i) => i.archiveId != null || i.libraryFileId != null,
     );
-    final mapping = wearMappingFromJson(
-      await gateway.run(WearQueueOp.mapping, {
-        'itemId': job.id,
-        'printerId': job.printerId ?? 1,
-      }),
+    final mapping = await gateway.run(WearQueueOp.mapping, {
+      'itemId': job.id,
+      'printerId': job.printerId ?? 1,
+    });
+    final filaments =
+        (mapping['requirements'] as Map<String, dynamic>)['filaments']
+            as List<dynamic>;
+    final status = PrinterStatus.fromJson(
+      mapping['status'] as Map<String, dynamic>,
     );
 
-    expect(queue.waiting.length, greaterThan(1), reason: 'room to reorder');
-    expect(queue.startable, isNotEmpty);
-    expect(queue.mayDuplicate, isTrue);
+    expect(waiting.length, greaterThan(1), reason: 'room to reorder');
+    expect(queue['startable'], isNotEmpty);
+    expect(queue['mayDuplicate'], isTrue);
     expect(history['items'], isNotEmpty);
-    expect(mapping.requirements, isNotEmpty);
-    expect(buildLoadedFilaments(mapping.status), isNotEmpty);
+    expect(filaments, isNotEmpty);
+    expect(buildLoadedFilaments(status), isNotEmpty);
   });
 
   test(

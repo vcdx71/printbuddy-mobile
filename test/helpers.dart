@@ -46,17 +46,12 @@ import 'package:bambuddy_mobile/core/settings/ams_view.dart';
 import 'package:bambuddy_mobile/core/settings/printer_card_layout.dart';
 import 'package:bambuddy_mobile/features/dashboard/card_collapse_providers.dart';
 import 'package:bambuddy_mobile/providers.dart';
-import 'package:bambuddy_mobile/wear/wear_shape.dart';
-import 'package:bambuddy_mobile/data/smart_plugs_repository.dart';
-import 'package:bambuddy_mobile/core/watch/wear_queue_op.dart';
-import 'package:bambuddy_mobile/wear/wear_transport.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watch_connectivity/watch_connectivity.dart';
 
 export 'package:app_test_kit/app_test_kit.dart';
@@ -227,53 +222,6 @@ Future<void> pumpPhone(
   ),
 );
 
-/// Pumps a wear widget with mock preferences, an in-memory credentials store and
-/// a handle on the container. [wrapInApp] is false for `WearApp`, which builds its
-/// own `MaterialApp`. The scope owns the container on purpose; see docs/test-harness.md.
-/// [animated] is for a screen that never stops animating (an indeterminate bar):
-/// it takes `settle`'s three frames, where `pumpAndSettle` would never return.
-Future<ProviderContainer> pumpWear(
-  WidgetTester tester,
-  Widget child, {
-  List<Override> overrides = const [],
-  bool wrapInApp = true,
-  WearShape shape = WearShape.round,
-  Size face = wearFaceSmall,
-  bool animated = false,
-}) async {
-  useWatchFace(tester, shape, face);
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  late ProviderContainer container;
-  await tester.pumpWidget(
-    ProviderScope(
-      retry: neverRetry,
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        credentialsStoreProvider.overrideWithValue(InMemoryCredentialsStore()),
-        ...overrides,
-      ],
-      child: Builder(
-        builder: (context) {
-          container = ProviderScope.containerOf(context, listen: false);
-          return wrapInApp ? plApp(child, builder: wearShapeBuilder) : child;
-        },
-      ),
-    ),
-  );
-  if (animated) {
-    await settle(tester);
-  } else {
-    await tester.pumpAndSettle();
-  }
-  return container;
-}
-
-/// [WearShapeScope] where `WearApp` puts it, above the navigator, so a dialog or
-/// pushed route reads the same shape as its screen. See docs/test-harness.md.
-Widget wearShapeBuilder(BuildContext context, Widget? child) =>
-    WearShapeScope(child: child!);
-
 /// The button the diagnostic [id] tags, whichever [ButtonStyleButton] it is —
 /// filled, outlined or text — so a test asks for the id, not the kind.
 ButtonStyleButton buttonAt(WidgetTester tester, String id) => tester.widget(
@@ -410,80 +358,6 @@ void mockImmersiveChannels(
     messenger.setMockMethodCallHandler(window, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform, null);
   });
-}
-
-/// The two round faces worth testing against, in physical pixels at density 2;
-/// the small one is the default (see docs/test-harness.md).
-const wearFaceSmall = Size(384, 384);
-const wearFaceLarge = Size(450, 450);
-
-/// A real watch instead of the 800x600 phone surface. The shape is answered on
-/// [wearShapeChannel] the way the platform answers it.
-void useWatchFace(WidgetTester tester, WearShape shape, Size face) {
-  tester.view.physicalSize = face;
-  tester.view.devicePixelRatio = 2.0;
-  addTearDown(tester.view.reset);
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(
-    wearShapeChannel,
-    (call) async =>
-        call.method == 'isScreenRound' ? shape == WearShape.round : null,
-  );
-  addTearDown(() => messenger.setMockMethodCallHandler(wearShapeChannel, null));
-}
-
-/// The channel [WearShapeQuery] talks to, so tests answer the same one the app
-/// asks.
-const wearShapeChannel = MethodChannel(
-  'page.codeberg.morganmlgman.bambuddy/wear_shape',
-);
-
-/// Brings [finder] onto the watch face, scrolling the way a user does — into the
-/// middle of the face, not merely the viewport. See docs/test-harness.md.
-Future<void> revealOnWatch(WidgetTester tester, Finder finder) async {
-  if (finder.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      finder,
-      40,
-      scrollable: find.byType(Scrollable).first,
-    );
-  }
-  // The rim of a curved list is on screen but neither readable nor hittable.
-  await Scrollable.ensureVisible(
-    finder.evaluate().first,
-    alignment: 0.5,
-    duration: Duration.zero,
-  );
-  await tester.pumpAndSettle();
-}
-
-/// Fails unless every corner of [finder]'s box is on the round face's glass. For
-/// anything the layout places itself rather than `WearScrollView`; see docs/test-harness.md.
-void expectOnGlass(WidgetTester tester, Finder finder, {String? reason}) {
-  final face = tester.view.physicalSize / tester.view.devicePixelRatio;
-  final centre = Offset(face.width / 2, face.height / 2);
-  final radius = face.shortestSide / 2;
-  final box = tester.getRect(finder);
-  for (final corner in [
-    box.topLeft,
-    box.topRight,
-    box.bottomLeft,
-    box.bottomRight,
-  ]) {
-    expect(
-      (corner - centre).distance,
-      lessThanOrEqualTo(radius),
-      reason: reason ?? 'corner $corner of $box is off a ${radius * 2} dp face',
-    );
-  }
-}
-
-/// [revealOnWatch] and then tap: settles the scroll, pumps one frame after the tap.
-Future<void> tapOnWatch(WidgetTester tester, Finder finder) async {
-  await revealOnWatch(tester, finder);
-  await tester.tap(finder);
-  await tester.pump();
 }
 
 /// The phone→watch handoff, faked: what the Data Layer has latched, what it
@@ -632,141 +506,6 @@ class _FixedArchiveList extends ArchiveNotifier {
 
   @override
   Future<List<Archive>> build() async => _archives;
-}
-
-/// The watch's other side, faked: a fixed [fleet] for every poll, a log of every
-/// command that went through, and optionally one [error] thrown by all of it.
-/// Every method is logged as `name` / `name:printerId`; assert the whole [calls]
-/// list so a stray command shows up.
-class FakeWearTransport implements WearTransport {
-  FakeWearTransport({
-    this.fleet = const WearFleet(printers: []),
-    this.fleetAfterClear,
-    this.error,
-    this.serverVersion,
-  });
-
-  /// What every `getFleet` answers.
-  final WearFleet fleet;
-
-  /// What `getFleet` answers once `clearHmsErrors` has run — the printer that
-  /// stopped reporting its fault. Null keeps [fleet]: a fault that stayed.
-  final WearFleet? fleetAfterClear;
-  bool _cleared = false;
-
-  /// Thrown by every call when set — the phone refusing, or out of reach.
-  final Exception? error;
-
-  /// What every `getServerVersion` answers; `null` is the unknown a phone too
-  /// old for the action leaves behind.
-  final String? serverVersion;
-
-  /// Every call in order, oldest first — the reads included, which is what the
-  /// transport's own tests are about.
-  final List<String> calls = [];
-
-  /// The commands only, without the reads a screen runs on mount and again
-  /// after every action. This is what a screen test means by "what did the
-  /// watch send", and it still shows a stray command rather than swallowing
-  /// it.
-  List<String> get commands => [
-    for (final call in calls)
-      if (call != 'getFleet' &&
-          call != 'getServerVersion' &&
-          !call.startsWith('getPlug:') &&
-          !call.startsWith('queue:'))
-        call,
-  ];
-
-  Future<T> _log<T>(String call, T value) {
-    calls.add(call);
-    final e = error;
-    if (e != null) throw e;
-    return Future.value(value);
-  }
-
-  @override
-  Future<WearFleet> getFleet() =>
-      _log('getFleet', _cleared ? fleetAfterClear ?? fleet : fleet);
-
-  @override
-  Future<String?> getServerVersion() => _log('getServerVersion', serverVersion);
-
-  @override
-  Future<void> pause(int printerId) => _log('pause:$printerId', null);
-
-  @override
-  Future<void> resume(int printerId) => _log('resume:$printerId', null);
-
-  @override
-  Future<void> stop(int printerId) => _log('stop:$printerId', null);
-
-  @override
-  Future<void> clearPlate(int printerId) => _log('clearPlate:$printerId', null);
-
-  @override
-  Future<void> startNext(int printerId) => _log('startNext:$printerId', null);
-
-  @override
-  Future<void> clearHmsErrors(int printerId) {
-    _cleared = true;
-    return _log('clearHmsErrors:$printerId', null);
-  }
-
-  @override
-  Future<void> executeHmsAction(
-    int printerId, {
-    required String printError,
-    required String action,
-    String? jobId,
-  }) => _log(
-    'executeHmsAction:$printerId:$printError:$action:${jobId ?? ''}',
-    null,
-  );
-
-  /// What `queueCall` answers per op; a missing op answers an empty map.
-  final Map<WearQueueOp, Map<String, dynamic>> queue = {};
-
-  /// Every queue command (not the reads) with its arguments, oldest first.
-  final List<(WearQueueOp, Map<String, dynamic>)> queueCommands = [];
-
-  /// Thrown by queue commands only, with the reads still answering.
-  Exception? queueError;
-
-  @override
-  Future<Map<String, dynamic>> queueCall(
-    WearQueueOp op, [
-    Map<String, dynamic> args = const {},
-  ]) {
-    final answer = _log(
-      'queue:${op.name}',
-      queue[op] ?? const <String, dynamic>{},
-    );
-    if (!op.isRead) {
-      queueCommands.add((op, args));
-      final e = queueError;
-      if (e != null) throw e;
-    }
-    return answer;
-  }
-
-  /// What every `getPlug` answers; null is a printer without a plug.
-  SmartPlugReading? plug;
-
-  /// Thrown by `setPlug` only, with the reads still answering.
-  Exception? plugError;
-
-  @override
-  Future<SmartPlugReading?> getPlug(int printerId) =>
-      _log('getPlug:$printerId', plug);
-
-  @override
-  Future<void> setPlug(int printerId, int plugId, {required bool on}) {
-    final done = _log<void>('setPlug:$printerId:$plugId:$on', null);
-    final e = plugError;
-    if (e != null) throw e;
-    return done;
-  }
 }
 
 /// The notification plugin, faked: every alert recorded as a map, every ongoing

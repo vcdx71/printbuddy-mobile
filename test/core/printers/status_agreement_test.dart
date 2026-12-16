@@ -2,7 +2,6 @@ import 'package:bambuddy_mobile/core/models/printer_status.dart';
 import 'package:bambuddy_mobile/core/notifications/hms_catalog.dart';
 import 'package:bambuddy_mobile/core/printers/printer_bucket.dart';
 import 'package:bambuddy_mobile/core/widget/widget_status.dart';
-import 'package:bambuddy_mobile/wear/wear_status.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,7 +56,7 @@ void main() {
   };
 
   for (final entry in cases.entries) {
-    test('the widget and the watch word "${entry.key}" as the filter does', () {
+    test('the widget words "${entry.key}" as the filter does', () {
       final bucket = classifyPrinter(
         entry.value,
         describe: HmsCatalog.instance.describe,
@@ -71,16 +70,8 @@ void main() {
           bucket.name,
         );
       }
-      expect(wearStateOf(entry.value).name, bucket.name);
     });
   }
-
-  test('connectivity not reported is offline, on the watch too', () {
-    expect(
-      wearStateOf(_status(state: 'RUNNING', connected: null)),
-      WearState.offline,
-    );
-  });
 
   test('a failed job is finished, never a state of its own', () {
     expect(
@@ -90,7 +81,6 @@ void main() {
       ),
       'finished',
     );
-    expect(wearStateOf(_status(state: 'FAILED')), WearState.finished);
   });
 
   test('a fault is the error bucket and still leaves a job to act on', () {
@@ -99,7 +89,6 @@ void main() {
       WidgetStatus.keyFor(s, describe: HmsCatalog.instance.describe),
       'error',
     );
-    expect(wearStateOf(s), WearState.error);
     expect(s.isJobActive, isTrue);
     expect(WidgetStatus.isActive(s), isTrue);
   });
@@ -117,7 +106,7 @@ void main() {
 
   test('a preparing printer is idle by bucket and active by job', () {
     final s = _status(state: 'PREPARE');
-    expect(wearStateOf(s), WearState.idle);
+    expect(classifyPrinter(s, describe: null).name, 'idle');
     expect(s.isJobActive, isTrue);
   });
 

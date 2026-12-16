@@ -46,16 +46,4 @@ void main() {
       );
     }
   });
-
-  test('the watch is left out, and stays left out by accident of nothing', () {
-    // If a sync layer ever carries the setting to the watch, this is the test
-    // that should fail and be rewritten — not a comment nobody reads.
-    expect(
-      codeOf('lib/wear/main_wear.dart'),
-      isNot(contains('loadDemoPrintingCount')),
-      reason:
-          'the watch has its own preferences; the phone slider never '
-          'reaches them, so a read there would be dead code',
-    );
-  });
 }

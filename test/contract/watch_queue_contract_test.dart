@@ -6,16 +6,13 @@ import 'package:bambuddy_mobile/core/watch/wear_queue_op.dart';
 import 'package:bambuddy_mobile/data/library_repository.dart';
 import 'package:bambuddy_mobile/data/queue_repository.dart';
 import 'package:bambuddy_mobile/data/watch_queue_gateway.dart';
-import 'package:bambuddy_mobile/wear/screens/wear_queue_mapping_screen.dart';
-import 'package:bambuddy_mobile/wear/wear_queue.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'contract_harness.dart';
 
 /// What the watch's queue screens ask for and send, run against a real server
-/// through the class both of the watch's transports use, with the arguments the
-/// screens pass (`test/wear/wear_queue_test.dart`).
+/// through the phone-side [WatchQueueGateway].
 void main() {
   group('watch queue contract', skip: contractSkipReason, () {
     late Dio dio;
@@ -60,8 +57,29 @@ void main() {
       return made.id;
     }
 
-    Future<WearQueue> list() async =>
-        WearQueue.fromJson(await gateway.run(WearQueueOp.list, const {}));
+    Future<({List<QueueItem> items, List<int> startable, List<int> claims})>
+    list() async {
+      final raw = await gateway.run(WearQueueOp.list, const {});
+      final items =
+          [
+            for (final row in raw['items'] as List<dynamic>)
+              QueueItem.fromJson(row as Map<String, dynamic>),
+          ]..sort((a, b) {
+            final pa = a.statusKind == QueueItemStatusKind.printing ? 0 : 1;
+            final pb = b.statusKind == QueueItemStatusKind.printing ? 0 : 1;
+            if (pa != pb) return pa.compareTo(pb);
+            final pos = a.position.compareTo(b.position);
+            return pos != 0 ? pos : a.id.compareTo(b.id);
+          });
+      return (
+        items: items,
+        startable: (raw['startable'] as List<dynamic>).cast<int>(),
+        claims: (raw['claims'] as List<dynamic>).cast<int>(),
+      );
+    }
+
+    QueueItem? byId(List<QueueItem> items, int id) =>
+        items.where((i) => i.id == id).firstOrNull;
 
     test('the plate setting beside the fleet is readable', () async {
       expect(await gateway.plateGate(), isNotNull);
@@ -72,7 +90,7 @@ void main() {
 
       final shown = await list();
 
-      final item = shown.byId(id)!;
+      final item = byId(shown.items, id)!;
       expect(item.statusKind, QueueItemStatusKind.pending);
       expect(item.printerId, printerId);
       expect(item.libraryFileId, fileId);
@@ -100,13 +118,11 @@ void main() {
     test('the mapping reads, and what is saved is what comes back', () async {
       final id = await stage();
 
-      final data = wearMappingFromJson(
-        await gateway.run(WearQueueOp.mapping, {
-          'itemId': id,
-          'printerId': printerId,
-        }),
-      );
-      expect(data.item.id, id);
+      final data = await gateway.run(WearQueueOp.mapping, {
+        'itemId': id,
+        'printerId': printerId,
+      });
+      expect((data['item'] as Map<String, dynamic>)['id'], id);
 
       await gateway.run(WearQueueOp.saveMapping, {
         'itemId': id,
@@ -150,7 +166,7 @@ void main() {
       final b = await stage();
       await gateway.run(WearQueueOp.cancel, {'itemId': a});
       await gateway.run(WearQueueOp.cancel, {'itemId': b});
-      expect((await list()).byId(a), isNull);
+      expect(byId((await list()).items, a), isNull);
 
       Future<List<int>> history() async {
         final answer = await gateway.run(WearQueueOp.history, {'limit': 20});
