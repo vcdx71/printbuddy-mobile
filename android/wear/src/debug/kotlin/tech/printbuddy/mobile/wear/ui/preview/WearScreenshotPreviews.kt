@@ -13,7 +13,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.runtime.Composable
@@ -183,6 +185,118 @@ fun WearPrintingPreview() {
                         icon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
                         label = { Text("Camera", maxLines = 1) },
                     )
+                }
+            }
+        }
+    }
+}
+
+@Preview(device = "id:wearos_large_round", showSystemUi = true, showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+fun WearIdlePreview() {
+    PrintbuddyWearTheme(config = WatchThemeConfig()) {
+        val state = rememberTransformingLazyColumnState()
+        AppScaffold {
+            WearListScreen(state = state) { spec ->
+                item { WearSectionHeader(title = "Voron 2.4", spec = spec) }
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WearStatusPill(state = WearState.IDLE)
+                    }
+                }
+                item {
+                    FilledTonalButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(spec),
+                        icon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                        label = { Text("Start next", maxLines = 1) },
+                    )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(spec),
+                        icon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
+                        label = { Text("Camera", maxLines = 1) },
+                    )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(spec),
+                        icon = { Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, contentDescription = null) },
+                        label = { Text("Queue · 3", maxLines = 1) },
+                    )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(spec),
+                        icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                        label = { Text("Settings", maxLines = 1) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(device = "id:wearos_large_round", showSystemUi = true, showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+fun WearQueuePreview() {
+    PrintbuddyWearTheme(config = WatchThemeConfig()) {
+        val state = rememberTransformingLazyColumnState()
+        val scheme = MaterialTheme.colorScheme
+        AppScaffold {
+            WearListScreen(state = state) { spec ->
+                item { WearSectionHeader(title = "Queue", spec = spec) }
+                val jobs = listOf(
+                    Triple("Gridfinity Deep Bin", "Printing · X1C", WearState.PRINTING),
+                    Triple("Rugged Box (5x4)", "#1 · X1C · 2h 50m", WearState.IDLE),
+                    Triple("Skadis Driver Rack", "#2 · Any X1C", WearState.IDLE),
+                )
+                jobs.forEach { (title, sub, wearState) ->
+                    item {
+                        FilledTonalButton(
+                            onClick = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .transformedHeight(this, spec)
+                                .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                            transformation = SurfaceTransformation(spec),
+                            icon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(wearState.colorIn(scheme)),
+                                )
+                            },
+                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            secondaryLabel = { Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
                 }
             }
         }
