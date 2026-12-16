@@ -128,24 +128,6 @@ jobs:
           mapfile -t files < <(find test -name '*_test.dart' -not -path 'test/a11y/*' | sort)
           flutter test --concurrency=4 -r failures-only "${files[@]}"
 
-      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ ! -d "$SDK/platforms/android-37.1" ]; then
-            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
-            set +o pipefail
-            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
-            set -o pipefail
-          fi
-          if [ ! -f android/local.properties ]; then
-            FLUTTER_SDK="${FLUTTER_ROOT:-$(dirname "$(dirname "$(command -v flutter)")")}"
-            printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$SDK" "$FLUTTER_SDK" > android/local.properties
-          fi
-
-      - name: Run native wear unit tests
-        run: (cd android && ./gradlew :wear:testDebugUnitTest)
-
       - name: Configure release signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -182,6 +164,22 @@ jobs:
 
       - name: Clean build outputs between flavors
         run: rm -rf build/app .dart_tool/flutter_build
+
+      # Runs after `flutter build` so the gitignored `android/gradlew` wrapper
+      # and `android/local.properties` have already been generated.
+      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37.1" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
+            set +o pipefail
+            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
+            set -o pipefail
+          fi
+
+      - name: Run native wear unit tests
+        run: (cd android && ./gradlew :wear:testDebugUnitTest)
 
       - name: Build wear release APK and Play bundle (native)
         run: |

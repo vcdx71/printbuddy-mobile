@@ -118,6 +118,11 @@ dependencies {
     implementation("androidx.navigation3:navigation3-ui:$nav3Version")
 
     implementation("androidx.activity:activity-compose:1.13.0")
+    constraints {
+        // play-services-wearable pulls transitive fragment 1.1.0; androidx.activity's
+        // ActivityResult lint check requires >= 1.3.0 (matches :app's 1.7.1).
+        implementation("androidx.fragment:fragment:1.7.1")
+    }
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
