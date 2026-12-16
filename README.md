@@ -52,7 +52,8 @@ Enter `demo-printbuddy` as the server address (or use **Try the demo** on setup)
 Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.1`) with SHA-256 checksums (`SHA256SUMS.txt`).
 
 - **Obtainium:** Add `https://github.com/vcdx71/printbuddy-mobile` and filter APKs by `printbuddy-mobile-.*\.apk$` (phone) or `printbuddy-wear-.*\.apk$` (Wear OS).
-- **Automated release pipeline:** [.github/workflows/release.yml](.github/workflows/release.yml) runs `dart format`, `flutter analyze`, `app_guards:log_coverage`, unit/widget tests, watch APK hygiene checks (`tool/check_wear_apk.py`), release signature and `versionCode` verification, and publishes the GitHub Release either on a `vYYYY.M.N` tag push or via **Actions → Release → Run workflow** (auto-incrementing `YYYY.M.N` when left blank).
+- **Google Play Internal Testing (Phone + Wear OS):** Both [.github/workflows/release.yml](.github/workflows/release.yml) and [.github/workflows/play-internal.yml](.github/workflows/play-internal.yml) build signed `.aab` bundles (`internal` and `wear:internal` tracks under `tech.printbuddy.mobile`), publish them as workflow artifacts, and automatically upload them via [tool/play_upload.py](tool/play_upload.py) once the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` repository secret is configured.
+- **Automated release pipeline:** [.github/workflows/release.yml](.github/workflows/release.yml) runs `dart format`, `flutter analyze`, `app_guards:log_coverage`, unit/widget tests, watch APK hygiene checks (`tool/check_wear_apk.py`), release signature and `versionCode` verification, publishes the GitHub Release, and uploads Play Internal Testing bundles either on a `vYYYY.M.N` tag push or via **Actions → Release → Run workflow** (auto-incrementing `YYYY.M.N` when left blank).
 
 ## Building from source
 

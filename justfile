@@ -451,7 +451,7 @@ aab-show *paths:
 [doc('list the Google Play tracks and the releases on them')]
 [group('3-build')]
 play-tracks:
-    @dart run app_guards:play tracks
+    @uv run tool/play_upload.py tracks
 
 # Read-only without the flag. With --send-for-review it replaces the listing's
 # screenshots with tool/play.toml's [screenshots] and sends the listing to Google
@@ -871,7 +871,7 @@ release-publish ver:
 [doc('release the built Play bundles to internal testing')]
 [group('4-release')]
 play-internal *flags:
-    dart run app_guards:play internal {{flags}} {{aab}} {{wear_aab}}
+    uv run tool/play_upload.py internal {{flags}} {{aab}} {{wear_aab}}
 
 # ---- 5-danger — deletes what cannot be restored ----
 #

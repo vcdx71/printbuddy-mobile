@@ -24,6 +24,11 @@ on:
         required: false
         default: false
         type: boolean
+      upload_play:
+        description: 'Upload signed AAB bundles to Google Play Internal Testing (when secret is configured)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -142,7 +147,7 @@ jobs:
             "$STORE_PW" "$KEY_PW" "$KEY_ALIAS" "$JKS_PATH" > android/key.properties
           chmod 600 android/key.properties
 
-      - name: Build mobile release APK
+      - name: Build mobile release APK and Play bundle
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -151,11 +156,16 @@ jobs:
             --build-number="${{ steps.ver.outputs.code }}"
           cp build/app/outputs/flutter-apk/app-mobile-release.apk \
             "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
+          flutter build appbundle --release --flavor mobile \
+            --build-name="${{ steps.ver.outputs.version }}" \
+            --build-number="${{ steps.ver.outputs.code }}"
+          cp build/app/outputs/bundle/mobileRelease/app-mobile-release.aab \
+            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab"
 
       - name: Clean build outputs between flavors
         run: rm -rf build/app .dart_tool/flutter_build
 
-      - name: Build wear release APK
+      - name: Build wear release APK and Play bundle
         run: |
           set -euo pipefail
           flutter build apk --release --flavor wear \
@@ -164,6 +174,12 @@ jobs:
             --build-number="${{ steps.ver.outputs.code }}"
           cp build/app/outputs/flutter-apk/app-wear-release.apk \
             "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk"
+          flutter build appbundle --release --flavor wear \
+            --target lib/wear/main_wear.dart \
+            --build-name="${{ steps.ver.outputs.version }}" \
+            --build-number="${{ steps.ver.outputs.code }}"
+          cp build/app/outputs/bundle/wearRelease/app-wear-release.aab \
+            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
 
       - name: Verify watch APK assets, AOT reachability, and manifest
         run: |
@@ -171,7 +187,7 @@ jobs:
             "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk" \
             --mobile "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
 
-      - name: Verify release signatures and APK metadata
+      - name: Verify release signatures and APK/AAB metadata
         run: |
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
@@ -200,16 +216,37 @@ jobs:
           grep -qF "versionCode='${WEAR_CODE}'" <<<"$wear_pkg"
           grep -qF "versionName='${VERSION}'" <<<"$wear_pkg"
 
+          for aab in "dist/printbuddy-mobile-v${VERSION}.aab" "dist/printbuddy-wear-v${VERSION}.aab"; do
+            echo "=== ${aab} ==="
+            jarsigner -verify "$aab"
+            certs="$(keytool -printcert -jarfile "$aab")"
+            echo "$certs"
+            grep -qF "Owner:" <<<"$certs"
+            if grep -q "CN=Android Debug" <<<"$certs"; then
+              echo "Refusing to release debug-signed AAB: ${aab}" >&2
+              exit 1
+            fi
+          done
+          aab_summary="$(python3 tool/play_upload.py inspect \
+            "dist/printbuddy-mobile-v${VERSION}.aab" \
+            "dist/printbuddy-wear-v${VERSION}.aab")"
+          echo "$aab_summary"
+          grep -qF "versionCode=${CODE}" <<<"$aab_summary"
+          grep -qF "versionCode=${WEAR_CODE}" <<<"$aab_summary"
+
+      - name: Upload Play bundles as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-bundles-v${{ steps.ver.outputs.version }}
+          path: dist/*.aab
+          retention-days: 90
+
       - name: Generate SHA-256 checksums
         run: |
           cd dist
           sha256sum "printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk" \
             "printbuddy-wear-v${{ steps.ver.outputs.version }}.apk" > SHA256SUMS.txt
           cat SHA256SUMS.txt
-
-      - name: Cleanup signing secrets
-        if: always()
-        run: rm -f android/key.properties "$RUNNER_TEMP/printbuddy-release.jks"
 
       - name: Publish GitHub Release
         env:
@@ -253,3 +290,27 @@ jobs:
               --notes "$(cat "$NOTES_FILE")" \
               $PRE_FLAG
           fi
+
+      - name: Upload AAB bundles to Google Play Internal Testing
+        if: ${{ github.event_name == 'push' || inputs.upload_play != false }}
+        env:
+          PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PLAY_SA_JSON" ]; then
+            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret not configured — skipping Play upload."
+            echo "Download the signed .aab bundles from this run's 'play-bundles-v${{ steps.ver.outputs.version }}' artifact for initial Play Console upload."
+            exit 0
+          fi
+          SA_PATH="$RUNNER_TEMP/play-sa.json"
+          printf '%s' "$PLAY_SA_JSON" > "$SA_PATH"
+          chmod 600 "$SA_PATH"
+          python3 -m venv "$RUNNER_TEMP/play-venv"
+          "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-api-python-client google-auth
+          PLAY_SA_KEY="$SA_PATH" "$RUNNER_TEMP/play-venv/bin/python" tool/play_upload.py internal \
+            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab" \
+            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
+
+      - name: Cleanup signing secrets
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/printbuddy-release.jks" "$RUNNER_TEMP/play-sa.json"

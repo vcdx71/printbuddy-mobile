@@ -1,12 +1,11 @@
-# bambuddy's half of `dart run app_guards:play` (`just play-tracks`,
-# `just play-internal`).
+# Printbuddy Mobile's Google Play publishing configuration (`tool/play_upload.py`
+# and `dart run app_guards:play`).
 
-# The frozen applicationId — the Play listing's identity, see
-# android/app/build.gradle.kts.
+# Shared applicationId across mobile and wear flavors (android/app/build.gradle.kts).
 package = "tech.printbuddy.mobile"
 
 # The service-account key, outside the repo; PLAY_SA_KEY overrides it.
-key = "~/.config/bambuddy/play-sa.json"
+key = "~/.config/printbuddy/play-sa.json"
 
 # Which track a bundle goes to, by its versionCode (the table in the justfile):
 # the watch band starts a billion up.
