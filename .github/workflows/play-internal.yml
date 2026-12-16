@@ -1,16 +1,15 @@
 name: Play Internal Testing
 
-# Builds signed phone (`mobile`) and Wear OS (`wear`) Android App Bundles (.aab),
-# attaches them as downloadable workflow artifacts (useful for the one-time initial
-# upload in Google Play Console), and uploads both tracks (`internal` and
-# `wear:internal`) via the Play Developer API when GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
-# is configured.
+# Builds signed phone (`:mobile`) and Wear OS (`:wear`) Android App Bundles
+# (.aab), attaches them as workflow artifacts, and uploads both tracks
+# (`internal` and `wear:internal`) via the Play Developer API when
+# GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is configured.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'CalVer YYYY.M.N (leave blank to use pubspec.yaml)'
+        description: 'CalVer YYYY.M.N (leave blank to use android/gradle.properties)'
         required: false
         type: string
       status:
@@ -40,14 +39,11 @@ concurrency:
   group: play-internal-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FLUTTER_VERSION: "3.50.3"
-
 jobs:
   play-internal:
     name: Build & Upload Play Bundles
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -62,8 +58,8 @@ jobs:
           if [ -n "$INPUT_VER" ]; then
             VERSION="$(python3 tool/calver.py normalize "$INPUT_VER")"
           else
-            PUBSPEC_VER="$(grep '^version: ' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
-            VERSION="$(python3 tool/calver.py normalize "$PUBSPEC_VER")"
+            PROP_VER="$(grep '^VERSION_NAME=' android/gradle.properties | cut -d= -f2-)"
+            VERSION="$(python3 tool/calver.py normalize "$PROP_VER")"
           fi
           CODE="$(python3 tool/calver.py code "$VERSION")"
           WEAR_CODE="$(python3 tool/calver.py wear-code "$VERSION")"
@@ -79,15 +75,16 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: Install Dart dependencies
-        run: flutter pub get --enforce-lockfile
+      - name: Ensure Android SDK platform 37.1
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37.1" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
+            set +o pipefail
+            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
+            set -o pipefail
+          fi
 
       - name: Configure release signing keystore
         env:
@@ -108,38 +105,17 @@ jobs:
             "$STORE_PW" "$KEY_PW" "$KEY_ALIAS" "$JKS_PATH" > android/key.properties
           chmod 600 android/key.properties
 
-      - name: Build mobile Play bundle (.aab)
+      - name: Build Play bundles (.aab)
         run: |
           set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          (cd android && ./gradlew :mobile:bundleRelease :wear:bundleRelease \
+            -PversionName="${VERSION}" \
+            -PversionCode="${CODE}")
           mkdir -p dist
-          flutter build appbundle --release --flavor mobile \
-            --build-name="${{ steps.ver.outputs.version }}" \
-            --build-number="${{ steps.ver.outputs.code }}"
-          cp build/app/outputs/bundle/mobileRelease/app-mobile-release.aab \
-            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab"
-
-      - name: Clean build outputs between flavors
-        run: rm -rf build/app .dart_tool/flutter_build
-
-      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ ! -d "$SDK/platforms/android-37.1" ]; then
-            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
-            set +o pipefail
-            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
-            set -o pipefail
-          fi
-
-      - name: Build wear Play bundle (.aab, native)
-        run: |
-          set -euo pipefail
-          (cd android && ./gradlew :wear:bundleRelease \
-            -PversionName="${{ steps.ver.outputs.version }}" \
-            -PversionCode="${{ steps.ver.outputs.code }}")
-          cp build/wear/outputs/bundle/release/wear-release.aab \
-            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
+          cp build/mobile/outputs/bundle/release/mobile-release.aab "dist/printbuddy-mobile-v${VERSION}.aab"
+          cp build/wear/outputs/bundle/release/wear-release.aab "dist/printbuddy-wear-v${VERSION}.aab"
 
       - name: Verify bundle signatures and manifest metadata
         run: |
@@ -180,7 +156,6 @@ jobs:
           set -euo pipefail
           if [ -z "$PLAY_SA_JSON" ]; then
             echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret not configured — skipping Play upload."
-            echo "Download the signed .aab files from the 'play-bundles-v${{ steps.ver.outputs.version }}' artifact for initial Play Console upload."
             exit 0
           fi
           SA_PATH="$RUNNER_TEMP/play-sa.json"
@@ -188,13 +163,17 @@ jobs:
           chmod 600 "$SA_PATH"
           python3 -m venv "$RUNNER_TEMP/play-venv"
           "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-api-python-client google-auth
+          VERSION="${{ steps.ver.outputs.version }}"
           ARGS=(internal --status "${{ inputs.status }}")
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
           fi
+          if [ -f "docs/releases/v${VERSION}-play.txt" ]; then
+            ARGS+=(--notes-file "docs/releases/v${VERSION}-play.txt")
+          fi
           ARGS+=(
-            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab"
-            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
+            "dist/printbuddy-mobile-v${VERSION}.aab"
+            "dist/printbuddy-wear-v${VERSION}.aab"
           )
           PLAY_SA_KEY="$SA_PATH" "$RUNNER_TEMP/play-venv/bin/python" tool/play_upload.py "${ARGS[@]}"
 

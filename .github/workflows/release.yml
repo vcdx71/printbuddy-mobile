@@ -1,13 +1,14 @@
 name: Release
 
-# Builds signed Android phone (`mobile`) and Wear OS (`wear`) release APKs,
-# runs format/analyze/log-coverage/tests and watch APK hygiene checks, and
-# publishes a GitHub Release with SHA-256 checksums.
+# Builds signed native Kotlin/Compose Android phone (`:mobile`) and Wear OS
+# (`:wear`) release APKs and Play App Bundles, runs unit tests, lintVitalRelease,
+# and APK/screenshot checks, publishes a GitHub Release with SHA-256 checksums,
+# and uploads both AABs to Google Play Internal Testing.
 #
-# Versioning: CalVer `YYYY.M.N` (e.g. `2026.12.1`).
-#   - Tag trigger: push `vYYYY.M.N` (e.g. `v2026.12.1`)
+# Versioning: CalVer `YYYY.M.N` in `android/gradle.properties`.
+#   - Tag trigger: push `vYYYY.M.N` (e.g. `v2026.12.5`)
 #   - Manual trigger: Actions -> Release -> Run workflow (leave `version` empty
-#     to auto-increment `YYYY.M.N` for the current month and bump `pubspec.yaml`)
+#     to auto-increment `YYYY.M.N` for the current month and bump gradle.properties)
 
 on:
   push:
@@ -37,14 +38,11 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FLUTTER_VERSION: "3.50.3"
-
 jobs:
   release:
     name: Build & Publish Release
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -77,24 +75,25 @@ jobs:
           echo "should_bump=$SHOULD_BUMP" >> "$GITHUB_OUTPUT"
           echo "Release: v$VERSION (mobile versionCode=$CODE, wear versionCode=$WEAR_CODE)"
 
-      - name: Verify or bump pubspec.yaml
+      - name: Verify or bump android/gradle.properties
         id: target
         run: |
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
           CODE="${{ steps.ver.outputs.code }}"
-          EXPECTED="version: ${VERSION}+${CODE}"
-          CURRENT="$(grep '^version: ' pubspec.yaml)"
-          if [ "$CURRENT" != "$EXPECTED" ]; then
+          CURRENT_NAME="$(grep '^VERSION_NAME=' android/gradle.properties | cut -d= -f2-)"
+          CURRENT_CODE="$(grep '^VERSION_CODE=' android/gradle.properties | cut -d= -f2-)"
+          if [ "$CURRENT_NAME" != "$VERSION" ] || [ "$CURRENT_CODE" != "$CODE" ]; then
             if [ "${{ steps.ver.outputs.should_bump }}" = "true" ] && [ "${GITHUB_REF_TYPE:-}" = "branch" ]; then
-              sed -i "s/^version: .*/${EXPECTED}/" pubspec.yaml
+              sed -i "s/^VERSION_NAME=.*/VERSION_NAME=${VERSION}/" android/gradle.properties
+              sed -i "s/^VERSION_CODE=.*/VERSION_CODE=${CODE}/" android/gradle.properties
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add pubspec.yaml
+              git add android/gradle.properties
               git commit -m "chore: bump version to ${VERSION}"
               git push origin "HEAD:${GITHUB_REF_NAME}"
             else
-              echo "pubspec.yaml has '${CURRENT}', expected '${EXPECTED}' for tag v${VERSION}" >&2
+              echo "android/gradle.properties has ${CURRENT_NAME}+${CURRENT_CODE}, expected ${VERSION}+${CODE} for tag v${VERSION}" >&2
               exit 1
             fi
           fi
@@ -107,26 +106,16 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: Install Dart dependencies
-        run: flutter pub get --enforce-lockfile
-
-      - name: Format, analyze, and log coverage
+      - name: Ensure Android SDK platform 37.1
         run: |
-          dart format --output=none --set-exit-if-changed lib test tool
-          flutter analyze
-          dart run app_guards:log_coverage
-
-      - name: Run unit and widget test suite
-        run: |
-          mapfile -t files < <(find test -name '*_test.dart' -not -path 'test/a11y/*' | sort)
-          flutter test --concurrency=4 -r failures-only "${files[@]}"
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37.1" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
+            set +o pipefail
+            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
+            set -o pipefail
+          fi
 
       - name: Configure release signing keystore
         env:
@@ -147,56 +136,28 @@ jobs:
             "$STORE_PW" "$KEY_PW" "$KEY_ALIAS" "$JKS_PATH" > android/key.properties
           chmod 600 android/key.properties
 
-      - name: Build mobile release APK and Play bundle
+      - name: Test, lint, and build release APKs and Play bundles
         run: |
           set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          (cd android && ./gradlew \
+            :mobile:testDebugUnitTest :mobile:lintVitalRelease :mobile:assembleRelease :mobile:bundleRelease \
+            :wear:testDebugUnitTest :wear:lintVitalRelease :wear:assembleRelease :wear:bundleRelease \
+            -PversionName="${VERSION}" \
+            -PversionCode="${CODE}")
           mkdir -p dist
-          flutter build apk --release --flavor mobile \
-            --build-name="${{ steps.ver.outputs.version }}" \
-            --build-number="${{ steps.ver.outputs.code }}"
-          cp build/app/outputs/flutter-apk/app-mobile-release.apk \
-            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
-          flutter build appbundle --release --flavor mobile \
-            --build-name="${{ steps.ver.outputs.version }}" \
-            --build-number="${{ steps.ver.outputs.code }}"
-          cp build/app/outputs/bundle/mobileRelease/app-mobile-release.aab \
-            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab"
+          cp build/mobile/outputs/apk/release/mobile-release.apk "dist/printbuddy-mobile-v${VERSION}.apk"
+          cp build/mobile/outputs/bundle/release/mobile-release.aab "dist/printbuddy-mobile-v${VERSION}.aab"
+          cp build/wear/outputs/apk/release/wear-release.apk "dist/printbuddy-wear-v${VERSION}.apk"
+          cp build/wear/outputs/bundle/release/wear-release.aab "dist/printbuddy-wear-v${VERSION}.aab"
 
-      - name: Clean build outputs between flavors
-        run: rm -rf build/app .dart_tool/flutter_build
-
-      # Runs after `flutter build` so the gitignored `android/gradlew` wrapper
-      # and `android/local.properties` have already been generated.
-      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ ! -d "$SDK/platforms/android-37.1" ]; then
-            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
-            set +o pipefail
-            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
-            set -o pipefail
-          fi
-
-      - name: Run native wear unit tests
-        run: (cd android && ./gradlew :wear:testDebugUnitTest)
-
-      - name: Build wear release APK and Play bundle (native)
-        run: |
-          set -euo pipefail
-          (cd android && ./gradlew :wear:assembleRelease :wear:bundleRelease \
-            -PversionName="${{ steps.ver.outputs.version }}" \
-            -PversionCode="${{ steps.ver.outputs.code }}")
-          cp build/wear/outputs/apk/release/wear-release.apk \
-            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk"
-          cp build/wear/outputs/bundle/release/wear-release.aab \
-            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
-
-      - name: Verify watch APK assets, AOT reachability, and manifest
+      - name: Verify APK contents and store screenshots
         run: |
           python3 tool/check_wear_apk.py \
             "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk" \
-            --mobile "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
+            --mobile "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk" \
+            --screenshots docs/store-assets/screenshots
 
       - name: Verify release signatures and APK/AAB metadata
         run: |
@@ -280,8 +241,8 @@ jobs:
               echo ""
             fi
             echo "### Artifacts"
-            echo "- **Android Phone (\`mobile\`)**: \`printbuddy-mobile-v${VERSION}.apk\` (\`versionCode\` \`${CODE}\`)"
-            echo "- **Wear OS (\`wear\`)**: \`printbuddy-wear-v${VERSION}.apk\` (\`versionCode\` \`${WEAR_CODE}\`)"
+            echo "- **Android Phone (\`:mobile\`)**: \`printbuddy-mobile-v${VERSION}.apk\` (\`versionCode\` \`${CODE}\`)"
+            echo "- **Wear OS (\`:wear\`)**: \`printbuddy-wear-v${VERSION}.apk\` (\`versionCode\` \`${WEAR_CODE}\`)"
             echo "- **Package ID**: \`tech.printbuddy.mobile\` (installs side-by-side with Bambuddy Mobile)"
             echo ""
             echo "### SHA-256"
@@ -314,7 +275,6 @@ jobs:
           set -euo pipefail
           if [ -z "$PLAY_SA_JSON" ]; then
             echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret not configured — skipping Play upload."
-            echo "Download the signed .aab bundles from this run's 'play-bundles-v${{ steps.ver.outputs.version }}' artifact for initial Play Console upload."
             exit 0
           fi
           SA_PATH="$RUNNER_TEMP/play-sa.json"

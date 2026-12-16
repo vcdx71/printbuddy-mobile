@@ -1,5 +1,48 @@
-#!/bin/sh
-# One Conventional Commits line, nothing after it. The check itself is shared
-# with the other DoYouHost apps and lives in app_guards (tool/commit-msg there).
-# Install (once per clone): just hooks
-exec dart run app_guards:commit_msg "$1"
+#!/usr/bin/env python3
+"""Enforce a single-line Conventional Commits header with no attribution."""
+
+import re
+import sys
+from pathlib import Path
+
+HEADER_RE = re.compile(
+    r"^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)"
+    r"(\([a-z0-9._/-]+\))?!?: .+$"
+)
+FORBIDDEN_RE = re.compile(
+    r"(?i)^(co-authored-by:|signed-off-by:|generated with\b|🤖)"
+)
+
+
+def main() -> int:
+    msg_file = Path(sys.argv[1])
+    lines = [
+        line.rstrip("\r")
+        for line in msg_file.read_text(encoding="utf-8").splitlines()
+        if not line.startswith("#")
+    ]
+    while lines and lines[-1] == "":
+        lines.pop()
+
+    if len(lines) != 1:
+        print("commit-msg: expected exactly one line (no body or trailers).", file=sys.stderr)
+        return 1
+
+    header = lines[0]
+    if header.endswith("."):
+        print("commit-msg: remove the trailing period.", file=sys.stderr)
+        return 1
+    if not HEADER_RE.match(header):
+        print(
+            "commit-msg: must follow Conventional Commits, e.g. 'feat(mobile): add camera zoom'",
+            file=sys.stderr,
+        )
+        return 1
+    if FORBIDDEN_RE.search(header):
+        print("commit-msg: attribution trailers are not allowed.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

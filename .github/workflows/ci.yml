@@ -1,32 +1,19 @@
 name: CI
 
-# What `just test` plus a compile of both flavors would tell you locally.
-# @claude reads this run before asking a question.
-# GitHub-hosted runners: free for a public repo, one VM per job, no shared CPU.
-
 on:
   pull_request:
-    branches: [main, master, dev]
-    # No paths-ignore: a workflow that does not run reports no check, and the
-    # required status on master would wait forever. The filter is the `changes` job.
+    branches: [main]
   workflow_dispatch:
 
-# A force-push cancels the previous run.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
-  # Reading which files a pull request touches, for the `changes` job.
   pull-requests: read
 
-env:
-  FLUTTER_VERSION: "3.50.3"
-
 jobs:
-  # Decided here instead of `paths-ignore`, so the required check is still
-  # reported. Anything undeterminable falls through to building.
   changes:
     name: Does this change need a build?
     runs-on: ubuntu-latest
@@ -42,7 +29,6 @@ jobs:
           set -euo pipefail
 
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "not a pull request — building"
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -63,130 +49,45 @@ jobs:
             files="${files}${batch}"$'\n'
             [ "$(printf '%s' "${batch}" | wc -l)" -lt 99 ] && break
             if [ "${page}" -eq 5 ]; then
-              echo "more changed files than we read — building"
               echo "run=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
 
           if [ -z "${files//[[:space:]]/}" ]; then
-            echo "no files reported — building"
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # `case` globs span slashes: site/* covers site/a/b, *.md any depth.
           needs_build=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              site/*|docs/*|store-assets/*|*.md) ;;
+              site/*|docs/*|*.md) ;;
               *) needs_build=true; echo "needs a build: $f" ;;
             esac
           done <<< "${files}"
 
-          if [ "${needs_build}" = true ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "only docs, site or store copy changed — nothing to build"
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  analyze:
-    name: analyze
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      # --enforce-lockfile: a stale lock fails here instead of quietly resolving.
-      - run: flutter pub get --enforce-lockfile
-      # Fix a red run with `dart format lib test tool`, never by hand.
-      - run: dart format --output=none --set-exit-if-changed lib test tool
-      - run: flutter analyze
-
-  # Everything but test/a11y, which is most of the wall clock and has its own jobs.
-  test:
-    name: test
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - name: Test
-        run: |
-          mapfile -t files < <(find test -name '*_test.dart' -not -path 'test/a11y/*' | sort)
-          flutter test --concurrency=4 "${files[@]}"
-
-  # One `flutter test` process per job (several in one workspace corrupt
-  # build/test_cache); the shards are separate VMs.
-  a11y:
-    name: a11y (${{ matrix.shard }})
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - name: A11y guideline tests
-        run: |
-          mapfile -t files < <(find test/a11y -name '*_test.dart' | sort | awk -v s=${{ matrix.shard }} 'NR % 3 == s')
-          [ "${#files[@]}" -gt 0 ] || { echo "empty shard"; exit 1; }
-          flutter test --concurrency=4 "${files[@]}"
+          echo "run=${needs_build}" >> "$GITHUB_OUTPUT"
 
   build:
     name: build
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - name: Compile check (mobile)
-        run: flutter build apk --debug --flavor mobile --target-platform android-arm64
-      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
+
+      - name: Ensure Android SDK platform 37.1
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -196,21 +97,23 @@ jobs:
             yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
             set -o pipefail
           fi
-      - name: Compile check & unit tests (wear, native)
-        run: (cd android && ./gradlew :wear:assembleDebug :wear:testDebugUnitTest)
-      # What unit tests cannot see: the native watch APK ships no Flutter engine,
-      # carries the HMS catalog, and omits phone-only manifest components.
-      - name: Watch APK contents
+
+      - name: Test, lint, and assemble debug APKs
+        run: |
+          (cd android && ./gradlew \
+            :mobile:testDebugUnitTest :mobile:lintVitalRelease :mobile:assembleDebug \
+            :wear:testDebugUnitTest :wear:lintVitalRelease :wear:assembleDebug)
+
+      - name: Verify APK contents and store screenshots
         run: |
           python3 tool/check_wear_apk.py \
             build/wear/outputs/apk/debug/wear-debug.apk \
-            --mobile build/app/outputs/flutter-apk/app-mobile-debug.apk
+            --mobile build/mobile/outputs/apk/debug/mobile-debug.apk \
+            --screenshots docs/store-assets/screenshots
 
-  # The one status master requires. A skipped job (docs-only change) counts as
-  # passed; a failed or cancelled one does not.
   check:
     name: analyze · test · build
-    needs: [changes, analyze, test, a11y, build]
+    needs: [changes, build]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
