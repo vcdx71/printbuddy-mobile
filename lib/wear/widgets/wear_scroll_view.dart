@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
+import '../wear_rotary.dart';
 import '../wear_shape.dart';
 import 'wear_face.dart';
 import 'wear_scaling_list.dart';
@@ -65,6 +67,13 @@ class _WearScrollViewState extends State<WearScrollView>
   final _controller = ScrollController();
   late final AnimationController _fade;
   Timer? _idle;
+  StreamSubscription<double>? _rotarySub;
+
+  /// Accumulated scroll offset target for rapid consecutive crown ticks so
+  /// mid-animation events add onto the intended destination instead of the
+  /// lagging [ScrollPosition.pixels].
+  double? _rotaryTarget;
+  bool _atRotaryEdge = false;
 
   /// The auto-centering space of the scaling list as measured so far. Its
   /// items are not drawn until the top one is known.
@@ -91,22 +100,67 @@ class _WearScrollViewState extends State<WearScrollView>
     // Show it once the first frame is measured: someone landing on a screen that
     // scrolls should see that it does, without having to try.
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    _rotarySub = wearRotaryEvents.listen(_onRotary);
   }
 
   @override
   void didUpdateWidget(WearScrollView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.resetKey != oldWidget.resetKey && _controller.hasClients) {
+      _rotaryTarget = null;
+      _atRotaryEdge = false;
       _controller.jumpTo(0);
     }
   }
 
   @override
   void dispose() {
+    _rotarySub?.cancel();
     _idle?.cancel();
     _fade.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onRotary(double delta) {
+    if (!mounted || delta == 0 || !_controller.hasClients) return;
+    // Only the topmost active route/dialog responds to the crown; underlying
+    // screens remain mounted in the Navigator stack while obscured.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (!TickerMode.valuesOf(context).enabled) return;
+    final pos = _controller.position;
+    if (pos.maxScrollExtent <= pos.minScrollExtent) return;
+    _reveal();
+    final base = _rotaryTarget ?? pos.pixels;
+    final unclamped = base + delta;
+    final target = unclamped.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final hitEdge =
+        (unclamped <= pos.minScrollExtent && delta < 0) ||
+        (unclamped >= pos.maxScrollExtent && delta > 0);
+    if (hitEdge) {
+      if (!_atRotaryEdge) {
+        _atRotaryEdge = true;
+        HapticFeedback.selectionClick();
+      }
+    } else {
+      _atRotaryEdge = false;
+    }
+    if ((target - pos.pixels).abs() < 0.5) {
+      _rotaryTarget = target;
+      return;
+    }
+    _rotaryTarget = target;
+    unawaited(
+      _controller
+          .animateTo(
+            target,
+            duration: const Duration(milliseconds: 80),
+            curve: Curves.easeOutCubic,
+          )
+          .whenComplete(() {
+            if (_rotaryTarget == target) _rotaryTarget = null;
+          }),
+    );
   }
 
   /// Bring the indicator up and start the countdown that takes it away. `forward()`
@@ -122,6 +176,11 @@ class _WearScrollViewState extends State<WearScrollView>
   }
 
   bool _onScroll(ScrollNotification notification) {
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _rotaryTarget = null;
+      _atRotaryEdge = false;
+    }
     if (notification is ScrollUpdateNotification ||
         notification is ScrollStartNotification ||
         notification is OverscrollNotification) {

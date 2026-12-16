@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:bambuddy_mobile/wear/wear_rotary.dart';
 import 'package:bambuddy_mobile/wear/wear_shape.dart';
 import 'package:bambuddy_mobile/wear/widgets/wear_header.dart';
 import 'package:bambuddy_mobile/wear/widgets/wear_scaling_list.dart';
@@ -466,5 +469,134 @@ void main() {
     // higher than the circle allows.
     expect(square.width, greaterThan(round.width));
     expect(square.top, lessThan(round.top));
+  });
+
+  group('rotary crown scrolling', () {
+    late StreamController<double> rotary;
+
+    setUp(() {
+      rotary = StreamController<double>.broadcast();
+      wearRotaryEventsOverride = rotary.stream;
+    });
+
+    tearDown(() async {
+      wearRotaryEventsOverride = null;
+      await rotary.close();
+    });
+
+    ScrollableState scrollableOf(
+      WidgetTester tester,
+      Finder finder, {
+      bool skipOffstage = true,
+    }) => tester.state<ScrollableState>(
+      find.descendant(
+        of: finder,
+        matching: find.byType(Scrollable, skipOffstage: skipOffstage),
+        skipOffstage: skipOffstage,
+      ),
+    );
+
+    testWidgets('positive delta scrolls down and negative scrolls up', (
+      tester,
+    ) async {
+      await _pumpFace(
+        tester,
+        WearScrollView(
+          curved: true,
+          children: [for (var i = 0; i < 12; i++) _row(i)],
+        ),
+      );
+      final scroll = scrollableOf(tester, find.byType(WearScrollView));
+      expect(scroll.position.pixels, 0);
+
+      rotary.add(80);
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, moreOrLessEquals(80, epsilon: 1));
+
+      rotary.add(-50);
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, moreOrLessEquals(30, epsilon: 1));
+
+      // Clamps cleanly at top without going negative.
+      rotary.add(-200);
+      await tester.pumpAndSettle();
+      expect(scroll.position.pixels, 0);
+    });
+
+    testWidgets('rapid consecutive crown ticks accumulate smoothly', (
+      tester,
+    ) async {
+      await _pumpFace(
+        tester,
+        WearScrollView(
+          curved: true,
+          children: [for (var i = 0; i < 12; i++) _row(i)],
+        ),
+      );
+      final scroll = scrollableOf(tester, find.byType(WearScrollView));
+
+      rotary.add(40);
+      await tester.pump(const Duration(milliseconds: 16));
+      rotary.add(40);
+      await tester.pump(const Duration(milliseconds: 16));
+      rotary.add(40);
+      await tester.pumpAndSettle();
+
+      expect(scroll.position.pixels, moreOrLessEquals(120, epsilon: 1));
+    });
+
+    testWidgets('only the topmost route scrolls when another route is pushed', (
+      tester,
+    ) async {
+      final navKey = GlobalKey<NavigatorState>();
+      useWatchFace(tester, WearShape.round, wearFaceLarge);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          builder: (context, inner) => WearShapeScope(child: inner!),
+          home: Scaffold(
+            body: WearScrollView(
+              key: const ValueKey('bottom'),
+              curved: true,
+              children: [for (var i = 0; i < 12; i++) _row(i)],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      navKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: WearScrollView(
+              key: const ValueKey('top'),
+              curved: true,
+              children: [for (var i = 0; i < 12; i++) _row(i)],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      rotary.add(90);
+      await tester.pumpAndSettle();
+
+      final topScroll = scrollableOf(tester, find.byKey(const ValueKey('top')));
+      final bottomScroll = scrollableOf(
+        tester,
+        find.byKey(const ValueKey('bottom'), skipOffstage: false),
+        skipOffstage: false,
+      );
+      expect(topScroll.position.pixels, moreOrLessEquals(90, epsilon: 1));
+      expect(bottomScroll.position.pixels, 0);
+
+      // Popping the top route must leave the shared rotary stream working on
+      // the revealed bottom route.
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      rotary.add(70);
+      await tester.pumpAndSettle();
+      expect(bottomScroll.position.pixels, moreOrLessEquals(70, epsilon: 1));
+    });
   });
 }

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.view.MotionEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -65,6 +66,11 @@ class MainActivity : FlutterActivity() {
     // flavor source set.
     override fun provideFlutterEngine(context: Context): FlutterEngine? = wearEngine()
 
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (dispatchWearRotary(this, ev)) return true
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
     /**
      * The watch's engine outlives this activity, so nothing it can still call may lead back
      * here: these handlers would act on a destroyed window, and keep it from being collected.
@@ -77,6 +83,7 @@ class MainActivity : FlutterActivity() {
         PrintAlarm.release(flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.releaseMakerWorld()
         flutterEngine.releaseNfc()
+        flutterEngine.releaseWearRotary()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -96,6 +103,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.serveWearOngoing(this)
         flutterEngine.serveWearPhoneApp(this)
+        flutterEngine.serveWearRotary()
         flutterEngine.serveWatchFaceColours(this)
         flutterEngine.serveNfc(this)
         flutterEngine.serveMakerWorld(this)
