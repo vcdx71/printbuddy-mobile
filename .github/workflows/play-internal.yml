@@ -121,14 +121,24 @@ jobs:
       - name: Clean build outputs between flavors
         run: rm -rf build/app .dart_tool/flutter_build
 
-      - name: Build wear Play bundle (.aab)
+      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
         run: |
           set -euo pipefail
-          flutter build appbundle --release --flavor wear \
-            --target lib/wear/main_wear.dart \
-            --build-name="${{ steps.ver.outputs.version }}" \
-            --build-number="${{ steps.ver.outputs.code }}"
-          cp build/app/outputs/bundle/wearRelease/app-wear-release.aab \
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37.1" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
+            set +o pipefail
+            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
+            set -o pipefail
+          fi
+
+      - name: Build wear Play bundle (.aab, native)
+        run: |
+          set -euo pipefail
+          (cd android && ./gradlew :wear:bundleRelease \
+            -PversionName="${{ steps.ver.outputs.version }}" \
+            -PversionCode="${{ steps.ver.outputs.code }}")
+          cp build/wear/outputs/bundle/release/wear-release.aab \
             "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
 
       - name: Verify bundle signatures and manifest metadata

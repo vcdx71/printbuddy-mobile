@@ -103,6 +103,15 @@ REQUIRED_COMPONENTS = [
     "tech.printbuddy.mobile.MainActivity",
 ]
 
+# Additional components and assets expected in the native Kotlin/Compose `:wear` APK.
+NATIVE_REQUIRED_COMPONENTS = [
+    "tech.printbuddy.mobile.MainActivity",
+    "tech.printbuddy.mobile.WearOngoingService",
+]
+NATIVE_REQUIRED_ASSETS = [
+    "assets/hms/print_errors_en.json",
+]
+
 # Printable ASCII runs, the way `strings(1)` finds them — used to ask the Dart
 # snapshot whether it still names an asset we are about to delete.
 _STRINGS = re.compile(rb"[\x20-\x7e]{4,}")
@@ -195,9 +204,71 @@ def declared_components(apk: Path) -> str:
     return out.stdout
 
 
-def check_wear(apk: Path) -> list[str]:
-    """Every assertion about the watch APK. Returns the lines to print on pass."""
+def _check_manifest(apk: Path, required_components: list[str], source_hint: str) -> str:
+    manifest = declared_components(apk)
+    present = [c for c in FORBIDDEN_COMPONENTS if f'"{c}"' in manifest]
+    if present:
+        raise Failure(
+            f"components that should be stripped are declared in the watch "
+            f"manifest — check {source_hint}:\n  " + "\n  ".join(present)
+        )
+    absent = [c for c in required_components if f'"{c}"' not in manifest]
+    if absent:
+        raise Failure(f"the watch manifest lost something it needs: {absent}")
+    return manifest
+
+
+def is_native_wear_apk(names: list[str]) -> bool:
+    return not any(n.startswith(ASSETS) for n in names)
+
+
+def check_native_wear(apk: Path, names: list[str]) -> list[str]:
+    """Assertions for the native Kotlin + Wear Compose `:wear` APK."""
+    notes = ["mode: native Wear Compose APK (no flutter_assets)"]
+
+    flutter_libs = sorted(
+        n for n in names if n.endswith("/libflutter.so") or n.endswith("/libapp.so")
+    )
+    if flutter_libs:
+        raise Failure(
+            "native watch APK unexpectedly contains Flutter runtime libraries:\n  "
+            + "\n  ".join(flutter_libs)
+        )
+    notes.append("native libs: no libflutter.so or libapp.so present")
+
+    name_set = set(names)
+    missing_assets = [a for a in NATIVE_REQUIRED_ASSETS if a not in name_set]
+    if missing_assets:
+        raise Failure(f"the native watch APK is missing required assets: {missing_assets}")
+    notes.append(f"assets: {', '.join(NATIVE_REQUIRED_ASSETS)} present")
+
+    manifest = _check_manifest(
+        apk,
+        NATIVE_REQUIRED_COMPONENTS,
+        "android/wear/src/main/AndroidManifest.xml",
+    )
+    if '"android.hardware.type.watch"' not in manifest:
+        raise Failure("watch manifest is missing android.hardware.type.watch feature")
+    if not re.search(
+        r'"com\.google\.android\.wearable\.standalone"[^\n]*\n\s*A:\s*http://schemas\.android\.com/apk/res/android:value\(0x[0-9a-f]+\)=false',
+        manifest,
+    ):
+        raise Failure(
+            "watch manifest must declare com.google.android.wearable.standalone=false"
+        )
+    notes.append(
+        f"manifest: {len(FORBIDDEN_COMPONENTS)} components confirmed absent, "
+        f"watch feature & standalone=false present"
+    )
+    return notes
+
+
+def check_wear(apk: Path) -> tuple[list[str], bool]:
+    """Every assertion about the watch APK. Returns (lines to print, is_native)."""
     names = entries(apk)
+    if is_native_wear_apk(names):
+        return check_native_wear(apk, names), True
+
     assets = asset_names(names)
     notes = []
 
@@ -258,20 +329,13 @@ def check_wear(apk: Path) -> list[str]:
     notes.append(f"assets: {len(assets)} kept, none from the prune list")
     notes.append(f"fonts: {', '.join(f for f in families if f)}")
 
-    manifest = declared_components(apk)
-    present = [c for c in FORBIDDEN_COMPONENTS if f'"{c}"' in manifest]
-    if present:
-        raise Failure(
-            "components that should be stripped are declared in the watch "
-            "manifest — check android/app/src/wear/AndroidManifest.xml:\n  "
-            + "\n  ".join(present)
-        )
-    absent = [c for c in REQUIRED_COMPONENTS if f'"{c}"' not in manifest]
-    if absent:
-        raise Failure(f"the watch manifest lost something it needs: {absent}")
-
+    _check_manifest(
+        apk,
+        REQUIRED_COMPONENTS,
+        "android/app/src/wear/AndroidManifest.xml",
+    )
     notes.append(f"manifest: {len(FORBIDDEN_COMPONENTS)} components confirmed absent")
-    return notes
+    return notes, False
 
 
 def check_mobile(apk: Path) -> list[str]:
@@ -309,11 +373,18 @@ def main() -> int:
             return 2
 
     try:
-        notes = check_wear(args.wear_apk)
+        notes, native = check_wear(args.wear_apk)
         if args.mobile:
             notes += check_mobile(args.mobile)
-            saved = total_size(args.mobile, PRUNED_ASSET_PREFIXES)
-            notes.append(f"pruned from the watch: {saved / 1024:.0f} KiB uncompressed")
+            if native:
+                wear_mib = args.wear_apk.stat().st_size / (1024 * 1024)
+                mobile_mib = args.mobile.stat().st_size / (1024 * 1024)
+                notes.append(
+                    f"apk size: wear {wear_mib:.1f} MiB vs mobile {mobile_mib:.1f} MiB"
+                )
+            else:
+                saved = total_size(args.mobile, PRUNED_ASSET_PREFIXES)
+                notes.append(f"pruned from the watch: {saved / 1024:.0f} KiB uncompressed")
     except Failure as failure:
         print(f"FAIL  {failure}", file=sys.stderr)
         return 1

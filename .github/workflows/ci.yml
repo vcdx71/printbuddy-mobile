@@ -186,17 +186,24 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - name: Compile check (mobile)
         run: flutter build apk --debug --flavor mobile --target-platform android-arm64
-      - name: Compile check (wear)
+      - name: Ensure Android SDK platform 37.1 (native Wear Compose)
         run: |
-          flutter build apk --debug --flavor wear \
-            --target lib/wear/main_wear.dart --target-platform android-arm64
-      # What `flutter test` cannot see: phone-only assets pruned from the watch
-      # APK, and no ContentProviders in `Application.onCreate`. Both fail silently.
-      # Runs on the APKs built above; the phone APK is the control.
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK/platforms/android-37.1" ]; then
+            SDKMGR="$(command -v sdkmanager || find "$SDK/cmdline-tools" -name sdkmanager | head -n 1)"
+            set +o pipefail
+            yes | "$SDKMGR" --sdk_root="$SDK" "platforms;android-37.1"
+            set -o pipefail
+          fi
+      - name: Compile check & unit tests (wear, native)
+        run: (cd android && ./gradlew :wear:assembleDebug :wear:testDebugUnitTest)
+      # What unit tests cannot see: the native watch APK ships no Flutter engine,
+      # carries the HMS catalog, and omits phone-only manifest components.
       - name: Watch APK contents
         run: |
           python3 tool/check_wear_apk.py \
-            build/app/outputs/flutter-apk/app-wear-debug.apk \
+            build/wear/outputs/apk/debug/wear-debug.apk \
             --mobile build/app/outputs/flutter-apk/app-mobile-debug.apk
 
   # The one status master requires. A skipped job (docs-only change) counts as

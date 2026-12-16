@@ -222,7 +222,7 @@ hooks:
 # is flavor-scoped rather than global.
 [doc('check the built watch APK: pruned assets and stripped components')]
 [group('1-develop')]
-check-wear-apk wear='build/app/outputs/flutter-apk/app-wear-debug.apk' mobile='':
+check-wear-apk wear='build/wear/outputs/apk/debug/wear-debug.apk' mobile='':
     python3 tool/check_wear_apk.py {{wear}} {{ if mobile != '' { '--mobile ' + mobile } else { '' } }}
 
 # Set LANGUAGETOOL_URL to a self-hosted instance to skip the public rate limit and
@@ -399,18 +399,26 @@ _build kind flavor name code:
     fi
     # if/then rather than `[ ... ] && x=y`, which under `set -e` aborts the
     # recipe on the mobile flavor instead of just skipping the assignment.
-    target=()
     shown=$code
     if [ '{{flavor}}' = wear ]; then
-        target=(--target lib/wear/main_wear.dart)
-        # The watch code is a billion higher (see android/app/build.gradle.kts):
+        if [ '{{kind}}' = appbundle ]; then
+            task=':wear:bundleRelease'
+            src='build/wear/outputs/bundle/release/wear-release.aab'
+        else
+            task=':wear:assembleRelease'
+            src='build/wear/outputs/apk/release/wear-release.apk'
+        fi
+        # The watch code is a billion higher (see android/wear/build.gradle.kts):
         # one listing, one applicationId, and Play needs the artifacts to differ.
         shown=$((code + 1000000000))
+        echo "Building wear $ext $name (versionCode $shown, native)"
+        (cd android && ./gradlew "$task" -PversionName="$name" -PversionCode="$code")
+    else
+        echo "Building {{flavor}} $ext $name (versionCode $shown)"
+        just _clean-artifacts
+        flutter build {{kind}} --release --flavor {{flavor}} \
+            --build-name="$name" --build-number="$code"
     fi
-    echo "Building {{flavor}} $ext $name (versionCode $shown)"
-    just _clean-artifacts
-    flutter build {{kind}} --release --flavor {{flavor}} "${target[@]}" \
-        --build-name="$name" --build-number="$code"
     mkdir -p build/dist
     cp "$src" "build/dist/app-{{flavor}}-release.$ext"
     # The watch APK is the one artifact whose contents nothing else checks, and
