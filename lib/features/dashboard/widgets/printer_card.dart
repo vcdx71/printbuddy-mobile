@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:app_util/app_util.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -692,56 +693,75 @@ class _HeaderLine extends StatelessWidget {
                     _trailingGap -
                     _minNameWidth)
                 .clamp(0.0, double.infinity);
+        final leadingBox = SizedBox(
+          height: _lineHeight,
+          width: leadingWidth,
+          child: leadingWidth == null
+              ? Center(child: leading)
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: leading,
+                ),
+        );
+        final nameColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            line(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final afterName = this.afterName;
+                  final showAfterName =
+                      afterName != null &&
+                      constraints.maxWidth -
+                              textWidth(context, afterName, t.monoValue) -
+                              _afterNameGap >=
+                          _minNameWidth;
+                  return Row(
+                    children: [
+                      Flexible(
+                        child: _NameText(name: name, tokens: t),
+                      ),
+                      if (showAfterName) ...[
+                        const SizedBox(width: _afterNameGap),
+                        Text(afterName, style: t.monoValue),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+            ?belowName,
+          ],
+        );
+        // When the leading slot is not a tappable plate-changer button, let
+        // long-pressing anywhere across the glyph + name + subtitle open Edit
+        // Printer; otherwise keep the plate-changer button outside so its
+        // interactive semantics stay separate.
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: _lineHeight,
-              width: leadingWidth,
-              child: leadingWidth == null
-                  ? Center(child: leading)
-                  : Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: leading,
-                    ),
-            ),
-            SizedBox(width: leadingGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  line(
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final afterName = this.afterName;
-                        final showAfterName =
-                            afterName != null &&
-                            constraints.maxWidth -
-                                    textWidth(context, afterName, t.monoValue) -
-                                    _afterNameGap >=
-                                _minNameWidth;
-                        return Row(
-                          children: [
-                            Flexible(
-                              child: _EditableName(
-                                printer: editable,
-                                child: _NameText(name: name, tokens: t),
-                              ),
-                            ),
-                            if (showAfterName) ...[
-                              const SizedBox(width: _afterNameGap),
-                              Text(afterName, style: t.monoValue),
-                            ],
-                          ],
-                        );
-                      },
-                    ),
+            if (leadingWidth == null)
+              Expanded(
+                child: _EditableName(
+                  printer: editable,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      leadingBox,
+                      SizedBox(width: leadingGap),
+                      Expanded(child: nameColumn),
+                    ],
                   ),
-                  ?belowName,
-                ],
+                ),
+              )
+            else ...[
+              leadingBox,
+              SizedBox(width: leadingGap),
+              Expanded(
+                child: _EditableName(printer: editable, child: nameColumn),
               ),
-            ),
+            ],
             const SizedBox(width: _trailingGap),
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -785,27 +805,28 @@ class _EditableName extends ConsumerWidget {
     if (printer == null || !ref.watch(canUpdatePrintersProvider)) return child;
     return Semantics(
       onLongPressHint: AppLocalizations.of(context).editPrinterTitle,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPress: () {
-          ref.read(tourBeaconProvider)?.signal('printer.edit');
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => AddPrinterScreen(printer: printer),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(DashRadius.md),
+          onLongPress: () {
+            HapticFeedback.mediumImpact();
+            ref.read(tourBeaconProvider)?.signal('printer.edit');
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => AddPrinterScreen(printer: printer),
+              ),
+            );
+          },
+          // As tall as a touch target, not as the line of text it holds.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
             ),
-          );
-        },
-        // As tall as a touch target, not as the line of text it holds.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: kMinInteractiveDimension,
-          ),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
             child: child,
           ),
-        ),
-      ).tagged('printer.edit').tourTarget('printer.edit.${printer.id}'),
+        ).tagged('printer.edit').tourTarget('printer.edit.${printer.id}'),
+      ),
     );
   }
 }

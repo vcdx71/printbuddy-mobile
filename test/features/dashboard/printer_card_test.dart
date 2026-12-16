@@ -5520,6 +5520,38 @@ void main() {
       expect(find.byType(AddPrinterScreen), findsOneWidget);
     });
 
+    testWidgets('a long press on the printer icon opens the edit form', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_scope(card()));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.byIcon(Icons.print_outlined));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddPrinterScreen), findsOneWidget);
+    });
+
+    testWidgets('a long press on a collapsed card opens the edit form', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _scope(
+          const Scaffold(
+            body: SingleChildScrollView(
+              child: PrinterCard(item: offline, collapsed: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('X1 Carbon'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddPrinterScreen), findsOneWidget);
+    });
+
     testWidgets('an API-key session is offered no edit at all', (tester) async {
       // The server refuses every key `printers:update`, whatever its scopes.
       await tester.pumpWidget(_scope(card(), apiKeySession: true));

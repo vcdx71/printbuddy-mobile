@@ -54,6 +54,7 @@ class _CollapsedCard extends ConsumerWidget {
         leadingWidth: _PlateChangerGlyph.leadingWidth(printer),
         leadingGap: _PlateChangerGlyph.leadingGap(printer),
         name: name,
+        editable: printer,
         afterName: showPercent ? '${status.progressPercent}%' : null,
         belowName: printing
             ? Padding(
