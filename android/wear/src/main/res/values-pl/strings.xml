@@ -225,4 +225,11 @@
     <string name="server_version_label">Serwer %1$s</string>
     <string name="server_version_unknown">Nieznana wersja serwera</string>
     <string name="queue_resumed_zero">Kolejka wznowiona</string>
+    <string name="camera_title">Kamera</string>
+    <string name="camera_connecting">Łączenie z kamerą…</string>
+    <string name="camera_error">Nie udało się wczytać strumienia kamery</string>
+    <string name="camera_no_permission">Nie masz uprawnień do podglądu kamer</string>
+    <string name="camera_demo_unavailable">Ta drukarka demo jest offline, więc nie ma obrazu z kamery.</string>
+    <string name="camera_fit">Dopasuj</string>
+    <string name="camera_fill">Wypełnij</string>
 </resources>

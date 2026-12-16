@@ -380,4 +380,62 @@ class WearDataTest {
         assertTrue(FilamentMapping.isGcodeCompatible("C12", "X1"))
         assertFalse(FilamentMapping.isGcodeCompatible("A1 mini", "X1C"))
     }
+
+    // --- Camera / MjpegFrameSplitter ---
+
+    @Test
+    fun mjpegSplitterExtractsSplitMarkersAndDropsOversizedFrames() = runBlocking {
+        val frames = mutableListOf<ByteArray>()
+        val splitter = MjpegFrameSplitter(maxFrameBytes = 10)
+        // Frame 1 with SOI split across chunks and multipart garbage around it.
+        splitter.feed(byteArrayOf(0x2D, 0x2D, 0xFF.toByte())) { frames.add(it) }
+        splitter.feed(byteArrayOf(0xD8.toByte(), 0x01, 0x02, 0xFF.toByte())) { frames.add(it) }
+        // EOI split across chunks, followed immediately by an oversized frame (>10 bytes)
+        // that must be dropped and then resync on frame 2.
+        splitter.feed(
+            byteArrayOf(
+                0xD9.toByte(),
+                0x00,
+                0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xFF.toByte(), 0xD9.toByte(),
+                0xFF.toByte(), 0xD8.toByte(), 0x0A, 0xFF.toByte(), 0xD9.toByte(),
+            ),
+        ) { frames.add(it) }
+
+        assertEquals(2, frames.size)
+        assertEquals(
+            listOf(0xFF, 0xD8, 0x01, 0x02, 0xFF, 0xD9),
+            frames[0].map { it.toInt() and 0xFF },
+        )
+        assertEquals(
+            listOf(0xFF, 0xD8, 0x0A, 0xFF, 0xD9),
+            frames[1].map { it.toInt() and 0xFF },
+        )
+    }
+
+    @Test
+    fun printerHasCameraMatchesProviderAndExternalRules() {
+        val bambu = Printer.fromMap(mapOf("id" to 1, "name" to "X1C"))!!
+        assertTrue(bambu.hasCamera(connected = true))
+        assertTrue(bambu.hasCamera(connected = false))
+        assertFalse(bambu.hasExternalCamera)
+
+        val klipperNoCam = Printer.fromMap(mapOf("id" to 2, "name" to "Voron", "provider" to "klipper"))!!
+        assertFalse(klipperNoCam.hasCamera(connected = true))
+
+        val klipperWithCam = Printer.fromMap(
+            mapOf(
+                "id" to 3,
+                "name" to "Voron",
+                "provider" to "klipper",
+                "external_camera_enabled" to true,
+                "external_camera_url" to "http://user:pass@10.0.0.5/webcam",
+            ),
+        )!!
+        assertTrue(klipperWithCam.hasExternalCamera)
+        assertTrue(klipperWithCam.hasCamera(connected = false))
+
+        val elegoo = Printer.fromMap(mapOf("id" to 4, "name" to "Centauri", "provider" to "elegoo_sdcp"))!!
+        assertTrue(elegoo.hasCamera(connected = true))
+        assertFalse(elegoo.hasCamera(connected = false))
+    }
 }

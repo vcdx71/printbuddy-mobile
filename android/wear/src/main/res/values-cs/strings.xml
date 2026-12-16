@@ -219,4 +219,11 @@
     <string name="server_version_label">Server %1$s</string>
     <string name="server_version_unknown">Verze serveru neznámá</string>
     <string name="queue_resumed_zero">Fronta obnovena</string>
+    <string name="camera_title">Kamera</string>
+    <string name="camera_connecting">Připojování ke kameře…</string>
+    <string name="camera_error">Přenos z kamery se nepodařilo načíst</string>
+    <string name="camera_no_permission">Nemáte oprávnění sledovat kamery</string>
+    <string name="camera_demo_unavailable">Tato ukázková tiskárna je odpojená, proto nemá obraz z kamery.</string>
+    <string name="camera_fit">Přizpůsobit</string>
+    <string name="camera_fill">Vyplnit</string>
 </resources>

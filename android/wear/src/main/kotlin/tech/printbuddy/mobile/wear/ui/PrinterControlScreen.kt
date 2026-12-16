@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.PowerOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +86,7 @@ fun PrinterControlScreen(
     showSettings: Boolean,
     controller: WearFleetController,
     appState: WearAppState,
+    onOpenCamera: (Int, String) -> Unit,
     onOpenQueue: () -> Unit,
     onOpenSettings: () -> Unit,
     onConfirm: (WearConfirmRequest) -> Unit,
@@ -507,7 +509,36 @@ fun PrinterControlScreen(
                 }
             }
 
-            if (!offeredAnyAction) {
+            val showCamera = item.printer.hasCamera(status?.connected) &&
+                (status?.connected == true || item.printer.hasExternalCamera)
+            if (showCamera) {
+                item {
+                    FilledTonalButton(
+                        onClick = { onOpenCamera(printerId, item.printer.name) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, spec)
+                            .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
+                        transformation = SurfaceTransformation(spec),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Videocam,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.camera_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+
+            if (!offeredAnyAction && !showCamera) {
                 item {
                     FilledTonalButton(
                         onClick = {},

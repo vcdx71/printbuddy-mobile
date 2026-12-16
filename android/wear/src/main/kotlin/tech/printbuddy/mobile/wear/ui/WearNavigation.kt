@@ -32,6 +32,7 @@ sealed interface WearRoute : NavKey {
     @Serializable data object Setup : WearRoute
     @Serializable data object Home : WearRoute
     @Serializable data class PrinterControl(val printerId: Int) : WearRoute
+    @Serializable data class Camera(val printerId: Int, val printerName: String) : WearRoute
     @Serializable data object Queue : WearRoute
     @Serializable data class QueueJob(val itemId: Int) : WearRoute
     @Serializable data object QueueHistory : WearRoute
@@ -141,6 +142,7 @@ fun PrintbuddyWearRoot(
                             appState = appState,
                             onRequestNotificationPermission = onRequestNotificationPermission,
                             onOpenPrinter = { id -> backStack.add(WearRoute.PrinterControl(id)) },
+                            onOpenCamera = { id, name -> backStack.add(WearRoute.Camera(id, name)) },
                             onOpenQueue = { backStack.add(WearRoute.Queue) },
                             onOpenSettings = { backStack.add(WearRoute.Settings) },
                             onConfirm = { confirmRequest = it },
@@ -153,10 +155,19 @@ fun PrintbuddyWearRoot(
                             showSettings = false,
                             controller = controller,
                             appState = appState,
+                            onOpenCamera = { id, name -> backStack.add(WearRoute.Camera(id, name)) },
                             onOpenQueue = { backStack.add(WearRoute.Queue) },
                             onOpenSettings = { backStack.add(WearRoute.Settings) },
                             onConfirm = { confirmRequest = it },
                             onFeedback = { feedback = it },
+                        )
+                    }
+                    entry<WearRoute.Camera> { key ->
+                        CameraScreen(
+                            printerId = key.printerId,
+                            printerName = key.printerName,
+                            controller = controller,
+                            appState = appState,
                         )
                     }
                     entry<WearRoute.Queue> {

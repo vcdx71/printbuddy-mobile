@@ -58,16 +58,32 @@ data class Printer(
     val name: String,
     val model: String? = null,
     val requirePlateClear: Boolean? = null,
+    val provider: String? = null,
+    val hasExternalCamera: Boolean = false,
 ) {
+    /** Mirrors `hasCameraOf` in `lib/core/printers/printer_traits.dart`. */
+    fun hasCamera(connected: Boolean?): Boolean {
+        val norm = provider?.trim()?.lowercase()
+        return norm.isNullOrEmpty() ||
+            norm == "bambu" ||
+            hasExternalCamera ||
+            (norm == "elegoo_sdcp" && connected == true)
+    }
+
     companion object {
         fun fromMap(map: Map<String, Any?>): Printer? {
             val id = map["id"].asIntOrNull() ?: return null
             val name = map["name"].asNonBlankString() ?: "#$id"
+            // Store only the boolean fact, never `external_camera_url` (may hold user:pass@).
+            val extCamera = map["external_camera_enabled"].asBoolOrNull() == true &&
+                map["external_camera_url"].asNonBlankString() != null
             return Printer(
                 id = id,
                 name = name,
                 model = map["model"].asNonBlankString(),
                 requirePlateClear = map["require_plate_clear"].asBoolOrNull(),
+                provider = map["provider"].asNonBlankString()?.lowercase(),
+                hasExternalCamera = extCamera,
             )
         }
     }

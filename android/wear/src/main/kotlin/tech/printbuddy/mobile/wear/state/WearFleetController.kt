@@ -26,6 +26,7 @@ import tech.printbuddy.mobile.wear.data.RestTransport
 import tech.printbuddy.mobile.wear.data.ServerProfile
 import tech.printbuddy.mobile.wear.data.WatchConfig
 import tech.printbuddy.mobile.wear.data.WatchThemeConfig
+import tech.printbuddy.mobile.wear.data.WearCameraSource
 import tech.printbuddy.mobile.wear.data.WearDataLayerClient
 import tech.printbuddy.mobile.wear.data.WearFleet
 import tech.printbuddy.mobile.wear.data.WearPlug
@@ -79,6 +80,7 @@ class WearFleetController(context: Context) {
     private val serverGeneration = AtomicInteger(0)
 
     private var transport: HybridWearTransport? = null
+    private var restTransport: RestTransport? = null
     private var pollJob: Job? = null
     private var isForeground = false
     private var isBackgroundOngoing = false
@@ -192,6 +194,7 @@ class WearFleetController(context: Context) {
         WearOngoingService.stop(appContext)
         transport?.close()
         transport = null
+        restTransport = null
         plugHoldJobs.values.forEach { it.cancel() }
         plugHoldJobs.clear()
         withContext(Dispatchers.IO) { store.clearServer() }
@@ -410,15 +413,20 @@ class WearFleetController(context: Context) {
 
     private fun rebuildTransport(profile: ServerProfile) {
         transport?.close()
-        transport = if (profile.isDemo) {
-            HybridWearTransport(relay = null, rest = DemoTransport())
+        if (profile.isDemo) {
+            restTransport = null
+            transport = HybridWearTransport(relay = null, rest = DemoTransport())
         } else {
-            HybridWearTransport(
+            val rest = RestTransport(profile, store)
+            restTransport = rest
+            transport = HybridWearTransport(
                 relay = RelayTransport(dataLayer),
-                rest = RestTransport(profile, store),
+                rest = rest,
             )
         }
     }
+
+    fun cameraSource(): WearCameraSource? = restTransport
 
     private fun requireTransport(): HybridWearTransport =
         transport ?: throw IllegalStateException("No server configured")

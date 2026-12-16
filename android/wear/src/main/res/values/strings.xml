@@ -212,4 +212,13 @@
     <string name="server_version_label">Server %1$s</string>
     <string name="server_version_unknown">Server version unknown</string>
     <string name="queue_resumed_zero">Queue resumed</string>
+    <string name="camera_title">Camera</string>
+    <string name="camera_connecting">Connecting to camera…</string>
+    <string name="camera_error">Couldn\'t load the camera stream</string>
+    <string name="camera_no_permission">You do not have permission to view cameras</string>
+    <string name="camera_demo_unavailable">This demo printer is offline, so there is no camera picture.</string>
+    <string name="camera_live" translatable="false">LIVE</string>
+    <string name="camera_snapshot" translatable="false">SNAP</string>
+    <string name="camera_fit">Fit</string>
+    <string name="camera_fill">Fill</string>
 </resources>

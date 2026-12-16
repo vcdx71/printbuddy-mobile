@@ -211,4 +211,11 @@
     <string name="server_version_label">Servidor %1$s</string>
     <string name="server_version_unknown">Versión del servidor desconocida</string>
     <string name="queue_resumed_zero">Cola reanudada</string>
+    <string name="camera_title">Cámara</string>
+    <string name="camera_connecting">Conectando con la cámara…</string>
+    <string name="camera_error">No se pudo cargar la transmisión de la cámara</string>
+    <string name="camera_no_permission">No tienes permiso para ver las cámaras</string>
+    <string name="camera_demo_unavailable">Esta impresora de demostración está desconectada, así que no hay imagen de cámara.</string>
+    <string name="camera_fit">Ajustar</string>
+    <string name="camera_fill">Rellenar</string>
 </resources>

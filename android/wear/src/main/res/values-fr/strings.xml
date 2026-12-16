@@ -211,4 +211,11 @@
     <string name="server_version_label">Serveur %1$s</string>
     <string name="server_version_unknown">Version du serveur inconnue</string>
     <string name="queue_resumed_zero">File d\'attente reprise</string>
+    <string name="camera_title">Caméra</string>
+    <string name="camera_connecting">Connexion à la caméra…</string>
+    <string name="camera_error">Impossible de charger le flux de la caméra</string>
+    <string name="camera_no_permission">Vous n’avez pas l’autorisation de voir les caméras</string>
+    <string name="camera_demo_unavailable">Cette imprimante de démo est hors ligne, il n\'y a donc pas d\'image de caméra.</string>
+    <string name="camera_fit">Ajuster</string>
+    <string name="camera_fill">Remplir</string>
 </resources>

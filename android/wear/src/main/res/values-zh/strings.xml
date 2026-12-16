@@ -203,4 +203,11 @@
     <string name="server_version_label">服务器 %1$s</string>
     <string name="server_version_unknown">服务器版本未知</string>
     <string name="queue_resumed_zero">队列已恢复</string>
+    <string name="camera_title">摄像头</string>
+    <string name="camera_connecting">正在连接摄像头…</string>
+    <string name="camera_error">无法加载摄像头画面</string>
+    <string name="camera_no_permission">您没有查看摄像头的权限</string>
+    <string name="camera_demo_unavailable">该演示打印机处于离线状态，没有摄像头画面。</string>
+    <string name="camera_fit">适应</string>
+    <string name="camera_fill">填充</string>
 </resources>
