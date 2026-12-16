@@ -989,6 +989,16 @@ class _AppDrawer extends ConsumerWidget {
                     },
                     id: 'drawer.files',
                   ),
+                  if (ref.watch(gyroidvaultSupportedProvider).orFalse)
+                    _DrawerTile(
+                      icon: Icons.view_in_ar_outlined,
+                      label: l10n.gvTitle,
+                      onTap: () {
+                        Navigator.pop(context);
+                        context.push('/gyroidvault');
+                      },
+                      id: 'drawer.gyroidvault',
+                    ),
                   _DrawerTile(
                     icon: Icons.travel_explore_rounded,
                     label: l10n.modelSourcesTitle,

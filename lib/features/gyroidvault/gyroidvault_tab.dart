@@ -93,7 +93,7 @@ class _GyroidVaultTabState extends ConsumerState<GyroidVaultTab> {
       return ListView(
         padding: screenListPadding(context),
         children: [
-          _HeaderBar(canConfigure: canConfigure),
+          _HeaderBar(canConfigure: canConfigure, showGitHub: true),
           const SizedBox(height: DashSpace.lg),
           _NotConnectedCard(status: widget.status, canConfigure: canConfigure),
           if (recent.isNotEmpty) ...[
@@ -118,8 +118,10 @@ class _GyroidVaultTabState extends ConsumerState<GyroidVaultTab> {
       child: ListView(
         padding: screenListPadding(context),
         children: [
-          _HeaderBar(canConfigure: canConfigure),
-          const SizedBox(height: DashSpace.lg),
+          if (canConfigure) ...[
+            _HeaderBar(canConfigure: true, showGitHub: false),
+            const SizedBox(height: DashSpace.md),
+          ],
           DashSearchField(
             id: 'gyroidvault.search',
             hintText: l10n.gvSearchPlaceholder,
@@ -402,9 +404,10 @@ class _GyroidVaultTabState extends ConsumerState<GyroidVaultTab> {
 }
 
 class _HeaderBar extends StatelessWidget {
-  const _HeaderBar({required this.canConfigure});
+  const _HeaderBar({required this.canConfigure, required this.showGitHub});
 
   final bool canConfigure;
+  final bool showGitHub;
 
   @override
   Widget build(BuildContext context) {
@@ -425,14 +428,15 @@ class _HeaderBar extends StatelessWidget {
               ).tagged('gyroidvault.open_settings_icon'),
           ],
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => openWebLink(context, _gyroidVaultRepoUrl),
-            icon: const Icon(Icons.open_in_new, size: DashIcon.sm),
-            label: Text(l10n.gvOpenOnGitHub),
-          ).tagged('gyroidvault.github_link'),
-        ),
+        if (showGitHub)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openWebLink(context, _gyroidVaultRepoUrl),
+              icon: const Icon(Icons.open_in_new, size: DashIcon.sm),
+              label: Text(l10n.gvOpenOnGitHub),
+            ).tagged('gyroidvault.github_link'),
+          ),
       ],
     );
   }

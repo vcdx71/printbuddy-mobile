@@ -127,6 +127,15 @@ class _FileManagerScreenState extends ConsumerState<FileManagerScreen> {
                 context,
                 title: l10n.fileManagerTitle,
                 actions: [
+                  if (ref.watch(gyroidvaultSupportedProvider).orFalse)
+                    logTag(
+                      'files.gyroidvault',
+                      IconButton(
+                        tooltip: l10n.gvTitle,
+                        icon: const Icon(Icons.view_in_ar_outlined),
+                        onPressed: () => context.push('/gyroidvault'),
+                      ),
+                    ),
                   logTag(
                     'files.sort',
                     IconButton(

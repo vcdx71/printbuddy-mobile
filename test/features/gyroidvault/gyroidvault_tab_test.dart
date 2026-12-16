@@ -2,6 +2,7 @@ import 'package:bambuddy_mobile/core/api/server_version_service.dart';
 import 'package:bambuddy_mobile/core/models/gyroidvault.dart';
 import 'package:bambuddy_mobile/data/gyroidvault_repository.dart';
 import 'package:bambuddy_mobile/data/library_repository.dart';
+import 'package:bambuddy_mobile/features/gyroidvault/gyroidvault_screen.dart';
 import 'package:bambuddy_mobile/features/gyroidvault/gyroidvault_tab.dart';
 import 'package:bambuddy_mobile/providers.dart';
 import 'package:dio/dio.dart';
@@ -181,5 +182,60 @@ void main() {
 
     expect(find.text(pl.gvNotConfiguredTitle), findsOneWidget);
     expect(find.text(pl.gvOpenSettings), findsOneWidget);
+  });
+
+  testWidgets('GyroidVaultScreen loads status and browses models directly', (
+    tester,
+  ) async {
+    server.onGet(
+      '/api/v1/gyroidvault/status',
+      (s) => s.reply(200, {
+        'enabled': true,
+        'configured': true,
+        'connected': true,
+        'version': '2.5.0',
+        'supported_version': true,
+        'error': null,
+      }),
+    );
+    server.onGet(
+      '/api/v1/gyroidvault/models',
+      (s) => s.reply(200, {
+        'models': [
+          {
+            'id': 202,
+            'name': 'Drawer Labels',
+            'file_count': 1,
+            'file_types': ['3mf'],
+          },
+        ],
+        'total_items': 1,
+        'total_pages': 1,
+        'page': 1,
+        'limit': 24,
+      }),
+    );
+    server.onGet(
+      '/api/v1/gyroidvault/recent-imports',
+      (s) => s.reply(200, const []),
+    );
+
+    final version = ServerVersionService(dio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fakeServerProfileOverride(),
+          gyroidvaultSupportedProvider.overrideWithValue(const AsyncData(true)),
+          gyroidvaultRepositoryProvider.overrideWithValue(
+            GyroidVaultRepository(dio, version),
+          ),
+        ],
+        child: plApp(const GyroidVaultScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(pl.gvTitle), findsOneWidget);
+    expect(find.text('Drawer Labels'), findsOneWidget);
   });
 }

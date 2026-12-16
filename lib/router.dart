@@ -44,6 +44,7 @@ import 'features/print_log/print_log_screen.dart';
 import 'features/projects/projects_screen.dart';
 import 'features/projects/project_detail_screen.dart';
 import 'features/settings/cloud_account_screen.dart';
+import 'features/gyroidvault/gyroidvault_screen.dart';
 import 'features/gyroidvault/gyroidvault_settings_screen.dart';
 import 'features/settings/ofdb_settings_screen.dart';
 import 'features/settings/threedfp_screen.dart';
@@ -307,11 +308,15 @@ GoRouter buildAppRouter({
         ],
       ),
 
-      // Model Sources (MakerWorld, Manyfold) — model import; full screen outside
-      // shell (pushed from drawer).
+      // Model Sources (MakerWorld, Manyfold, GyroidVault) — model import; full
+      // screen outside shell (pushed from drawer).
       GoRoute(
         path: '/model-sources',
         builder: (_, _) => const ModelSourcesScreen(),
+      ),
+      GoRoute(
+        path: '/gyroidvault',
+        builder: (_, _) => const GyroidVaultScreen(),
       ),
       // The screen was MakerWorld-only until Manyfold joined it, as on the web.
       GoRoute(path: '/makerworld', redirect: (_, _) => '/model-sources'),
