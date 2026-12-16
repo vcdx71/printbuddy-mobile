@@ -1991,8 +1991,10 @@ abstract final class Endpoints {
 
   /// GyroidVault thumbnail proxy (`GET`, media-token or header auth,
   /// `printbuddy/routes/gyroidvault.py::proxy_asset`).
-  static String gyroidvaultAsset(String path) =>
-      '$apiPrefix/gyroidvault/asset?path=${Uri.encodeQueryComponent(path)}';
+  static String gyroidvaultAsset(String path) {
+    const base = '$apiPrefix/gyroidvault/asset';
+    return '$base?path=${Uri.encodeQueryComponent(path)}';
+  }
 
   /// Import selected files from GyroidVault into library
   /// (`POST`, `printbuddy/routes/gyroidvault.py::import_files`).
@@ -2009,13 +2011,17 @@ abstract final class Endpoints {
   static const ofdbBrands = '$apiPrefix/open-filament-database/brands';
 
   /// Materials for one brand (`GET`, `printbuddy/routes/open_filament_database.py::get_brand`).
-  static String ofdbBrand(String brandSlug) =>
-      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}';
+  static String ofdbBrand(String brandSlug) {
+    final brand = Uri.encodeComponent(brandSlug);
+    return '$apiPrefix/open-filament-database/brands/$brand';
+  }
 
   /// Filaments for brand + material (`GET`, `printbuddy/routes/open_filament_database.py::list_filaments`).
-  static String ofdbFilaments(String brandSlug, String material) =>
-      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}'
-      '/materials/${Uri.encodeComponent(material)}/filaments';
+  static String ofdbFilaments(String brandSlug, String material) {
+    final brand = Uri.encodeComponent(brandSlug);
+    final mat = Uri.encodeComponent(material);
+    return '$apiPrefix/open-filament-database/brands/$brand/materials/$mat/filaments';
+  }
 
   /// Search filaments for brand + material (`GET`, `printbuddy/routes/open_filament_database.py::search_filaments`).
   static const ofdbSearch = '$apiPrefix/open-filament-database/search';
@@ -2026,10 +2032,12 @@ abstract final class Endpoints {
     String brandSlug,
     String material,
     String filamentSlug,
-  ) =>
-      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}'
-      '/materials/${Uri.encodeComponent(material)}'
-      '/filaments/${Uri.encodeComponent(filamentSlug)}';
+  ) {
+    final brand = Uri.encodeComponent(brandSlug);
+    final mat = Uri.encodeComponent(material);
+    final fil = Uri.encodeComponent(filamentSlug);
+    return '$apiPrefix/open-filament-database/brands/$brand/materials/$mat/filaments/$fil';
+  }
 
   /// Color variant details + full spool prefill
   /// (`GET`, `printbuddy/routes/open_filament_database.py::get_variant`).
@@ -2038,7 +2046,9 @@ abstract final class Endpoints {
     String material,
     String filamentSlug,
     String variantSlug,
-  ) =>
-      '${ofdbFilament(brandSlug, material, filamentSlug)}'
-      '/variants/${Uri.encodeComponent(variantSlug)}';
+  ) {
+    final base = ofdbFilament(brandSlug, material, filamentSlug);
+    final variant = Uri.encodeComponent(variantSlug);
+    return '$base/variants/$variant';
+  }
 }
