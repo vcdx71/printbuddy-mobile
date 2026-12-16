@@ -25,6 +25,14 @@ Printbuddy Mobile is a modified fork of [DoYouHost/bambuddy-mobile](https://gith
 5. **Android & Flutter 3.50 build alignment**
    - Updated Gradle wrapper (`9.5.0`), AGP (`9.3.1`), Kotlin Gradle Plugin (`2.4.20`), and the watch asset-pruning Gradle hook for Flutter `3.50.3` `CopyFlutterAssetsTask`.
 
+## Native Kotlin & Jetpack Compose rewrite (2026-12-16)
+
+6. **Native Wear OS module (`android/wear`, `:wear`)**
+   - Replaced the legacy Flutter Wear OS implementation (`lib/wear/`, `test/wear/`, `patrol_test/`, `android/app/src/wear/`) with a pure Kotlin and Wear Compose Material 3 app (Navigation 3, rotary crown scrolling, live MJPEG + snapshot camera viewer, phone relay + REST fallback).
+7. **Native Android phone module (`android/mobile`, `:mobile`)**
+   - Added a standalone, Printbuddy-only Kotlin and Jetpack Compose Material 3 phone module (`tech.printbuddy.mobile`) covering OIDC/SSO, 2FA, API key, open auth, custom CA/mTLS, Cloudflare Access, `AndroidKeyStore` AES-256-GCM storage with one-time `FlutterSharedPreferences` upgrade migration, live WebSocket printer dashboard and controls, MJPEG/snapshot camera viewer, queue & AMS filament mapping, archive, native/Spoolman inventory & OFDB catalog, Library files & streaming uploads, GyroidVault browse/import, projects, maintenance, statistics, `connectedDevice` background monitor (zero wakelocks), Android 16 Live Updates, widgets, and a native Kotlin Wear Data Layer relay (zero Flutter engine).
+   - Omitted non-Printbuddy and legacy features (demo mode, legacy Bambuddy `<= 1.2.5` shims, mDNS, finance/billing, orders, Manyfold, slicer/pipelines, 3D viewer, wall mode, touch controller, label printer, swatches, and QR/NFC).
+
 For exact file-level modification history and dates, run:
 
 ```sh

@@ -1,88 +1,124 @@
 # Printbuddy Mobile
 
-An open-source Flutter mobile and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, Elegoo, and Snapmaker U1 printers.
+A native **Kotlin** and **Jetpack Compose Material 3** Android phone and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, and Elegoo SDCP printers.
+
+Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~3.65 MiB** phone and **~3.51 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
 
 > **Requires a running Printbuddy server.** This app connects directly to your self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) instance over `/api/v1` and WebSockets — there is no third-party cloud service, telemetry, or phone-home relay.
 >
 > **Not affiliated with Bambu Lab or other printer manufacturers.** All trademarks belong to their respective owners.
 >
-> **Upstream attribution (AGPL-3.0):** Forked from [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile) (`feat/printbuddy-support` + `dev`) and extended with native Printbuddy branding and Printbuddy-exclusive integrations. See [NOTICE-modifications.md](NOTICE-modifications.md) and [LICENSE](LICENSE).
+> **Upstream attribution (AGPL-3.0):** Originally forked from [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile) (`feat/printbuddy-support` + `dev`) and rewritten natively in Kotlin, Jetpack Compose Material 3 (`:mobile`), and Wear Compose Material 3 (`:wear`). See [NOTICE-modifications.md](NOTICE-modifications.md) and [LICENSE](LICENSE).
+
+## Screenshots
+
+### Android phone (Jetpack Compose Material 3)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/phone-printers.png" alt="Printers dashboard" width="240" /><br /><sub><b>Printers</b> — live WebSocket fleet, AMS strip, smart plugs &amp; plate-clear</sub></td>
+    <td align="center"><img src="docs/screenshots/phone-printer-detail.png" alt="Printer detail and controls" width="240" /><br /><sub><b>Printer detail</b> — controls, speeds, temps, AMS &amp; smart plug</sub></td>
+    <td align="center"><img src="docs/screenshots/phone-queue.png" alt="Print queue" width="240" /><br /><sub><b>Queue</b> — gate-resume banner, reorder, filament mapping &amp; history</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/phone-gyroidvault.png" alt="GyroidVault browser" width="240" /><br /><sub><b>GyroidVault</b> — search, filter &amp; import models into Library</sub></td>
+    <td align="center"><img src="docs/screenshots/phone-filaments.png" alt="Filament inventory" width="240" /><br /><sub><b>Filaments</b> — spools, AMS assignments &amp; OFDB catalog</sub></td>
+    <td align="center"><img src="docs/screenshots/phone-statistics.png" alt="Print statistics" width="240" /><br /><sub><b>Statistics</b> — KPIs, status breakdown &amp; Canvas charts</sub></td>
+  </tr>
+</table>
+
+### Wear OS (Wear Compose Material 3)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/wear-fleet.png" alt="Wear OS printer list" width="200" /><br /><sub><b>Fleet</b> — rotary crown list</sub></td>
+    <td align="center"><img src="docs/screenshots/wear-printing.png" alt="Wear OS active print controls" width="200" /><br /><sub><b>Active print</b> — progress &amp; controls</sub></td>
+  </tr>
+</table>
+
+<sub>*Rendered directly from the app's Jetpack Compose previews using sample data.*</sub>
 
 ## Printbuddy-native features
 
-In addition to full multi-provider printer monitoring, controls, queue/slicing, filament inventory, projects, maintenance, archives, statistics, home-screen widgets, and Wear OS companion support, Printbuddy Mobile natively integrates Printbuddy-specific capabilities discovered automatically via `/api/v1/updates/version` and `/openapi.json`:
+Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/updates/version`, and `/openapi.json` without legacy Bambuddy `<= 1.2.5` shims:
 
-- **GyroidVault integration** — browse, search, filter (category, tag, format, sort), inspect files, and batch-import models from your self-hosted [GyroidVault](https://github.com/TeeCodeDev/GyroidVault) library directly from the Drawer (**GyroidVault**), File Manager toolbar, or **Model Sources → GyroidVault**, plus connection configuration in **Server settings → GyroidVault**.
-- **Open Filament Database (OFDB)** — four-step Brand → Material → Filament → Color variant lookup in the new-spool form, automatic `spool_prefill` (material, subtype, color RGBA, nozzle temperatures, slicer preset, `data_origin`), `OFDB` spool badge/search matching, and server-wide toggle in **Server settings → Open Filament Database**.
-- **Custom printer images** — displays uploaded custom printer photos on standard, collapsed, and dense dashboard cards (with graceful icon fallback), and supports uploading, replacing, and removing printer photos directly from **Edit Printer**.
-- **Standalone side-by-side install** — uses `applicationId` `tech.printbuddy.mobile` across both `mobile` and `wear` flavors (so it installs alongside Bambuddy Mobile while keeping Wear OS Data Layer pairing intact) and supports `printbuddy://pair?server=<url>&key=<key>` QR pairing.
+- **GyroidVault integration** — browse, search, sort, and filter (format, category) your self-hosted [GyroidVault](https://github.com/TeeCodeDev/GyroidVault) catalog, inspect model files, choose a target Library folder, batch-import directly into Printbuddy, view recent imports, and configure/test the connection in **Server settings**.
+- **Open Filament Database (OFDB)** — four-step Brand → Material → Filament → Color variant browser (**Filaments → Catalog**) with one-tap pre-filled spool creation.
+- **Custom printer images** — renders uploaded printer photos on dashboard and detail cards (with icon fallback) and supports uploading or removing images from **Edit printer** (long-press any printer card or use the overflow menu).
+- **Standalone side-by-side install** — uses `applicationId` `tech.printbuddy.mobile` across both phone and Wear OS modules so it installs alongside Bambuddy Mobile while keeping Wear OS Data Layer pairing intact.
 
 ## Features
 
 **Monitor & control**
-- Live printer state, progress, layers, ETA, temperatures, AMS/external spools, and camera stream (WebSocket + REST)
-- Persistent print-progress foreground notification and configurable alerts for print events and HMS errors
-- Pause, resume, stop, speed, chamber light, movement/jog controls, plate-clear, and smart-plug control
-- Multi-provider support (Bambu Lab, Klipper/Moonraker, OctoPrint, PrusaLink, Prusa Connect, Elegoo, Snapmaker U1)
+- Live WebSocket printer feed with status, progress, layers, ETA, temperatures (including dual-nozzle), AMS/HT & external spools, and expandable HMS fault cards with firmware actions
+- Live MJPEG camera viewer with automatic snapshot fallback, pinch/double-tap zoom, pan, and fit/fill toggle
+- Pause, resume, stop, speed presets, chamber light, nozzle/bed/chamber temperatures (chamber capped at `65°C`), fan sliders, fail-closed Z bed jog (checked fresh against `GET /openapi.json`), plate-clear, and smart-plug control
+- Add and edit printers (full-card long-press or overflow menu; write-only secret fields)
+- `connectedDevice` foreground monitor with zero wakelocks, Android 16 Live Updates, configurable print alerts & lock-screen-safe alarm, and single/multi-printer home-screen widgets
 
-**Models, queue & slicing**
-- File Manager, **GyroidVault** model browser & batch importer, MakerWorld & Manyfold sources
-- Print queue management, AMS filament mapping, and server-side OrcaSlicer / Bambu Studio slicing
-- Projects, print archive, statistics, and pipelines
+**Queue, archive & library**
+- Active print queue with gate-resume banners, sequential reorder, AMS filament mapping (auto-match + manual picker + AMS re-read), and paginated history
+- Filterable, paginated print archive with verdict & filament editing, reprint, photo gallery, and timelapse playback
+- Library folder and file browser with streaming SAF uploads (no full-file RAM buffering) and direct queue/print
+- Lean **Projects** (BOM & linked archives/queue), **Maintenance** schedules & completion history, and **Statistics** (native Compose `Canvas` charts)
 
-**Filament & maintenance**
-- Spool inventory with **Open Filament Database** lookup, AMS slot assignment, QR code scanning, and label printing
-- Maintenance schedules and reminders
+**Filament inventory**
+- Native and Spoolman inventory backends with spool CRUD, search, material filters, AMS slot assignment/unassignment, and read-only local presets
+- **Open Filament Database** catalog lookup with pre-filled spool creation
 
 **Wear OS**
-- Dedicated Wear OS companion (`wear` flavor) for checking fleet status and controlling prints from your watch (phone relay + REST fallback)
+- Dedicated native Wear Compose Material 3 companion ([android/wear](android/wear)) with rotary crown scrolling, fleet status, print controls, live camera viewer (MJPEG + snapshot fallback), queue controls, and accent-color sync from the phone
+- Native Kotlin Wear Data Layer relay (zero Flutter engine) with direct REST fallback
+
+*Intentionally dropped compared to upstream Bambuddy Mobile:* demo mode, legacy Bambuddy `<= 1.2.5` shims, mDNS discovery, finance/billing/cost centers, orders, Manyfold, server-side slicer/pipelines, 3D G-code viewer, wall mode, standalone touch controller, label printer, swatch codes, QR/NFC scanning (`CAMERA`/`NFC` permissions are not requested), and upstream news/usage-analytics/report-relay packages. (A revamped **MakerWorld** import flow is planned next.)
+
+## Tech stack
+
+- **Phone (`:mobile`):** Kotlin, Jetpack Compose Material 3, Navigation 3, OkHttp 5, Coil 3, `kotlinx.serialization`, Play Services Wearable
+- **Watch (`:wear`):** Kotlin, Wear Compose Material 3, Navigation 3, OkHttp 5, Play Services Wearable
+- **UI language:** English-only for the initial native phone release
+- **Minimum / target SDK:** Phone `minSdk 24` / `targetSdk 36`; compiled with `compileSdk 37.1`
 
 ## Privacy & authentication
 
-- **Talks only to your server.** All upstream news, bug-report relay, app-update, and usage-analytics packages have been removed.
-- **Credentials stay local.** Tokens, passwords, API keys, client certificates, and Cloudflare Access credentials are stored in Android Keystore-backed `flutter_secure_storage`.
-- **Auth modes:** Auto-detected via `GET /api/v1/auth/status` — open auth, username/password (JWT + 2FA), or scoped API key (`X-API-Key`). Note that Printbuddy restricts admin/settings and printer-config mutations (including uploading/deleting custom printer images and editing GyroidVault/OFDB settings) to JWT sessions rather than API keys.
-
-## Demo mode
-
-Enter `demo-printbuddy` as the server address (or use **Try the demo** on setup) to explore the app offline against an in-process Printbuddy demo server (credentials: `demo` / `demo1234`).
+- **Talks only to your server.** No upstream news, bug-report relay, app-update, or usage-analytics services are included.
+- **Credentials stay local.** API keys, JWTs, remembered logins, custom CA PEMs, PKCS#12 client certificates, and Cloudflare Access credentials are encrypted in `AndroidKeyStore` AES-256-GCM. Upgrading from the legacy Flutter build migrates your server URL and non-secret settings once and prompts you to sign in again.
+- **Auth modes:** Auto-detected via `GET /api/v1/auth/status` — open auth, **OIDC/SSO** (in-app WebView with strict origin and HTTPS-downgrade checks), username/password (JWT + 2FA with TOTP/email/backup), or scoped API key (`X-API-Key`). Printbuddy restricts server-settings and printer-config mutations (including custom printer images and GyroidVault config) to JWT sessions rather than API keys.
+- **Edge & TLS:** Strict TLS verification with optional custom CA PEM, PKCS#12 client certificate (mTLS), and Cloudflare Access (browser sign-in cookie or service token).
 
 ## Releases & installation
 
-Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.1`) with SHA-256 checksums (`SHA256SUMS.txt`).
+Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.4`) with SHA-256 checksums (`SHA256SUMS.txt`).
 
 - **Obtainium:** Add `https://github.com/vcdx71/printbuddy-mobile` and filter APKs by `printbuddy-mobile-.*\.apk$` (phone) or `printbuddy-wear-.*\.apk$` (Wear OS).
-- **Automated release pipeline:** [.github/workflows/release.yml](.github/workflows/release.yml) runs `dart format`, `flutter analyze`, `app_guards:log_coverage`, unit/widget tests, watch APK hygiene checks (`tool/check_wear_apk.py`), release signature and `versionCode` verification, publishes the GitHub Release either on a `vYYYY.M.N` tag push or via **Actions → Release → Run workflow** (auto-incrementing `YYYY.M.N` when left blank).
+- **Native rollout note:** `v2026.12.4` shipped the native Wear OS module (`:wear`). The native Kotlin phone module (`:mobile`) is currently on `main` and in Google Play Internal Testing (`2026.12.5-dev.*`) while the legacy Flutter module ([android/app](android/app) / `lib/`) remains temporarily in the repo ahead of switching [.github/workflows/release.yml](.github/workflows/release.yml) to `:mobile` and removing Flutter.
 
 ## Building from source
 
-Requires [Flutter](https://docs.flutter.dev/get-started/install) (`3.50.3+`), Android SDK (compileSdk 36), and Java 17+ (JDK 21 recommended for AGP 9.3 release lint).
+Requires Java 17 and Android SDK (`compileSdk 37.1`).
 
 ```sh
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=/path/to/android-sdk
 
-# Phone APK (mobile flavor)
-flutter build apk --debug --flavor mobile --target-platform android-arm64
+cd android
 
-# Wear OS APK (wear flavor)
-flutter build apk --debug --flavor wear --target lib/wear/main_wear.dart --target-platform android-arm64
+# Phone APK / AAB (:mobile)
+./gradlew :mobile:assembleDebug
+./gradlew :mobile:assembleRelease :mobile:bundleRelease
 
-# Verify watch APK asset pruning and manifest hygiene
-python3 tool/check_wear_apk.py \
-  build/app/outputs/flutter-apk/app-wear-debug.apk \
-  --mobile build/app/outputs/flutter-apk/app-mobile-debug.apk
+# Wear OS APK / AAB (:wear)
+./gradlew :wear:assembleDebug
+./gradlew :wear:assembleRelease :wear:bundleRelease
 ```
 
-Phone and watch share `tech.printbuddy.mobile` as their `applicationId` (differentiated by flavor manifest and Wear OS `versionCode` offset). Every `flutter build` / `flutter run` must specify `--flavor mobile` or `--flavor wear`.
+Both modules share `tech.printbuddy.mobile` as their `applicationId` (with Wear OS using the `+1,000,000,000` `versionCode` band). Gradle outputs are written under repo-root `build/mobile/outputs/` and `build/wear/outputs/`.
 
 ### Checks & tests
 
 ```sh
-dart format --output=none --set-exit-if-changed lib test tool
-flutter analyze
-dart run app_guards:log_coverage
-flutter test --concurrency=4
+cd android
+./gradlew :mobile:testDebugUnitTest :mobile:lintVitalRelease :wear:testDebugUnitTest :wear:lintVitalRelease
 ```
 
 ## License
