@@ -1956,4 +1956,41 @@ abstract final class Endpoints {
   /// and both answer 204 with no body.
   static String groupMember(int groupId, int userId) =>
       '$apiPrefix/groups/$groupId/users/$userId';
+
+  // --- GyroidVault (Printbuddy) ---
+
+  /// GyroidVault settings (`GET` / `PUT`, `printbuddy/routes/gyroidvault.py::get_settings`).
+  static const gyroidvaultSettings = '$apiPrefix/gyroidvault/settings';
+
+  /// Test GyroidVault connection (`POST`, `printbuddy/routes/gyroidvault.py::test_connection`).
+  static const gyroidvaultTest = '$apiPrefix/gyroidvault/test';
+
+  /// GyroidVault status (`GET`, `printbuddy/routes/gyroidvault.py::get_status`).
+  static const gyroidvaultStatus = '$apiPrefix/gyroidvault/status';
+
+  /// GyroidVault models listing (`GET`, `printbuddy/routes/gyroidvault.py::list_models`).
+  static const gyroidvaultModels = '$apiPrefix/gyroidvault/models';
+
+  /// GyroidVault single model detail (`GET`, `printbuddy/routes/gyroidvault.py::get_model`).
+  static String gyroidvaultModel(int id) => '$apiPrefix/gyroidvault/models/$id';
+
+  /// GyroidVault categories (`GET`, `printbuddy/routes/gyroidvault.py::list_categories`).
+  static const gyroidvaultCategories = '$apiPrefix/gyroidvault/categories';
+
+  /// GyroidVault tags (`GET`, `printbuddy/routes/gyroidvault.py::list_tags`).
+  static const gyroidvaultTags = '$apiPrefix/gyroidvault/tags';
+
+  /// GyroidVault thumbnail proxy (`GET`, media-token or header auth,
+  /// `printbuddy/routes/gyroidvault.py::proxy_asset`).
+  static String gyroidvaultAsset(String path) =>
+      '$apiPrefix/gyroidvault/asset?path=${Uri.encodeQueryComponent(path)}';
+
+  /// Import selected files from GyroidVault into library
+  /// (`POST`, `printbuddy/routes/gyroidvault.py::import_files`).
+  static const gyroidvaultImport = '$apiPrefix/gyroidvault/import';
+
+  /// Recent library files imported from GyroidVault
+  /// (`GET`, `printbuddy/routes/gyroidvault.py::get_recent_imports`).
+  static const gyroidvaultRecentImports =
+      '$apiPrefix/gyroidvault/recent-imports';
 }

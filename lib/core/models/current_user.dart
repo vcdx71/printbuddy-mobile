@@ -226,6 +226,11 @@ abstract final class Permissions {
   /// covers it only when the key's owner holds it.
   static const queueStartUnreviewed = 'queue:start_unreviewed';
 
+  /// Reading and uploading into the file library (used by GyroidVault browsing
+  /// and import on Printbuddy).
+  static const libraryRead = 'library:read';
+  static const libraryUpload = 'library:upload';
+
   /// What a library folder's rename and delete asked for before the server
   /// answered per folder (#3201) — the fallback for an older one.
   static const libraryUpdateAll = 'library:update_all';

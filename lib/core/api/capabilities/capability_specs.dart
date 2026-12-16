@@ -186,6 +186,11 @@ const Map<ServerFeature, CapabilitySpec> capabilitySpecs = {
     EnumValueSpec('POST', '/maintenance/types', 'interval_type', 'prints'),
     EnumValueSpec('POST', '/maintenance/types', 'interval_type', 'grams'),
   ]),
+  ServerFeature.gyroidVault: AllSpec([
+    RouteSpec('GET', '/gyroidvault/status'),
+    RouteSpec('GET', '/gyroidvault/models'),
+    RouteSpec('POST', '/gyroidvault/import'),
+  ]),
 };
 
 /// The highest chamber target the document lets a request carry: the `maximum`

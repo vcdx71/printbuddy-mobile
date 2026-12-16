@@ -79,6 +79,7 @@ import 'data/label_templates_repository.dart';
 import 'data/suppliers_repository.dart';
 import 'data/makerworld_repository.dart';
 import 'data/announcements_repository.dart';
+import 'data/gyroidvault_repository.dart';
 import 'data/manyfold_repository.dart';
 import 'data/pipelines_repository.dart';
 import 'data/inventory_repository.dart';
@@ -1851,6 +1852,28 @@ final manyfoldRepositoryProvider = Provider<ManyfoldRepository>(
 /// Whether this session may connect Manyfold — `settings:update`, which an API
 /// key never holds; a server without auth refuses nobody.
 final canConfigureManyfoldProvider = Provider<bool>((ref) {
+  if (ref.watch(serverProfileProvider)?.authMode == AuthMode.apiKey) {
+    return false;
+  }
+  return ref.watch(permissionProvider(Permissions.settingsUpdate));
+});
+
+/// Self-hosted GyroidVault model library (Printbuddy).
+final gyroidvaultRepositoryProvider = Provider<GyroidVaultRepository>(
+  (ref) => GyroidVaultRepository(
+    ref.watch(apiClientProvider).dio,
+    ref.watch(serverVersionServiceProvider),
+  ),
+);
+
+/// Whether the server exposes the GyroidVault routes (Printbuddy only).
+final gyroidvaultSupportedProvider = capabilityGate(
+  (ref) => ref.watch(gyroidvaultRepositoryProvider).capability,
+);
+
+/// Whether this session may configure GyroidVault (`settings:update`; never
+/// granted to API keys).
+final canConfigureGyroidVaultProvider = Provider<bool>((ref) {
   if (ref.watch(serverProfileProvider)?.authMode == AuthMode.apiKey) {
     return false;
   }

@@ -186,6 +186,10 @@ enum ServerFeature {
   /// `prints` and `grams` as a maintenance interval type. An older server
   /// answers 422 to either.
   maintenanceCountedIntervals,
+
+  /// `/gyroidvault/*`: self-hosted GyroidVault model library browsing, import,
+  /// and settings (Printbuddy). No Bambuddy release has it.
+  gyroidVault,
 }
 
 /// A bambuddy server version, comparable across both numbering schemes the
@@ -266,6 +270,7 @@ class ServerVersion with ValueEquality implements Comparable<ServerVersion> {
   static const flavorOnly = {
     ServerFeature.printerProviders,
     ServerFeature.printerFileUpload,
+    ServerFeature.gyroidVault,
   };
 
   /// Which release introduced each capability. Values are the **numeric base
@@ -326,6 +331,7 @@ class ServerVersion with ValueEquality implements Comparable<ServerVersion> {
     // No Bambuddy has `provider`; the declared rung and the rows say yes where it is.
     ServerFeature.printerProviders: (999, 0, 0, 0),
     ServerFeature.printerFileUpload: (999, 0, 0, 0),
+    ServerFeature.gyroidVault: (999, 0, 0, 0),
     ServerFeature.queueLabel: (1, 3, 3, 0),
     ServerFeature.groupFilamentRules: (1, 3, 3, 0),
     ServerFeature.projectFileStatus: (1, 3, 3, 0),

@@ -9356,5 +9356,106 @@
     }
   },
   "demoServerTitle": "Demo server",
-  "demoServerBody": "Which server should the demo play?"
+  "demoServerBody": "Which server should the demo play?",
+  "gvTitle": "GyroidVault",
+  "gvDescription": "Browse and import 3D models from your self-hosted GyroidVault library.",
+  "gvSettingsTitle": "GyroidVault",
+  "gvSettingsSubtitle": "Connect a self-hosted GyroidVault model library",
+  "gvSettingsEnabled": "Enable GyroidVault",
+  "gvSettingsEnabledDesc": "Show the GyroidVault tab in Model Sources.",
+  "gvSettingsUrl": "GyroidVault URL",
+  "gvSettingsUrlHint": "http://192.168.1.50:3457",
+  "gvSettingsApiKey": "API key",
+  "gvSettingsApiKeyStored": "Stored — leave empty to keep it",
+  "gvSettingsApiKeyHint": "Paste an API key from GyroidVault",
+  "gvSettingsApiKeyHelp": "Use a dedicated viewer account (or uploader to report prints). GyroidVault API keys cannot be revoked individually.",
+  "gvSettingsRemoveKey": "Remove stored API key",
+  "gvSettingsRemoveKeyTitle": "Remove API key?",
+  "gvSettingsRemoveKeyBody": "Printbuddy will clear the stored GyroidVault API key. Already imported files stay in the library.",
+  "gvSettingsKeyRemoved": "API key removed",
+  "gvSettingsReportPrints": "Report prints to GyroidVault",
+  "gvSettingsReportPrintsDesc": "Logs completed and failed prints of imported models back to GyroidVault. Needs an uploader account.",
+  "gvSettingsTest": "Test connection",
+  "gvSettingsTestOk": "Connected to GyroidVault {version} as {user} ({role})",
+  "@gvSettingsTestOk": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "user": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "gvSettingsTestOkShort": "Connected to GyroidVault",
+  "gvSettingsSaved": "GyroidVault settings saved",
+  "gvNotConfiguredTitle": "GyroidVault is not set up",
+  "gvNotConfiguredBody": "Enter the GyroidVault URL and API key in settings to browse your models.",
+  "gvNotConnectedTitle": "GyroidVault is not reachable",
+  "gvOpenSettings": "Open settings",
+  "gvOpenOnGitHub": "GyroidVault on GitHub",
+  "gvSearchPlaceholder": "Search models (tag:, cat:, format:)",
+  "gvCategory": "Category",
+  "gvAllCategories": "All categories",
+  "gvTag": "Tag",
+  "gvAllTags": "All tags",
+  "gvFormat": "Format",
+  "gvAllFormats": "All formats",
+  "gvSort": "Sort",
+  "gvSortUpdated": "Recently updated",
+  "gvSortCreated": "Recently added",
+  "gvSortName": "Name",
+  "gvSortPrints": "Most printed",
+  "gvSortFiles": "Most files",
+  "gvModelCount": "{count, plural, =1{1 model} other{{count} models}}",
+  "@gvModelCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gvNoModels": "No models found",
+  "gvPageOf": "Page {page} of {total}",
+  "@gvPageOf": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "gvPrintTips": "Print tips",
+  "gvOpenInGyroidVault": "Open in GyroidVault",
+  "gvOriginalSource": "Original source",
+  "gvFolderAuto": "GyroidVault folder (automatic)",
+  "gvFilesImported": "{count, plural, =1{1 file imported} other{{count} files imported}}",
+  "@gvFilesImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gvFilesImportedPartial": "{imported} imported, {failed} failed",
+  "@gvFilesImportedPartial": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "gvViewInLibrary": "View in library",
+  "gvRecentImports": "Recent imports",
+  "gvErrFailed": "GyroidVault request failed",
+  "gvFileNotImportable": "Not importable",
+  "gvFileAlreadyImported": "Already in library"
 }

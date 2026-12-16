@@ -11849,4 +11849,189 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get demoServerBody => '演示要扮演哪种服务器？Printbuddy 只显示该分支具备的功能。';
+
+  @override
+  String get gvTitle => 'GyroidVault';
+
+  @override
+  String get gvDescription => '浏览并从自托管的 GyroidVault 模型库导入 3D 模型。';
+
+  @override
+  String get gvSettingsTitle => 'GyroidVault';
+
+  @override
+  String get gvSettingsSubtitle => '连接自托管的 GyroidVault 模型库';
+
+  @override
+  String get gvSettingsEnabled => '启用 GyroidVault';
+
+  @override
+  String get gvSettingsEnabledDesc => '在模型来源中显示 GyroidVault 标签页。';
+
+  @override
+  String get gvSettingsUrl => 'GyroidVault 地址';
+
+  @override
+  String get gvSettingsUrlHint => 'http://192.168.1.50:3457';
+
+  @override
+  String get gvSettingsApiKey => 'API 密钥';
+
+  @override
+  String get gvSettingsApiKeyStored => '已保存 — 留空则保持不变';
+
+  @override
+  String get gvSettingsApiKeyHint => '粘贴来自 GyroidVault 的 API 密钥';
+
+  @override
+  String get gvSettingsApiKeyHelp =>
+      '建议使用专用的 viewer 账号（如需回传打印记录则使用 uploader）。GyroidVault API 密钥无法单独吊销。';
+
+  @override
+  String get gvSettingsRemoveKey => '移除已保存的 API 密钥';
+
+  @override
+  String get gvSettingsRemoveKeyTitle => '移除 API 密钥？';
+
+  @override
+  String get gvSettingsRemoveKeyBody =>
+      'Printbuddy 将清除已保存的 GyroidVault API 密钥，已导入的文件会保留在文件库中。';
+
+  @override
+  String get gvSettingsKeyRemoved => '已移除 API 密钥';
+
+  @override
+  String get gvSettingsReportPrints => '向 GyroidVault 回传打印记录';
+
+  @override
+  String get gvSettingsReportPrintsDesc =>
+      '将已导入模型的完成和失败打印记录回传到 GyroidVault，需要 uploader 账号。';
+
+  @override
+  String get gvSettingsTest => '测试连接';
+
+  @override
+  String gvSettingsTestOk(String version, String user, String role) {
+    return '已连接到 GyroidVault $version（$user，$role）';
+  }
+
+  @override
+  String get gvSettingsTestOkShort => '已连接到 GyroidVault';
+
+  @override
+  String get gvSettingsSaved => 'GyroidVault 设置已保存';
+
+  @override
+  String get gvNotConfiguredTitle => '尚未配置 GyroidVault';
+
+  @override
+  String get gvNotConfiguredBody => '请在设置中输入 GyroidVault 地址和 API 密钥以浏览模型。';
+
+  @override
+  String get gvNotConnectedTitle => '无法连接到 GyroidVault';
+
+  @override
+  String get gvOpenSettings => '打开设置';
+
+  @override
+  String get gvOpenOnGitHub => 'GitHub 上的 GyroidVault';
+
+  @override
+  String get gvSearchPlaceholder => '搜索模型（支持 tag:、cat:、format:）';
+
+  @override
+  String get gvCategory => '分类';
+
+  @override
+  String get gvAllCategories => '全部分类';
+
+  @override
+  String get gvTag => '标签';
+
+  @override
+  String get gvAllTags => '全部标签';
+
+  @override
+  String get gvFormat => '格式';
+
+  @override
+  String get gvAllFormats => '全部格式';
+
+  @override
+  String get gvSort => '排序';
+
+  @override
+  String get gvSortUpdated => '最近更新';
+
+  @override
+  String get gvSortCreated => '最近添加';
+
+  @override
+  String get gvSortName => '名称';
+
+  @override
+  String get gvSortPrints => '打印最多';
+
+  @override
+  String get gvSortFiles => '文件最多';
+
+  @override
+  String gvModelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个模型',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gvNoModels => '未找到模型';
+
+  @override
+  String gvPageOf(int page, int total) {
+    return '第 $page / $total 页';
+  }
+
+  @override
+  String get gvPrintTips => '打印提示';
+
+  @override
+  String get gvOpenInGyroidVault => '在 GyroidVault 中打开';
+
+  @override
+  String get gvOriginalSource => '原始来源';
+
+  @override
+  String get gvFolderAuto => 'GyroidVault 文件夹（自动）';
+
+  @override
+  String gvFilesImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已导入 $count 个文件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gvFilesImportedPartial(int imported, int failed) {
+    return '已导入 $imported 个，失败 $failed 个';
+  }
+
+  @override
+  String get gvViewInLibrary => '在文件库中查看';
+
+  @override
+  String get gvRecentImports => '最近导入';
+
+  @override
+  String get gvErrFailed => 'GyroidVault 请求失败';
+
+  @override
+  String get gvFileNotImportable => '不支持导入';
+
+  @override
+  String get gvFileAlreadyImported => '已在文件库中';
 }

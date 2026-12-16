@@ -105,6 +105,14 @@ class ServerSettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/settings/threedfp'),
                 id: 'server_settings.threedfp',
               ),
+            if (ref.watch(gyroidvaultSupportedProvider).orFalse)
+              SettingsEntryTile(
+                icon: Icons.view_in_ar_outlined,
+                title: l10n.gvSettingsTitle,
+                subtitle: l10n.gvSettingsSubtitle,
+                onTap: () => context.push('/settings/gyroidvault'),
+                id: 'server_settings.gyroidvault',
+              ),
             SettingsEntryTile(
               icon: Icons.cloud_outlined,
               title: l10n.cloudAccountMenu,

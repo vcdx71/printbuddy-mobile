@@ -12516,6 +12516,197 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get demoServerBody =>
       'Que servidor deve a demonstração representar? Um Printbuddy mostra apenas o que esse fork tem.';
+
+  @override
+  String get gvTitle => 'GyroidVault';
+
+  @override
+  String get gvDescription =>
+      'Explore e importe modelos 3D da sua biblioteca GyroidVault.';
+
+  @override
+  String get gvSettingsTitle => 'GyroidVault';
+
+  @override
+  String get gvSettingsSubtitle =>
+      'Ligar uma biblioteca de modelos GyroidVault';
+
+  @override
+  String get gvSettingsEnabled => 'Ativar GyroidVault';
+
+  @override
+  String get gvSettingsEnabledDesc =>
+      'Mostrar o separador GyroidVault em Fontes de modelos.';
+
+  @override
+  String get gvSettingsUrl => 'URL do GyroidVault';
+
+  @override
+  String get gvSettingsUrlHint => 'http://192.168.1.50:3457';
+
+  @override
+  String get gvSettingsApiKey => 'Chave API';
+
+  @override
+  String get gvSettingsApiKeyStored => 'Guardada — deixe vazio para manter';
+
+  @override
+  String get gvSettingsApiKeyHint => 'Cole uma chave API do GyroidVault';
+
+  @override
+  String get gvSettingsApiKeyHelp =>
+      'Use uma conta viewer dedicada (ou uploader para registar impressões). As chaves API do GyroidVault não podem ser revogadas individualmente.';
+
+  @override
+  String get gvSettingsRemoveKey => 'Remover chave API guardada';
+
+  @override
+  String get gvSettingsRemoveKeyTitle => 'Remover chave API?';
+
+  @override
+  String get gvSettingsRemoveKeyBody =>
+      'O Printbuddy irá limpar a chave API do GyroidVault guardada. Os ficheiros já importados ficam na biblioteca.';
+
+  @override
+  String get gvSettingsKeyRemoved => 'Chave API removida';
+
+  @override
+  String get gvSettingsReportPrints => 'Registar impressões no GyroidVault';
+
+  @override
+  String get gvSettingsReportPrintsDesc =>
+      'Regista impressões concluídas e falhadas de modelos importados no GyroidVault. Requer uma conta uploader.';
+
+  @override
+  String get gvSettingsTest => 'Testar ligação';
+
+  @override
+  String gvSettingsTestOk(String version, String user, String role) {
+    return 'Ligado ao GyroidVault $version como $user ($role)';
+  }
+
+  @override
+  String get gvSettingsTestOkShort => 'Ligado ao GyroidVault';
+
+  @override
+  String get gvSettingsSaved => 'Definições do GyroidVault guardadas';
+
+  @override
+  String get gvNotConfiguredTitle => 'GyroidVault não está configurado';
+
+  @override
+  String get gvNotConfiguredBody =>
+      'Introduza o URL e a chave API nas definições para explorar modelos.';
+
+  @override
+  String get gvNotConnectedTitle => 'GyroidVault não está acessível';
+
+  @override
+  String get gvOpenSettings => 'Abrir definições';
+
+  @override
+  String get gvOpenOnGitHub => 'GyroidVault no GitHub';
+
+  @override
+  String get gvSearchPlaceholder => 'Pesquisar modelos (tag:, cat:, format:)';
+
+  @override
+  String get gvCategory => 'Categoria';
+
+  @override
+  String get gvAllCategories => 'Todas as categorias';
+
+  @override
+  String get gvTag => 'Etiqueta';
+
+  @override
+  String get gvAllTags => 'Todas as etiquetas';
+
+  @override
+  String get gvFormat => 'Formato';
+
+  @override
+  String get gvAllFormats => 'Todos os formatos';
+
+  @override
+  String get gvSort => 'Ordenar';
+
+  @override
+  String get gvSortUpdated => 'Atualizados recentemente';
+
+  @override
+  String get gvSortCreated => 'Adicionados recentemente';
+
+  @override
+  String get gvSortName => 'Nome';
+
+  @override
+  String get gvSortPrints => 'Mais impressos';
+
+  @override
+  String get gvSortFiles => 'Mais ficheiros';
+
+  @override
+  String gvModelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modelos',
+      one: '1 modelo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gvNoModels => 'Nenhum modelo encontrado';
+
+  @override
+  String gvPageOf(int page, int total) {
+    return 'Página $page de $total';
+  }
+
+  @override
+  String get gvPrintTips => 'Dicas de impressão';
+
+  @override
+  String get gvOpenInGyroidVault => 'Abrir no GyroidVault';
+
+  @override
+  String get gvOriginalSource => 'Origem original';
+
+  @override
+  String get gvFolderAuto => 'Pasta GyroidVault (automática)';
+
+  @override
+  String gvFilesImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ficheiros importados',
+      one: '1 ficheiro importado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gvFilesImportedPartial(int imported, int failed) {
+    return '$imported importados, $failed falhados';
+  }
+
+  @override
+  String get gvViewInLibrary => 'Ver na biblioteca';
+
+  @override
+  String get gvRecentImports => 'Importações recentes';
+
+  @override
+  String get gvErrFailed => 'Falha no pedido ao GyroidVault';
+
+  @override
+  String get gvFileNotImportable => 'Não importável';
+
+  @override
+  String get gvFileAlreadyImported => 'Já na biblioteca';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -25039,4 +25230,195 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get demoServerBody =>
       'Qual servidor a demonstração deve representar? Um Printbuddy mostra apenas o que esse fork tem.';
+
+  @override
+  String get gvTitle => 'GyroidVault';
+
+  @override
+  String get gvDescription =>
+      'Explore e importe modelos 3D da sua biblioteca GyroidVault.';
+
+  @override
+  String get gvSettingsTitle => 'GyroidVault';
+
+  @override
+  String get gvSettingsSubtitle =>
+      'Conectar uma biblioteca de modelos GyroidVault';
+
+  @override
+  String get gvSettingsEnabled => 'Ativar GyroidVault';
+
+  @override
+  String get gvSettingsEnabledDesc =>
+      'Mostrar a aba GyroidVault em Fontes de modelos.';
+
+  @override
+  String get gvSettingsUrl => 'URL do GyroidVault';
+
+  @override
+  String get gvSettingsUrlHint => 'http://192.168.1.50:3457';
+
+  @override
+  String get gvSettingsApiKey => 'Chave de API';
+
+  @override
+  String get gvSettingsApiKeyStored => 'Salva — deixe em branco para manter';
+
+  @override
+  String get gvSettingsApiKeyHint => 'Cole uma chave de API do GyroidVault';
+
+  @override
+  String get gvSettingsApiKeyHelp =>
+      'Use uma conta viewer dedicada (ou uploader para registrar impressões). Chaves de API do GyroidVault não podem ser revogadas individualmente.';
+
+  @override
+  String get gvSettingsRemoveKey => 'Remover chave de API salva';
+
+  @override
+  String get gvSettingsRemoveKeyTitle => 'Remover chave de API?';
+
+  @override
+  String get gvSettingsRemoveKeyBody =>
+      'O Printbuddy limpará a chave de API do GyroidVault salva. Os arquivos já importados permanecem na biblioteca.';
+
+  @override
+  String get gvSettingsKeyRemoved => 'Chave de API removida';
+
+  @override
+  String get gvSettingsReportPrints => 'Reportar impressões ao GyroidVault';
+
+  @override
+  String get gvSettingsReportPrintsDesc =>
+      'Registra impressões concluídas e com falha de modelos importados no GyroidVault. Requer uma conta uploader.';
+
+  @override
+  String get gvSettingsTest => 'Testar conexão';
+
+  @override
+  String gvSettingsTestOk(String version, String user, String role) {
+    return 'Conectado ao GyroidVault $version como $user ($role)';
+  }
+
+  @override
+  String get gvSettingsTestOkShort => 'Conectado ao GyroidVault';
+
+  @override
+  String get gvSettingsSaved => 'Configurações do GyroidVault salvas';
+
+  @override
+  String get gvNotConfiguredTitle => 'GyroidVault não está configurado';
+
+  @override
+  String get gvNotConfiguredBody =>
+      'Informe a URL e a chave de API nas configurações para explorar modelos.';
+
+  @override
+  String get gvNotConnectedTitle => 'GyroidVault não está acessível';
+
+  @override
+  String get gvOpenSettings => 'Abrir configurações';
+
+  @override
+  String get gvOpenOnGitHub => 'GyroidVault no GitHub';
+
+  @override
+  String get gvSearchPlaceholder => 'Buscar modelos (tag:, cat:, format:)';
+
+  @override
+  String get gvCategory => 'Categoria';
+
+  @override
+  String get gvAllCategories => 'Todas as categorias';
+
+  @override
+  String get gvTag => 'Tag';
+
+  @override
+  String get gvAllTags => 'Todas as tags';
+
+  @override
+  String get gvFormat => 'Formato';
+
+  @override
+  String get gvAllFormats => 'Todos os formatos';
+
+  @override
+  String get gvSort => 'Ordenar';
+
+  @override
+  String get gvSortUpdated => 'Atualizados recentemente';
+
+  @override
+  String get gvSortCreated => 'Adicionados recentemente';
+
+  @override
+  String get gvSortName => 'Nome';
+
+  @override
+  String get gvSortPrints => 'Mais impressos';
+
+  @override
+  String get gvSortFiles => 'Mais arquivos';
+
+  @override
+  String gvModelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modelos',
+      one: '1 modelo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gvNoModels => 'Nenhum modelo encontrado';
+
+  @override
+  String gvPageOf(int page, int total) {
+    return 'Página $page de $total';
+  }
+
+  @override
+  String get gvPrintTips => 'Dicas de impressão';
+
+  @override
+  String get gvOpenInGyroidVault => 'Abrir no GyroidVault';
+
+  @override
+  String get gvOriginalSource => 'Fonte original';
+
+  @override
+  String get gvFolderAuto => 'Pasta GyroidVault (automática)';
+
+  @override
+  String gvFilesImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos importados',
+      one: '1 arquivo importado',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gvFilesImportedPartial(int imported, int failed) {
+    return '$imported importados, $failed com falha';
+  }
+
+  @override
+  String get gvViewInLibrary => 'Ver na biblioteca';
+
+  @override
+  String get gvRecentImports => 'Importações recentes';
+
+  @override
+  String get gvErrFailed => 'Falha na solicitação ao GyroidVault';
+
+  @override
+  String get gvFileNotImportable => 'Não importável';
+
+  @override
+  String get gvFileAlreadyImported => 'Já na biblioteca';
 }

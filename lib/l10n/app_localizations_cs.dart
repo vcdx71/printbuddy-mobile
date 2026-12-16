@@ -12512,4 +12512,197 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get demoServerBody =>
       'Který server má demo hrát? Printbuddy zobrazuje jen to, co tato větev podporuje.';
+
+  @override
+  String get gvTitle => 'GyroidVault';
+
+  @override
+  String get gvDescription =>
+      'Procházejte a importujte 3D modely ze své knihovny GyroidVault.';
+
+  @override
+  String get gvSettingsTitle => 'GyroidVault';
+
+  @override
+  String get gvSettingsSubtitle => 'Připojit knihovnu modelů GyroidVault';
+
+  @override
+  String get gvSettingsEnabled => 'Povolit GyroidVault';
+
+  @override
+  String get gvSettingsEnabledDesc =>
+      'Zobrazit kartu GyroidVault ve Zdrojích modelů.';
+
+  @override
+  String get gvSettingsUrl => 'URL GyroidVault';
+
+  @override
+  String get gvSettingsUrlHint => 'http://192.168.1.50:3457';
+
+  @override
+  String get gvSettingsApiKey => 'API klíč';
+
+  @override
+  String get gvSettingsApiKeyStored =>
+      'Uloženo — ponechte prázdné pro zachování';
+
+  @override
+  String get gvSettingsApiKeyHint => 'Vložte API klíč z GyroidVault';
+
+  @override
+  String get gvSettingsApiKeyHelp =>
+      'Použijte vyhrazený účet viewer (nebo uploader pro hlášení tisků). API klíče GyroidVault nelze odvolat jednotlivě.';
+
+  @override
+  String get gvSettingsRemoveKey => 'Odstranit uložený API klíč';
+
+  @override
+  String get gvSettingsRemoveKeyTitle => 'Odstranit API klíč?';
+
+  @override
+  String get gvSettingsRemoveKeyBody =>
+      'Printbuddy vymaže uložený API klíč GyroidVault. Již importované soubory zůstanou v knihovně.';
+
+  @override
+  String get gvSettingsKeyRemoved => 'API klíč odstraněn';
+
+  @override
+  String get gvSettingsReportPrints => 'Hlásit tisky do GyroidVault';
+
+  @override
+  String get gvSettingsReportPrintsDesc =>
+      'Zapisuje dokončené a neúspěšné tisky importovaných modelů zpět do GyroidVault. Vyžaduje účet uploader.';
+
+  @override
+  String get gvSettingsTest => 'Otestovat připojení';
+
+  @override
+  String gvSettingsTestOk(String version, String user, String role) {
+    return 'Připojeno ke GyroidVault $version jako $user ($role)';
+  }
+
+  @override
+  String get gvSettingsTestOkShort => 'Připojeno ke GyroidVault';
+
+  @override
+  String get gvSettingsSaved => 'Nastavení GyroidVault uloženo';
+
+  @override
+  String get gvNotConfiguredTitle => 'GyroidVault není nastaven';
+
+  @override
+  String get gvNotConfiguredBody =>
+      'Zadejte URL a API klíč v nastavení pro procházení modelů.';
+
+  @override
+  String get gvNotConnectedTitle => 'GyroidVault není dostupný';
+
+  @override
+  String get gvOpenSettings => 'Otevřít nastavení';
+
+  @override
+  String get gvOpenOnGitHub => 'GyroidVault na GitHubu';
+
+  @override
+  String get gvSearchPlaceholder => 'Hledat modely (tag:, cat:, format:)';
+
+  @override
+  String get gvCategory => 'Kategorie';
+
+  @override
+  String get gvAllCategories => 'Všechny kategorie';
+
+  @override
+  String get gvTag => 'Štítek';
+
+  @override
+  String get gvAllTags => 'Všechny štítky';
+
+  @override
+  String get gvFormat => 'Formát';
+
+  @override
+  String get gvAllFormats => 'Všechny formáty';
+
+  @override
+  String get gvSort => 'Řazení';
+
+  @override
+  String get gvSortUpdated => 'Naposledy aktualizováno';
+
+  @override
+  String get gvSortCreated => 'Naposledy přidáno';
+
+  @override
+  String get gvSortName => 'Název';
+
+  @override
+  String get gvSortPrints => 'Nejčastěji tištěné';
+
+  @override
+  String get gvSortFiles => 'Nejvíce souborů';
+
+  @override
+  String gvModelCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count modelů',
+      few: '$count modely',
+      one: '1 model',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get gvNoModels => 'Žádné modely nenalezeny';
+
+  @override
+  String gvPageOf(int page, int total) {
+    return 'Stránka $page z $total';
+  }
+
+  @override
+  String get gvPrintTips => 'Tipy pro tisk';
+
+  @override
+  String get gvOpenInGyroidVault => 'Otevřít v GyroidVault';
+
+  @override
+  String get gvOriginalSource => 'Původní zdroj';
+
+  @override
+  String get gvFolderAuto => 'Složka GyroidVault (automaticky)';
+
+  @override
+  String gvFilesImported(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Importováno $count souborů',
+      few: 'Importovány $count soubory',
+      one: 'Importován 1 soubor',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String gvFilesImportedPartial(int imported, int failed) {
+    return 'Importováno: $imported, chyby: $failed';
+  }
+
+  @override
+  String get gvViewInLibrary => 'Zobrazit v knihovně';
+
+  @override
+  String get gvRecentImports => 'Nedávné importy';
+
+  @override
+  String get gvErrFailed => 'Požadavek GyroidVault selhal';
+
+  @override
+  String get gvFileNotImportable => 'Nelze importovat';
+
+  @override
+  String get gvFileAlreadyImported => 'Již v knihovně';
 }

@@ -31,6 +31,7 @@ import 'demo_label_templates.dart';
 import 'demo_labels.dart';
 import 'demo_finance.dart';
 import 'demo_groups.dart';
+import 'demo_gyroidvault.dart';
 import 'demo_manyfold.dart';
 import 'demo_nfc.dart';
 
@@ -439,6 +440,9 @@ class DemoBackend {
       ['printers', _, 'camera', 'snapshot' || 'stream'] => cameraFrames(
         id ?? 0,
       ).firstOrNull,
+      ['gyroidvault', 'asset'] => DemoGyroidVault.pictureForAssetPath(
+        Uri.parse(route).queryParameters['path'],
+      ),
       _ => null,
     };
   }
@@ -882,6 +886,14 @@ class DemoBackend {
       case 'manyfold':
         if (at(1, 'import') && m == 'POST') return _manyfoldImport(body);
         return _manyfold.route(m, s, q, body);
+
+      case 'gyroidvault':
+        if (flavor != ServerFlavor.printbuddy) return demoNotFound();
+        if (at(1, 'import') && m == 'POST') return _gyroidvaultImport(body);
+        if (at(1, 'recent-imports') && m == 'GET') {
+          return _gyroidvaultRecentImports(q);
+        }
+        return _gyroidvault.route(m, s, q, body);
 
       case 'makerworld':
         if (at(1, 'status')) {
@@ -9561,6 +9573,117 @@ class DemoBackend {
     final folder = {
       'id': _nextFolderId++,
       'name': 'Manyfold',
+      'parent_id': null,
+      'file_count': 0,
+      'children': const <Object>[],
+    };
+    _libraryFolders.add(folder);
+    return folder['id']! as int;
+  }
+
+  late final _gyroidvault = DemoGyroidVault(
+    libraryFileFor: (key) =>
+        _libraryFiles.where((f) => f[_gyroidvaultKey] == key).firstOrNull,
+  );
+
+  static const _gyroidvaultKey = '_gyroidvault_source';
+
+  DemoResult _gyroidvaultImport(Map<String, dynamic> body) {
+    final modelId = toIntOrNull(body['model_id']);
+    final rawIds = body['file_ids'];
+    if (modelId == null || rawIds is! List || rawIds.isEmpty) {
+      return demoRefuse(400, 'model_id and file_ids are required');
+    }
+    final folderId = toIntOrNull(body['folder_id']) ?? _gyroidvaultFolderId();
+    final results = <Map<String, dynamic>>[];
+    for (final rawId in rawIds) {
+      final fileId = toIntOrNull(rawId);
+      if (fileId == null) continue;
+      final source = _gyroidvault.findFile(modelId, fileId);
+      if (source == null) {
+        results.add({
+          'gyroidvault_file_id': fileId,
+          'library_file_id': null,
+          'filename': '#$fileId',
+          'was_existing': false,
+          'error': 'File not found',
+        });
+        continue;
+      }
+      final name = source['filename'] as String;
+      if (source['importable'] != true) {
+        results.add({
+          'gyroidvault_file_id': fileId,
+          'library_file_id': null,
+          'filename': name,
+          'was_existing': false,
+          'error': 'File type cannot be imported',
+        });
+        continue;
+      }
+      final key = '$modelId/$fileId';
+      final existing = _libraryFiles
+          .where((f) => f[_gyroidvaultKey] == key)
+          .firstOrNull;
+      if (existing != null) {
+        results.add({
+          'gyroidvault_file_id': fileId,
+          'library_file_id': existing['id'],
+          'filename': existing['filename'],
+          'was_existing': true,
+          'error': null,
+        });
+        continue;
+      }
+      final ext = name.split('.').last.toLowerCase();
+      final file =
+          _libFile(
+              _nextLibraryFileId++,
+              name,
+              folderId,
+              toIntOrNull(source['file_size']) ?? 250000,
+              fileType: ext == 'stp' ? 'step' : ext,
+              model: null,
+            )
+            ..[_gyroidvaultKey] = key
+            ..['source_url'] = _gyroidvault.sourceUrlFor(modelId, fileId);
+      _libraryFiles.add(file);
+      results.add({
+        'gyroidvault_file_id': fileId,
+        'library_file_id': file['id'],
+        'filename': file['filename'],
+        'was_existing': false,
+        'error': null,
+      });
+    }
+    return demoOk({'folder_id': folderId, 'files': results});
+  }
+
+  DemoResult _gyroidvaultRecentImports(Map<String, String> query) {
+    final limit = (int.tryParse(query['limit'] ?? '10') ?? 10).clamp(1, 50);
+    final rows = [
+      for (final f in _libraryFiles.reversed)
+        if (f[_gyroidvaultKey] != null)
+          {
+            'library_file_id': f['id'],
+            'filename': f['filename'],
+            'folder_id': f['folder_id'],
+            'thumbnail_path': f['thumbnail_path'],
+            'source_url': f['source_url'],
+            'created_at': f['created_at'],
+          },
+    ];
+    return demoOk(rows.take(limit).toList());
+  }
+
+  int _gyroidvaultFolderId() {
+    final found = _libraryFolders.where(
+      (f) => f['name'] == 'GyroidVault' && f['parent_id'] == null,
+    );
+    if (found.firstOrNull case final folder?) return folder['id'] as int;
+    final folder = {
+      'id': _nextFolderId++,
+      'name': 'GyroidVault',
       'parent_id': null,
       'file_count': 0,
       'children': const <Object>[],

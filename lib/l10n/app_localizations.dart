@@ -20418,6 +20418,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Which server should the demo play?'**
   String get demoServerBody;
+
+  /// No description provided for @gvTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault'**
+  String get gvTitle;
+
+  /// No description provided for @gvDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse and import 3D models from your self-hosted GyroidVault library.'**
+  String get gvDescription;
+
+  /// No description provided for @gvSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault'**
+  String get gvSettingsTitle;
+
+  /// No description provided for @gvSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a self-hosted GyroidVault model library'**
+  String get gvSettingsSubtitle;
+
+  /// No description provided for @gvSettingsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable GyroidVault'**
+  String get gvSettingsEnabled;
+
+  /// No description provided for @gvSettingsEnabledDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the GyroidVault tab in Model Sources.'**
+  String get gvSettingsEnabledDesc;
+
+  /// No description provided for @gvSettingsUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault URL'**
+  String get gvSettingsUrl;
+
+  /// No description provided for @gvSettingsUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'http://192.168.1.50:3457'**
+  String get gvSettingsUrlHint;
+
+  /// No description provided for @gvSettingsApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get gvSettingsApiKey;
+
+  /// No description provided for @gvSettingsApiKeyStored.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored — leave empty to keep it'**
+  String get gvSettingsApiKeyStored;
+
+  /// No description provided for @gvSettingsApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste an API key from GyroidVault'**
+  String get gvSettingsApiKeyHint;
+
+  /// No description provided for @gvSettingsApiKeyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a dedicated viewer account (or uploader to report prints). GyroidVault API keys cannot be revoked individually.'**
+  String get gvSettingsApiKeyHelp;
+
+  /// No description provided for @gvSettingsRemoveKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove stored API key'**
+  String get gvSettingsRemoveKey;
+
+  /// No description provided for @gvSettingsRemoveKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove API key?'**
+  String get gvSettingsRemoveKeyTitle;
+
+  /// No description provided for @gvSettingsRemoveKeyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Printbuddy will clear the stored GyroidVault API key. Already imported files stay in the library.'**
+  String get gvSettingsRemoveKeyBody;
+
+  /// No description provided for @gvSettingsKeyRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'API key removed'**
+  String get gvSettingsKeyRemoved;
+
+  /// No description provided for @gvSettingsReportPrints.
+  ///
+  /// In en, this message translates to:
+  /// **'Report prints to GyroidVault'**
+  String get gvSettingsReportPrints;
+
+  /// No description provided for @gvSettingsReportPrintsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs completed and failed prints of imported models back to GyroidVault. Needs an uploader account.'**
+  String get gvSettingsReportPrintsDesc;
+
+  /// No description provided for @gvSettingsTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test connection'**
+  String get gvSettingsTest;
+
+  /// No description provided for @gvSettingsTestOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to GyroidVault {version} as {user} ({role})'**
+  String gvSettingsTestOk(String version, String user, String role);
+
+  /// No description provided for @gvSettingsTestOkShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to GyroidVault'**
+  String get gvSettingsTestOkShort;
+
+  /// No description provided for @gvSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault settings saved'**
+  String get gvSettingsSaved;
+
+  /// No description provided for @gvNotConfiguredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault is not set up'**
+  String get gvNotConfiguredTitle;
+
+  /// No description provided for @gvNotConfiguredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the GyroidVault URL and API key in settings to browse your models.'**
+  String get gvNotConfiguredBody;
+
+  /// No description provided for @gvNotConnectedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault is not reachable'**
+  String get gvNotConnectedTitle;
+
+  /// No description provided for @gvOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get gvOpenSettings;
+
+  /// No description provided for @gvOpenOnGitHub.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault on GitHub'**
+  String get gvOpenOnGitHub;
+
+  /// No description provided for @gvSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search models (tag:, cat:, format:)'**
+  String get gvSearchPlaceholder;
+
+  /// No description provided for @gvCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get gvCategory;
+
+  /// No description provided for @gvAllCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'All categories'**
+  String get gvAllCategories;
+
+  /// No description provided for @gvTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag'**
+  String get gvTag;
+
+  /// No description provided for @gvAllTags.
+  ///
+  /// In en, this message translates to:
+  /// **'All tags'**
+  String get gvAllTags;
+
+  /// No description provided for @gvFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get gvFormat;
+
+  /// No description provided for @gvAllFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'All formats'**
+  String get gvAllFormats;
+
+  /// No description provided for @gvSort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get gvSort;
+
+  /// No description provided for @gvSortUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently updated'**
+  String get gvSortUpdated;
+
+  /// No description provided for @gvSortCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently added'**
+  String get gvSortCreated;
+
+  /// No description provided for @gvSortName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get gvSortName;
+
+  /// No description provided for @gvSortPrints.
+  ///
+  /// In en, this message translates to:
+  /// **'Most printed'**
+  String get gvSortPrints;
+
+  /// No description provided for @gvSortFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Most files'**
+  String get gvSortFiles;
+
+  /// No description provided for @gvModelCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 model} other{{count} models}}'**
+  String gvModelCount(int count);
+
+  /// No description provided for @gvNoModels.
+  ///
+  /// In en, this message translates to:
+  /// **'No models found'**
+  String get gvNoModels;
+
+  /// No description provided for @gvPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {total}'**
+  String gvPageOf(int page, int total);
+
+  /// No description provided for @gvPrintTips.
+  ///
+  /// In en, this message translates to:
+  /// **'Print tips'**
+  String get gvPrintTips;
+
+  /// No description provided for @gvOpenInGyroidVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in GyroidVault'**
+  String get gvOpenInGyroidVault;
+
+  /// No description provided for @gvOriginalSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Original source'**
+  String get gvOriginalSource;
+
+  /// No description provided for @gvFolderAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault folder (automatic)'**
+  String get gvFolderAuto;
+
+  /// No description provided for @gvFilesImported.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file imported} other{{count} files imported}}'**
+  String gvFilesImported(int count);
+
+  /// No description provided for @gvFilesImportedPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'{imported} imported, {failed} failed'**
+  String gvFilesImportedPartial(int imported, int failed);
+
+  /// No description provided for @gvViewInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'View in library'**
+  String get gvViewInLibrary;
+
+  /// No description provided for @gvRecentImports.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent imports'**
+  String get gvRecentImports;
+
+  /// No description provided for @gvErrFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'GyroidVault request failed'**
+  String get gvErrFailed;
+
+  /// No description provided for @gvFileNotImportable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not importable'**
+  String get gvFileNotImportable;
+
+  /// No description provided for @gvFileAlreadyImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in library'**
+  String get gvFileAlreadyImported;
 }
 
 class _AppLocalizationsDelegate
