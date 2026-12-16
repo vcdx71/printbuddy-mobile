@@ -2,7 +2,7 @@ name: bambuddy_mobile
 description: "Native Android and Wear OS app for Printbuddy, the self-hosted 3D printer manager."
 publish_to: 'none'
 
-version: 2026.12.1+202612010
+version: 2026.12.2+202612020
 
 environment:
   sdk: ^3.12.2
