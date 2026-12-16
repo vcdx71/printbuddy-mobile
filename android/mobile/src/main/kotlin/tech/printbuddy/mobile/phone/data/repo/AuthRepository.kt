@@ -1,6 +1,8 @@
 package tech.printbuddy.mobile.phone.data.repo
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -85,12 +87,12 @@ class AuthRepository {
         if (normalized.isEmpty()) {
             throw ApiException(ApiErrorCode.BAD_REQUEST, detail = "Server URL is empty")
         }
-        return PrintbuddyApiClient.forProbe(
+        return withProbeClient(
             baseUrl = normalized,
             ca = ca,
             clientCert = clientCert,
             edge = edge,
-        ).use { client ->
+        ) { client ->
             val versionResp = client.executeRaw(
                 path = ENDPOINT_UPDATES_VERSION,
                 method = "GET",
@@ -136,12 +138,12 @@ class AuthRepository {
                 if (reachedBaseUrl == normalized) {
                     fetchOidcProviders(client)
                 } else {
-                    PrintbuddyApiClient.forProbe(
+                    withProbeClient(
                         baseUrl = reachedBaseUrl,
                         ca = ca,
                         clientCert = clientCert,
                         edge = edge,
-                    ).use { reachedClient -> fetchOidcProviders(reachedClient) }
+                    ) { reachedClient -> fetchOidcProviders(reachedClient) }
                 }
             } else {
                 emptyList()
@@ -176,12 +178,12 @@ class AuthRepository {
             .put("remember_me", rememberMe)
             .toString()
             .toRequestBody(PrintbuddyApiClient.JSON_MEDIA)
-        return PrintbuddyApiClient.forProbe(
+        return withProbeClient(
             baseUrl = baseUrl,
             ca = ca,
             clientCert = clientCert,
             edge = edge,
-        ).use { client ->
+        ) { client ->
             val resp = client.executeRaw(
                 path = PrintbuddyApiClient.ENDPOINT_LOGIN,
                 method = "POST",
@@ -226,12 +228,12 @@ class AuthRepository {
             .toString()
             .toRequestBody(PrintbuddyApiClient.JSON_MEDIA)
         val cookieHeader = formatChallengeCookie(challengeCookie)
-        return PrintbuddyApiClient.forProbe(
+        return withProbeClient(
             baseUrl = baseUrl,
             ca = ca,
             clientCert = clientCert,
             edge = edge,
-        ).use { client ->
+        ) { client ->
             val resp = client.executeRaw(
                 path = ENDPOINT_2FA_VERIFY,
                 method = "POST",
@@ -322,12 +324,12 @@ class AuthRepository {
             .toString()
             .toRequestBody(PrintbuddyApiClient.JSON_MEDIA)
         val cookieHeader = formatChallengeCookie(challengeCookie)
-        return PrintbuddyApiClient.forProbe(
+        return withProbeClient(
             baseUrl = baseUrl,
             ca = ca,
             clientCert = clientCert,
             edge = edge,
-        ).use { client ->
+        ) { client ->
             val resp = client.executeRaw(
                 path = ENDPOINT_2FA_EMAIL_SEND,
                 method = "POST",
@@ -359,12 +361,12 @@ class AuthRepository {
         ca: CustomCaConfig? = null,
         clientCert: ClientCertConfig? = null,
         edge: EdgeAccessConfig? = null,
-    ): String = PrintbuddyApiClient.forProbe(
+    ): String = withProbeClient(
         baseUrl = baseUrl,
         ca = ca,
         clientCert = clientCert,
         edge = edge,
-    ).use { client ->
+    ) { client ->
         val resp = client.executeRaw(
             path = "$ENDPOINT_OIDC_AUTHORIZE/$providerId",
             method = "GET",
@@ -470,12 +472,12 @@ class AuthRepository {
             .put("remember_me", rememberMe)
             .toString()
             .toRequestBody(PrintbuddyApiClient.JSON_MEDIA)
-        return PrintbuddyApiClient.forProbe(
+        return withProbeClient(
             baseUrl = baseUrl,
             ca = ca,
             clientCert = clientCert,
             edge = edge,
-        ).use { client ->
+        ) { client ->
             val resp = client.executeRaw(
                 path = ENDPOINT_OIDC_EXCHANGE,
                 method = "POST",
@@ -510,13 +512,13 @@ class AuthRepository {
         ca: CustomCaConfig? = null,
         clientCert: ClientCertConfig? = null,
         edge: EdgeAccessConfig? = null,
-    ): CurrentUser? = PrintbuddyApiClient.forProbe(
+    ): CurrentUser? = withProbeClient(
         baseUrl = baseUrl,
         ca = ca,
         clientCert = clientCert,
         edge = edge,
         apiKey = apiKey,
-    ).use { client ->
+    ) { client ->
         client.get(ENDPOINT_PRINTERS)
         try {
             fetchCurrentUser(client)
@@ -560,6 +562,23 @@ class AuthRepository {
         throw e
     } catch (_: ApiException) {
         null
+    }
+
+    private suspend fun <T> withProbeClient(
+        baseUrl: String,
+        ca: CustomCaConfig? = null,
+        clientCert: ClientCertConfig? = null,
+        edge: EdgeAccessConfig? = null,
+        apiKey: String? = null,
+        block: suspend (PrintbuddyApiClient) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        PrintbuddyApiClient.forProbe(
+            baseUrl = baseUrl,
+            ca = ca,
+            clientCert = clientCert,
+            edge = edge,
+            apiKey = apiKey,
+        ).use { client -> block(client) }
     }
 
     private suspend fun fetchOidcProviders(client: PrintbuddyApiClient): List<OidcProvider> = try {

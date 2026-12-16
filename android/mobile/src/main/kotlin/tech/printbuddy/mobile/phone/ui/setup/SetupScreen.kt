@@ -297,10 +297,15 @@ fun SetupScreen(
                     }
                     else -> Unit
                 }
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
                 if (gen != probeGeneration) return@launch
                 probeResult = null
-                probeError = "Unexpected error while connecting."
+                val hint = e.javaClass.simpleName.takeIf { it.length > 2 }
+                probeError = if (hint != null) {
+                    "Unexpected error while connecting ($hint)."
+                } else {
+                    "Unexpected error while connecting."
+                }
             } finally {
                 if (gen == probeGeneration) isProbing = false
             }

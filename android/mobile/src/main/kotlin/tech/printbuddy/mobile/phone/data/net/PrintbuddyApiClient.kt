@@ -40,6 +40,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -178,10 +179,7 @@ class PrintbuddyApiClient internal constructor(
                 mediaClient = buildMediaClient(rebuilt)
             }
         }
-        retired?.let { old ->
-            old.connectionPool.evictAll()
-            old.dispatcher.executorService.shutdown()
-        }
+        retired?.let(::retireClient)
     }
 
     fun invalidateTokens() {
@@ -1262,8 +1260,7 @@ class PrintbuddyApiClient internal constructor(
             invalidateTokens()
             baseClient
         }
-        toClose.dispatcher.executorService.shutdown()
-        toClose.connectionPool.evictAll()
+        retireClient(toClose)
     }
 
     private fun buildMediaClient(parent: OkHttpClient): OkHttpClient =
@@ -1604,6 +1601,32 @@ class PrintbuddyApiClient internal constructor(
                 // Explicit fallback to strict platform TLS when a persisted custom
                 // CA or client cert cannot be unlocked; never weakens verification.
                 baseBuilder().build()
+            }
+        }
+
+        private fun retireClient(client: OkHttpClient) {
+            val evict = Runnable {
+                runCatching { client.connectionPool.evictAll() }
+            }
+            val executor = client.dispatcher.executorService
+            val scheduled = try {
+                if (!executor.isShutdown) {
+                    executor.execute(evict)
+                    true
+                } else {
+                    false
+                }
+            } catch (_: RejectedExecutionException) {
+                false
+            }
+            runCatching { executor.shutdown() }
+            if (!scheduled) {
+                runCatching {
+                    Thread(evict, "okhttp-evict").apply {
+                        isDaemon = true
+                        start()
+                    }
+                }
             }
         }
 

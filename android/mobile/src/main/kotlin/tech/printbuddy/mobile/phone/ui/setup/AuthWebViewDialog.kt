@@ -801,7 +801,14 @@ internal fun upgradeUrlToHttps(rawUrl: String, host: String, httpsPort: Int?): S
 }
 
 internal fun formatApiError(error: Throwable): String {
-    val api = error as? ApiException ?: return "Unexpected error. Please try again."
+    val api = error as? ApiException ?: run {
+        val hint = error.javaClass.simpleName.takeIf { it.length > 2 }
+        return if (hint != null) {
+            "Unexpected error ($hint). Please try again."
+        } else {
+            "Unexpected error. Please try again."
+        }
+    }
     return when (api.code) {
         ApiErrorCode.BAD_CERTIFICATE -> api.detail
             ?: "Server certificate is not trusted. Add a custom CA in TLS & Cloudflare Access."
