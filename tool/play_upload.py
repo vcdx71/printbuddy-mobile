@@ -201,6 +201,8 @@ def release_internal(
     bundles: list[tuple[str, str, int, str]],
     status_mode: str,
     dry_run: bool,
+    release_notes: str | None = None,
+    notes_lang: str = "en-US",
 ) -> tuple[bool, str]:
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
@@ -247,19 +249,22 @@ def release_internal(
             ).execute(num_retries=RETRIES)
 
         def _update_track(rel_status: str) -> None:
+            release_body: dict[str, object] = {
+                "name": release_name,
+                "versionCodes": [str(code)],
+                "status": rel_status,
+            }
+            if release_notes:
+                release_body["releaseNotes"] = [
+                    {"language": notes_lang, "text": release_notes}
+                ]
             edits.tracks().update(
                 packageName=package,
                 editId=edit_id,
                 track=track,
                 body={
                     "track": track,
-                    "releases": [
-                        {
-                            "name": release_name,
-                            "versionCodes": [str(code)],
-                            "status": rel_status,
-                        }
-                    ],
+                    "releases": [release_body],
                 },
             ).execute(num_retries=RETRIES)
 
@@ -425,10 +430,31 @@ def main(argv: list[str]) -> int:
         action="store_true",
         help="Inspect remote tracks and print planned actions without modifying Play",
     )
+    p_internal.add_argument(
+        "--notes-file",
+        default=None,
+        help="Path to plain-text Play Store release notes (max 500 characters)",
+    )
+    p_internal.add_argument(
+        "--notes-lang",
+        default="en-US",
+        help="BCP-47 language tag for --notes-file (default: en-US)",
+    )
     p_internal.add_argument("bundles", nargs="+", metavar="AAB")
 
     args = parser.parse_args(argv)
     package, key_path, bands, cfg = load_config(args.config)
+
+    release_notes: str | None = None
+    notes_lang = "en-US"
+    if args.command == "internal" and args.notes_file:
+        release_notes = Path(args.notes_file).read_text(encoding="utf-8").strip()
+        notes_lang = args.notes_lang
+        if len(release_notes) > 500:
+            sys.exit(
+                f"error: {args.notes_file} is {len(release_notes)} characters "
+                "(Google Play limit is 500)"
+            )
 
     if args.command == "inspect":
         bundles = resolve_bundles(args.bundles, package, bands)
@@ -467,7 +493,14 @@ def main(argv: list[str]) -> int:
                     )
             elif args.command == "internal":
                 changed, applied_status = release_internal(
-                    edits, package, edit_id, bundles, args.status, args.dry_run
+                    edits,
+                    package,
+                    edit_id,
+                    bundles,
+                    args.status,
+                    args.dry_run,
+                    release_notes=release_notes,
+                    notes_lang=notes_lang,
                 )
                 if changed:
                     commit_edit(edits, package, edit_id)

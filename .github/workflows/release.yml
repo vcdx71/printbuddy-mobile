@@ -264,6 +264,10 @@ jobs:
 
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           {
+            if [ -f "docs/releases/v${VERSION}.md" ]; then
+              cat "docs/releases/v${VERSION}.md"
+              echo ""
+            fi
             echo "### Artifacts"
             echo "- **Android Phone (\`mobile\`)**: \`printbuddy-mobile-v${VERSION}.apk\` (\`versionCode\` \`${CODE}\`)"
             echo "- **Wear OS (\`wear\`)**: \`printbuddy-wear-v${VERSION}.apk\` (\`versionCode\` \`${WEAR_CODE}\`)"
@@ -307,9 +311,15 @@ jobs:
           chmod 600 "$SA_PATH"
           python3 -m venv "$RUNNER_TEMP/play-venv"
           "$RUNNER_TEMP/play-venv/bin/pip" install --quiet google-api-python-client google-auth
+          VERSION="${{ steps.ver.outputs.version }}"
+          PLAY_NOTES_ARGS=()
+          if [ -f "docs/releases/v${VERSION}-play.txt" ]; then
+            PLAY_NOTES_ARGS=(--notes-file "docs/releases/v${VERSION}-play.txt")
+          fi
           PLAY_SA_KEY="$SA_PATH" "$RUNNER_TEMP/play-venv/bin/python" tool/play_upload.py internal \
-            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.aab" \
-            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.aab"
+            "${PLAY_NOTES_ARGS[@]}" \
+            "dist/printbuddy-mobile-v${VERSION}.aab" \
+            "dist/printbuddy-wear-v${VERSION}.aab"
 
       - name: Cleanup signing secrets
         if: always()

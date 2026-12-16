@@ -1,0 +1,3 @@
+• Native OIDC/SSO sign-in (e.g. Authentik) on phone: test your server and tap "Sign in with <Provider>" for a 30-day JWT session (with 2FA support). Switch from an API key via Drawer → Change server to unlock long-press Edit Printer.
+• Smoother, faster Wear OS rotary crown scrolling using a vsync-smoothed ticker, batched historical scroll events, and 2.2x scroll gain.
+• Added OIDC translations across all 9 languages and expanded auth/setup tests.
