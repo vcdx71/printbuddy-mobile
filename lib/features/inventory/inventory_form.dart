@@ -113,6 +113,7 @@ class _SpoolFormSheetState extends ConsumerState<_SpoolFormSheet> {
   int? _threedfpStored;
   int? _threedfpPicked;
   bool _threedfpTouched = false;
+  String? _dataOrigin;
 
   int? get _threedfpId => _threedfpTouched ? _threedfpPicked : _threedfpStored;
 
@@ -194,6 +195,7 @@ class _SpoolFormSheetState extends ConsumerState<_SpoolFormSheet> {
     _effectType = s?.effectType;
     _slicerFilament = s?.slicerFilament;
     _slicerFilamentName = s?.slicerFilamentName;
+    _dataOrigin = s?.dataOrigin;
     // Where a copy was bought is not known; only a real edit keeps it.
     _links = [
       for (final link in s?.suppliers ?? const <SpoolSupplierLink>[])
@@ -249,6 +251,56 @@ class _SpoolFormSheetState extends ConsumerState<_SpoolFormSheet> {
     });
     ScaffoldMessenger.of(context).snack(l10n.threedfpApplied);
     if (fillPreset) unawaited(_namePreset(preset));
+  }
+
+  /// Fills the new-spool form from Printbuddy's Open Filament Database
+  /// `spool_prefill` payload and stamps [SpoolDraft.dataOrigin].
+  void _applyOfdb(OfdbSpoolPrefill prefill) {
+    final l10n = AppLocalizations.of(context);
+    final preset = prefill.slicerFilament;
+    final fillPreset =
+        preset != null && preset.isNotEmpty && (_slicerFilament ?? '').isEmpty;
+    void put(String key, String? value) {
+      if (value != null && value.isNotEmpty) _c[key]!.text = value;
+    }
+
+    var appliedNozzle = false;
+    setState(() {
+      put('brand', prefill.brand);
+      put('material', prefill.material);
+      if (prefill.subtype != null) _c['subtype']!.text = prefill.subtype!;
+      put('colorName', prefill.colorName);
+      if (prefill.rgba case final raw? when raw.trim().isNotEmpty) {
+        final clean = raw.trim().replaceFirst('#', '').toUpperCase();
+        _c['rgba']!.text = clean.length == 6 ? '${clean}FF' : clean;
+        _c['extraColors']!.text = '';
+        _effectType = null;
+      }
+      if (prefill.labelWeight case final weight? when weight > 0) {
+        _c['labelWeight']!.text = '$weight';
+        _followLabel(_c['labelWeight']!.text);
+      }
+      if (prefill.nozzleTempMin case final min?) {
+        if (prefill.nozzleTempMax case final max? when max >= min) {
+          _setNozzleRange((min: min, max: max), NozzleRangeSource.typed);
+          appliedNozzle = true;
+        }
+      }
+      if (fillPreset) {
+        _slicerFilament = preset;
+        _slicerFilamentName = prefill.slicerFilamentName ?? preset;
+        _slicerFromDefault = false;
+        if (!appliedNozzle) unawaited(_fillNozzleRange());
+      }
+      if (prefill.material != null && prefill.material!.isNotEmpty) {
+        _materialMissing = false;
+      }
+      _dataOrigin = prefill.dataOrigin;
+    });
+    ScaffoldMessenger.of(context).snack(l10n.ofdbApplied);
+    if (fillPreset && prefill.slicerFilamentName == null) {
+      unawaited(_namePreset(preset));
+    }
   }
 
   /// The built-in list's name for a preset id, once it is read.
@@ -498,6 +550,7 @@ class _SpoolFormSheetState extends ConsumerState<_SpoolFormSheet> {
           : null,
       slicerFilament: _slicerFilament,
       slicerFilamentName: _slicerFilamentName,
+      dataOrigin: _dataOrigin,
       note: _trim('note'),
       nozzleTempMin: nozzle?.min,
       nozzleTempMax: nozzle?.max,
@@ -906,6 +959,7 @@ class _SpoolFormSheetState extends ConsumerState<_SpoolFormSheet> {
                 _threedfpTouched = true;
               }),
             ),
+            if (_startsFromDefault) _OfdbRow(onApply: _applyOfdb),
 
             // --- FILAMENT ---
             if (offersLabelPrint)

@@ -12034,4 +12034,78 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get gvFileAlreadyImported => '已在文件库中';
+
+  @override
+  String get ofdbTitle => 'Open Filament Database';
+
+  @override
+  String get ofdbSubtitle => '新建耗材盘时查询耗材规格与颜色';
+
+  @override
+  String get ofdbEnabled => '启用 Open Filament Database';
+
+  @override
+  String get ofdbEnabledDesc => '在新建耗材盘表单中提供 Open Filament Database 查询。';
+
+  @override
+  String get ofdbSaved => '已保存 Open Filament Database 设置';
+
+  @override
+  String get ofdbFill => '查询品牌、材质与颜色';
+
+  @override
+  String get ofdbEnableHint => '在服务器设置中启用以查询耗材';
+
+  @override
+  String get ofdbApplied => '已从 Open Filament Database 填充';
+
+  @override
+  String get ofdbSearchBrands => '搜索品牌';
+
+  @override
+  String get ofdbSearchFilaments => '搜索耗材';
+
+  @override
+  String get ofdbSelectBrand => '选择品牌';
+
+  @override
+  String get ofdbSelectMaterial => '选择材质';
+
+  @override
+  String get ofdbSelectFilament => '选择耗材';
+
+  @override
+  String get ofdbSelectVariant => '选择颜色';
+
+  @override
+  String get ofdbUseFilament => '不使用颜色直接填充';
+
+  @override
+  String get ofdbNoResults => '未找到匹配项';
+
+  @override
+  String ofdbVariantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 种颜色',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ofdbFilamentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 款耗材',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ofdbErrUnavailable => 'Open Filament Database 当前不可访问';
+
+  @override
+  String get ofdbErrFailed => 'Open Filament Database 查询失败';
 }

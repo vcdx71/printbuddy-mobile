@@ -1993,4 +1993,43 @@ abstract final class Endpoints {
   /// (`GET`, `printbuddy/routes/gyroidvault.py::get_recent_imports`).
   static const gyroidvaultRecentImports =
       '$apiPrefix/gyroidvault/recent-imports';
+
+  // --- Open Filament Database (Printbuddy) ---
+
+  /// Brand catalogue (`GET`, `printbuddy/routes/open_filament_database.py::list_brands`).
+  static const ofdbBrands = '$apiPrefix/open-filament-database/brands';
+
+  /// Materials for one brand (`GET`, `printbuddy/routes/open_filament_database.py::get_brand`).
+  static String ofdbBrand(String brandSlug) =>
+      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}';
+
+  /// Filaments for brand + material (`GET`, `printbuddy/routes/open_filament_database.py::list_filaments`).
+  static String ofdbFilaments(String brandSlug, String material) =>
+      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}'
+      '/materials/${Uri.encodeComponent(material)}/filaments';
+
+  /// Search filaments for brand + material (`GET`, `printbuddy/routes/open_filament_database.py::search_filaments`).
+  static const ofdbSearch = '$apiPrefix/open-filament-database/search';
+
+  /// Filament details + variants + filament-level prefill
+  /// (`GET`, `printbuddy/routes/open_filament_database.py::get_filament`).
+  static String ofdbFilament(
+    String brandSlug,
+    String material,
+    String filamentSlug,
+  ) =>
+      '$apiPrefix/open-filament-database/brands/${Uri.encodeComponent(brandSlug)}'
+      '/materials/${Uri.encodeComponent(material)}'
+      '/filaments/${Uri.encodeComponent(filamentSlug)}';
+
+  /// Color variant details + full spool prefill
+  /// (`GET`, `printbuddy/routes/open_filament_database.py::get_variant`).
+  static String ofdbVariant(
+    String brandSlug,
+    String material,
+    String filamentSlug,
+    String variantSlug,
+  ) =>
+      '${ofdbFilament(brandSlug, material, filamentSlug)}'
+      '/variants/${Uri.encodeComponent(variantSlug)}';
 }

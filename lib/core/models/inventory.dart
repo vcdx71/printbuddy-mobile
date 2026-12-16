@@ -87,6 +87,7 @@ class Spool {
     this.lastDriedTemp,
     this.lastDriedHours,
     this.lastDriedReported = false,
+    this.dataOrigin,
   });
 
   /// Native `SpoolResponse` from `GET /inventory/spools`.
@@ -130,6 +131,7 @@ class Spool {
     lastDriedTemp: toIntOrNull(json['last_dried_temp']),
     lastDriedHours: toDoubleOrNull(json['last_dried_hours']),
     lastDriedReported: json.containsKey('last_dried_at'),
+    dataOrigin: toStringOrNull(json['data_origin']),
   );
 
   /// Spoolman returns loose object (passthrough) — field names vary, so read
@@ -263,6 +265,10 @@ class Spool {
   final String? slicerFilamentName;
   final List<SpoolKProfile> kProfiles;
 
+  /// Where this spool's metadata originated (e.g. `openfilamentdatabase`,
+  /// `rfid_auto`, `spoolman`).
+  final String? dataOrigin;
+
   /// Where this spool can be bought (server #2988). Null when the server
   /// predates suppliers and sent no key at all, which an empty list — a spool
   /// nobody assigned one to — must not be mistaken for.
@@ -381,6 +387,11 @@ class Spool {
       materialNumber,
       note,
       slicerFilamentName,
+      dataOrigin,
+      if (dataOrigin == 'openfilamentdatabase') ...[
+        'ofdb',
+        'open filament database',
+      ],
       for (final link in suppliers ?? const <SpoolSupplierLink>[]) ...[
         link.supplierName,
         link.articleNumber,
@@ -473,6 +484,7 @@ class SpoolDraft {
     this.note,
     this.materialNumber,
     this.lastDriedAt,
+    this.dataOrigin,
     this.clears = const {},
   });
 
@@ -534,6 +546,10 @@ class SpoolDraft {
   /// draft must not erase that. The form names `last_dried_at` in [clears] only
   /// when the user emptied the field.
   final DateTime? lastDriedAt;
+
+  /// Origin tag for fresh creates (e.g. `openfilamentdatabase`); omitted when
+  /// null so edits never overwrite an existing origin.
+  final String? dataOrigin;
 
   /// Native wire keys of the fields the user emptied, see [clearing]. A null
   /// field is "leave it as it is" everywhere else in this class, so a field
@@ -622,6 +638,7 @@ class SpoolDraft {
         note: note,
         materialNumber: materialNumber,
         lastDriedAt: lastDriedAt,
+        dataOrigin: dataOrigin,
         clears: {
           ...clears,
           for (final e in _clearable.entries)
@@ -660,6 +677,7 @@ class SpoolDraft {
     if (note != null) 'note': note,
     if (materialNumber != null) 'material_number': materialNumber,
     if (lastDriedAt != null) 'last_dried_at': _utcIso(lastDriedAt!),
+    if (dataOrigin != null) 'data_origin': dataOrigin,
     // The route stores an explicit null as NULL for every field in [clears]
     // (probed against 1.2.5.7 and the 1.2.6 daily); an empty string would
     // store "" in the text columns and be refused by the numeric ones.

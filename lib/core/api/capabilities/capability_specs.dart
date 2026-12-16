@@ -191,6 +191,10 @@ const Map<ServerFeature, CapabilitySpec> capabilitySpecs = {
     RouteSpec('GET', '/gyroidvault/models'),
     RouteSpec('POST', '/gyroidvault/import'),
   ]),
+  ServerFeature.openFilamentDatabase: AllSpec([
+    RouteSpec('GET', '/open-filament-database/brands'),
+    RouteSpec('GET', '/open-filament-database/search'),
+  ]),
 };
 
 /// The highest chamber target the document lets a request carry: the `maximum`

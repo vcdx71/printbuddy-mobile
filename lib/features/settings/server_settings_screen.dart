@@ -105,6 +105,14 @@ class ServerSettingsScreen extends ConsumerWidget {
                 onTap: () => context.push('/settings/threedfp'),
                 id: 'server_settings.threedfp',
               ),
+            if (ref.watch(ofdbSupportedProvider).orFalse)
+              SettingsEntryTile(
+                icon: Icons.palette_outlined,
+                title: l10n.ofdbTitle,
+                subtitle: l10n.ofdbSubtitle,
+                onTap: () => context.push('/settings/ofdb'),
+                id: 'server_settings.ofdb',
+              ),
             if (ref.watch(gyroidvaultSupportedProvider).orFalse)
               SettingsEntryTile(
                 icon: Icons.view_in_ar_outlined,

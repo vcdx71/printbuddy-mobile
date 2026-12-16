@@ -34,6 +34,7 @@ import 'demo_groups.dart';
 import 'demo_gyroidvault.dart';
 import 'demo_manyfold.dart';
 import 'demo_nfc.dart';
+import 'demo_ofdb.dart';
 
 /// In-process fake bambuddy server for demo mode (see [DemoConfig]).
 ///
@@ -895,6 +896,10 @@ class DemoBackend {
         }
         return _gyroidvault.route(m, s, q, body);
 
+      case 'open-filament-database':
+        if (flavor != ServerFlavor.printbuddy) return demoNotFound();
+        return _ofdb.route(m, s, q);
+
       case 'makerworld':
         if (at(1, 'status')) {
           return demoOk(const {
@@ -1026,6 +1031,9 @@ class DemoBackend {
     all['label_printer_configured'] =
         '${all['label_printer_type'] ?? ''}'.isNotEmpty &&
         '${all['label_printer_host'] ?? ''}'.isNotEmpty;
+    if (flavor == ServerFlavor.printbuddy) {
+      all.putIfAbsent('open_filament_database_enabled', () => true);
+    }
     return all;
   }
 
@@ -9585,6 +9593,7 @@ class DemoBackend {
     libraryFileFor: (key) =>
         _libraryFiles.where((f) => f[_gyroidvaultKey] == key).firstOrNull,
   );
+  final _ofdb = DemoOfdb();
 
   static const _gyroidvaultKey = '_gyroidvault_source';
 

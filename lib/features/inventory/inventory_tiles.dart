@@ -105,6 +105,8 @@ class _SpoolTile extends ConsumerWidget {
           '${spool.labelWeight > 0 ? ' / ${spool.labelWeight}g' : ''}',
         ),
         if (spool.materialNumber case final number?) part(number, Icons.tag),
+        if (spool.dataOrigin == ofdbDataOrigin)
+          part('OFDB', Icons.palette_outlined),
         // A mark rather than a line of its own: the run's figures are in the
         // sheet.
         if (spool.lastDriedAt case final dried?)

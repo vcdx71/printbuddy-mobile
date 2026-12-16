@@ -45,6 +45,7 @@ import 'features/projects/projects_screen.dart';
 import 'features/projects/project_detail_screen.dart';
 import 'features/settings/cloud_account_screen.dart';
 import 'features/gyroidvault/gyroidvault_settings_screen.dart';
+import 'features/settings/ofdb_settings_screen.dart';
 import 'features/settings/threedfp_screen.dart';
 import 'features/queue/queue_screen.dart';
 import 'features/setup/setup_screen.dart';
@@ -351,6 +352,10 @@ GoRouter buildAppRouter({
       GoRoute(
         path: '/settings/gyroidvault',
         builder: (_, _) => const GyroidVaultSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/ofdb',
+        builder: (_, _) => const OfdbSettingsScreen(),
       ),
 
       // Administration hub — full screen outside shell (pushed from the

@@ -12581,4 +12581,83 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gvFileAlreadyImported => 'Already in library';
+
+  @override
+  String get ofdbTitle => 'Open Filament Database';
+
+  @override
+  String get ofdbSubtitle =>
+      'Look up filament specs and colors when creating spools';
+
+  @override
+  String get ofdbEnabled => 'Enable Open Filament Database';
+
+  @override
+  String get ofdbEnabledDesc =>
+      'Offer Open Filament Database lookup in the new-spool form.';
+
+  @override
+  String get ofdbSaved => 'Open Filament Database setting saved';
+
+  @override
+  String get ofdbFill => 'Look up brand, material and color';
+
+  @override
+  String get ofdbEnableHint => 'Enable in server settings to look up filaments';
+
+  @override
+  String get ofdbApplied => 'Filled from Open Filament Database';
+
+  @override
+  String get ofdbSearchBrands => 'Search brands';
+
+  @override
+  String get ofdbSearchFilaments => 'Search filaments';
+
+  @override
+  String get ofdbSelectBrand => 'Choose a brand';
+
+  @override
+  String get ofdbSelectMaterial => 'Choose a material';
+
+  @override
+  String get ofdbSelectFilament => 'Choose a filament';
+
+  @override
+  String get ofdbSelectVariant => 'Choose a color variant';
+
+  @override
+  String get ofdbUseFilament => 'Use filament without color';
+
+  @override
+  String get ofdbNoResults => 'No matches found';
+
+  @override
+  String ofdbVariantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count colors',
+      one: '1 color',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ofdbFilamentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filaments',
+      one: '1 filament',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ofdbErrUnavailable =>
+      'Open Filament Database is unreachable right now';
+
+  @override
+  String get ofdbErrFailed => 'Open Filament Database lookup failed';
 }

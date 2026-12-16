@@ -12706,4 +12706,85 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get gvFileAlreadyImported => 'Bereits in Bibliothek';
+
+  @override
+  String get ofdbTitle => 'Open Filament Database';
+
+  @override
+  String get ofdbSubtitle =>
+      'Filamentdaten und Farben beim Anlegen von Spulen nachschlagen';
+
+  @override
+  String get ofdbEnabled => 'Open Filament Database aktivieren';
+
+  @override
+  String get ofdbEnabledDesc =>
+      'Suche in der Open Filament Database im Formular für neue Spulen anbieten.';
+
+  @override
+  String get ofdbSaved => 'Open-Filament-Database-Einstellung gespeichert';
+
+  @override
+  String get ofdbFill => 'Marke, Material und Farbe suchen';
+
+  @override
+  String get ofdbEnableHint =>
+      'In den Servereinstellungen aktivieren, um Filamente nachzuschlagen';
+
+  @override
+  String get ofdbApplied => 'Aus Open Filament Database übernommen';
+
+  @override
+  String get ofdbSearchBrands => 'Marken suchen';
+
+  @override
+  String get ofdbSearchFilaments => 'Filamente suchen';
+
+  @override
+  String get ofdbSelectBrand => 'Marke wählen';
+
+  @override
+  String get ofdbSelectMaterial => 'Material wählen';
+
+  @override
+  String get ofdbSelectFilament => 'Filament wählen';
+
+  @override
+  String get ofdbSelectVariant => 'Farbvariante wählen';
+
+  @override
+  String get ofdbUseFilament => 'Filament ohne Farbe übernehmen';
+
+  @override
+  String get ofdbNoResults => 'Keine Treffer';
+
+  @override
+  String ofdbVariantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Farben',
+      one: '1 Farbe',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ofdbFilamentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Filamente',
+      one: '1 Filament',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ofdbErrUnavailable =>
+      'Open Filament Database ist derzeit nicht erreichbar';
+
+  @override
+  String get ofdbErrFailed =>
+      'Abfrage der Open Filament Database fehlgeschlagen';
 }

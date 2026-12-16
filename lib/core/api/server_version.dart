@@ -190,6 +190,10 @@ enum ServerFeature {
   /// `/gyroidvault/*`: self-hosted GyroidVault model library browsing, import,
   /// and settings (Printbuddy). No Bambuddy release has it.
   gyroidVault,
+
+  /// `/open-filament-database/*`: Printbuddy's proxy for Open Filament Database
+  /// brand/material/filament/color lookup. No Bambuddy release has it.
+  openFilamentDatabase,
 }
 
 /// A bambuddy server version, comparable across both numbering schemes the
@@ -271,6 +275,7 @@ class ServerVersion with ValueEquality implements Comparable<ServerVersion> {
     ServerFeature.printerProviders,
     ServerFeature.printerFileUpload,
     ServerFeature.gyroidVault,
+    ServerFeature.openFilamentDatabase,
   };
 
   /// Which release introduced each capability. Values are the **numeric base
@@ -332,6 +337,7 @@ class ServerVersion with ValueEquality implements Comparable<ServerVersion> {
     ServerFeature.printerProviders: (999, 0, 0, 0),
     ServerFeature.printerFileUpload: (999, 0, 0, 0),
     ServerFeature.gyroidVault: (999, 0, 0, 0),
+    ServerFeature.openFilamentDatabase: (999, 0, 0, 0),
     ServerFeature.queueLabel: (1, 3, 3, 0),
     ServerFeature.groupFilamentRules: (1, 3, 3, 0),
     ServerFeature.projectFileStatus: (1, 3, 3, 0),

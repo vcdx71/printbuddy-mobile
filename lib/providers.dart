@@ -81,6 +81,7 @@ import 'data/makerworld_repository.dart';
 import 'data/announcements_repository.dart';
 import 'data/gyroidvault_repository.dart';
 import 'data/manyfold_repository.dart';
+import 'data/open_filament_database_repository.dart';
 import 'data/pipelines_repository.dart';
 import 'data/inventory_repository.dart';
 import 'data/inventory_source.dart';
@@ -1879,6 +1880,28 @@ final canConfigureGyroidVaultProvider = Provider<bool>((ref) {
   }
   return ref.watch(permissionProvider(Permissions.settingsUpdate));
 });
+
+/// Open Filament Database proxy (Printbuddy).
+final ofdbRepositoryProvider = Provider<OpenFilamentDatabaseRepository>(
+  (ref) => OpenFilamentDatabaseRepository(
+    ref.watch(apiClientProvider).dio,
+    ref.watch(serverVersionServiceProvider),
+  ),
+);
+
+/// Whether the server exposes the Open Filament Database proxy routes.
+final ofdbSupportedProvider = capabilityGate(
+  (ref) => ref.watch(ofdbRepositoryProvider).capability,
+);
+
+/// Whether Open Filament Database lookup is switched on in server settings.
+final ofdbEnabledProvider = Provider<bool>(
+  (ref) =>
+      ref
+          .watch(serverSettingsProvider)
+          .value?['open_filament_database_enabled'] ==
+      true,
+);
 
 /// The filament inventory the server runs — asked once per server, the server
 /// being where the choice is made. A failed ask is an error rather than a

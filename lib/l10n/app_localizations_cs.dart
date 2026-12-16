@@ -12705,4 +12705,86 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get gvFileAlreadyImported => 'Již v knihovně';
+
+  @override
+  String get ofdbTitle => 'Open Filament Database';
+
+  @override
+  String get ofdbSubtitle =>
+      'Vyhledat parametry a barvy filamentů při přidávání cívek';
+
+  @override
+  String get ofdbEnabled => 'Povolit Open Filament Database';
+
+  @override
+  String get ofdbEnabledDesc =>
+      'Nabízet vyhledávání v Open Filament Database ve formuláři nové cívky.';
+
+  @override
+  String get ofdbSaved => 'Nastavení Open Filament Database uloženo';
+
+  @override
+  String get ofdbFill => 'Vyhledat značku, materiál a barvu';
+
+  @override
+  String get ofdbEnableHint =>
+      'Povolte v nastavení serveru pro vyhledávání filamentů';
+
+  @override
+  String get ofdbApplied => 'Vyplněno z Open Filament Database';
+
+  @override
+  String get ofdbSearchBrands => 'Hledat značky';
+
+  @override
+  String get ofdbSearchFilaments => 'Hledat filamenty';
+
+  @override
+  String get ofdbSelectBrand => 'Vyberte značku';
+
+  @override
+  String get ofdbSelectMaterial => 'Vyberte materiál';
+
+  @override
+  String get ofdbSelectFilament => 'Vyberte filament';
+
+  @override
+  String get ofdbSelectVariant => 'Vyberte barvu';
+
+  @override
+  String get ofdbUseFilament => 'Použít filament bez barvy';
+
+  @override
+  String get ofdbNoResults => 'Žádné výsledky';
+
+  @override
+  String ofdbVariantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count barev',
+      few: '$count barvy',
+      one: '1 barva',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ofdbFilamentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filamentů',
+      few: '$count filamenty',
+      one: '1 filament',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ofdbErrUnavailable =>
+      'Open Filament Database je momentálně nedostupná';
+
+  @override
+  String get ofdbErrFailed => 'Vyhledávání v Open Filament Database selhalo';
 }

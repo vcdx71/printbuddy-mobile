@@ -20742,6 +20742,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Already in library'**
   String get gvFileAlreadyImported;
+
+  /// No description provided for @ofdbTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Filament Database'**
+  String get ofdbTitle;
+
+  /// No description provided for @ofdbSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Look up filament specs and colors when creating spools'**
+  String get ofdbSubtitle;
+
+  /// No description provided for @ofdbEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Open Filament Database'**
+  String get ofdbEnabled;
+
+  /// No description provided for @ofdbEnabledDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer Open Filament Database lookup in the new-spool form.'**
+  String get ofdbEnabledDesc;
+
+  /// No description provided for @ofdbSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Filament Database setting saved'**
+  String get ofdbSaved;
+
+  /// No description provided for @ofdbFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Look up brand, material and color'**
+  String get ofdbFill;
+
+  /// No description provided for @ofdbEnableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable in server settings to look up filaments'**
+  String get ofdbEnableHint;
+
+  /// No description provided for @ofdbApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled from Open Filament Database'**
+  String get ofdbApplied;
+
+  /// No description provided for @ofdbSearchBrands.
+  ///
+  /// In en, this message translates to:
+  /// **'Search brands'**
+  String get ofdbSearchBrands;
+
+  /// No description provided for @ofdbSearchFilaments.
+  ///
+  /// In en, this message translates to:
+  /// **'Search filaments'**
+  String get ofdbSearchFilaments;
+
+  /// No description provided for @ofdbSelectBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a brand'**
+  String get ofdbSelectBrand;
+
+  /// No description provided for @ofdbSelectMaterial.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a material'**
+  String get ofdbSelectMaterial;
+
+  /// No description provided for @ofdbSelectFilament.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a filament'**
+  String get ofdbSelectFilament;
+
+  /// No description provided for @ofdbSelectVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a color variant'**
+  String get ofdbSelectVariant;
+
+  /// No description provided for @ofdbUseFilament.
+  ///
+  /// In en, this message translates to:
+  /// **'Use filament without color'**
+  String get ofdbUseFilament;
+
+  /// No description provided for @ofdbNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches found'**
+  String get ofdbNoResults;
+
+  /// No description provided for @ofdbVariantCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 color} other{{count} colors}}'**
+  String ofdbVariantCount(int count);
+
+  /// No description provided for @ofdbFilamentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 filament} other{{count} filaments}}'**
+  String ofdbFilamentCount(int count);
+
+  /// No description provided for @ofdbErrUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Filament Database is unreachable right now'**
+  String get ofdbErrUnavailable;
+
+  /// No description provided for @ofdbErrFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Filament Database lookup failed'**
+  String get ofdbErrFailed;
 }
 
 class _AppLocalizationsDelegate

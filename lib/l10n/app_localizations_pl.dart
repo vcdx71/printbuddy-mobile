@@ -12805,4 +12805,87 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get gvFileAlreadyImported => 'Już w bibliotece';
+
+  @override
+  String get ofdbTitle => 'Open Filament Database';
+
+  @override
+  String get ofdbSubtitle =>
+      'Wyszukuj parametry i kolory filamentów przy dodawaniu szpul';
+
+  @override
+  String get ofdbEnabled => 'Włącz Open Filament Database';
+
+  @override
+  String get ofdbEnabledDesc =>
+      'Udostępnij wyszukiwanie w Open Filament Database w formularzu nowej szpuli.';
+
+  @override
+  String get ofdbSaved => 'Zapisano ustawienie Open Filament Database';
+
+  @override
+  String get ofdbFill => 'Wyszukaj markę, materiał i kolor';
+
+  @override
+  String get ofdbEnableHint =>
+      'Włącz w ustawieniach serwera, aby wyszukiwać filamenty';
+
+  @override
+  String get ofdbApplied => 'Wypełniono z Open Filament Database';
+
+  @override
+  String get ofdbSearchBrands => 'Szukaj marek';
+
+  @override
+  String get ofdbSearchFilaments => 'Szukaj filamentów';
+
+  @override
+  String get ofdbSelectBrand => 'Wybierz markę';
+
+  @override
+  String get ofdbSelectMaterial => 'Wybierz materiał';
+
+  @override
+  String get ofdbSelectFilament => 'Wybierz filament';
+
+  @override
+  String get ofdbSelectVariant => 'Wybierz kolor';
+
+  @override
+  String get ofdbUseFilament => 'Użyj filamentu bez koloru';
+
+  @override
+  String get ofdbNoResults => 'Brak wyników';
+
+  @override
+  String ofdbVariantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kolorów',
+      few: '$count kolory',
+      one: '1 kolor',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String ofdbFilamentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filamentów',
+      few: '$count filamenty',
+      one: '1 filament',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get ofdbErrUnavailable =>
+      'Open Filament Database jest teraz nieosiągalna';
+
+  @override
+  String get ofdbErrFailed =>
+      'Wyszukiwanie w Open Filament Database nie powiodło się';
 }

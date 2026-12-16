@@ -9457,5 +9457,39 @@
   "gvRecentImports": "Recent imports",
   "gvErrFailed": "GyroidVault request failed",
   "gvFileNotImportable": "Not importable",
-  "gvFileAlreadyImported": "Already in library"
+  "gvFileAlreadyImported": "Already in library",
+  "ofdbTitle": "Open Filament Database",
+  "ofdbSubtitle": "Look up filament specs and colors when creating spools",
+  "ofdbEnabled": "Enable Open Filament Database",
+  "ofdbEnabledDesc": "Offer Open Filament Database lookup in the new-spool form.",
+  "ofdbSaved": "Open Filament Database setting saved",
+  "ofdbFill": "Look up brand, material and color",
+  "ofdbEnableHint": "Enable in server settings to look up filaments",
+  "ofdbApplied": "Filled from Open Filament Database",
+  "ofdbSearchBrands": "Search brands",
+  "ofdbSearchFilaments": "Search filaments",
+  "ofdbSelectBrand": "Choose a brand",
+  "ofdbSelectMaterial": "Choose a material",
+  "ofdbSelectFilament": "Choose a filament",
+  "ofdbSelectVariant": "Choose a color variant",
+  "ofdbUseFilament": "Use filament without color",
+  "ofdbNoResults": "No matches found",
+  "ofdbVariantCount": "{count, plural, =1{1 color} other{{count} colors}}",
+  "@ofdbVariantCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ofdbFilamentCount": "{count, plural, =1{1 filament} other{{count} filaments}}",
+  "@ofdbFilamentCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ofdbErrUnavailable": "Open Filament Database is unreachable right now",
+  "ofdbErrFailed": "Open Filament Database lookup failed"
 }

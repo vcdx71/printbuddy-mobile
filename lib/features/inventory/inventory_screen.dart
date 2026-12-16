@@ -35,8 +35,10 @@ import '../../core/models/spool_nozzle_range.dart';
 import '../../core/models/spool_preset_override.dart';
 import '../../core/models/supplier.dart';
 import '../../core/models/threedfp.dart';
+import '../../core/models/open_filament_database.dart';
 import '../../core/printers/nozzle_rack.dart';
 import '../../core/settings/label_print_prefs.dart';
+import '../../core/settings/server_profile.dart';
 import '../../core/slicer/preset_filters.dart';
 import '../../core/theme/dash_theme.dart';
 import '../../l10n/app_localizations.dart';
@@ -54,6 +56,7 @@ import '../common/roll_fields.dart';
 import '../common/spool_colour_wheel.dart';
 import '../common/trimmed_or_null.dart';
 import '../label_printer/label_printer_providers.dart';
+import 'ofdb_sheets.dart';
 import 'threedfp_sheets.dart';
 import '../dashboard/ams_slot_config_providers.dart';
 import '../dashboard/providers.dart';
@@ -79,6 +82,7 @@ part 'suppliers_sheet.dart';
 part 'spool_form_suppliers.dart';
 part 'spool_form_profile_default.dart';
 part 'spool_form_threedfp.dart';
+part 'spool_form_ofdb.dart';
 part 'color_catalogue_sheet.dart';
 
 /// Scans a spool QR code and opens its detail card (NOT edit mode). The
