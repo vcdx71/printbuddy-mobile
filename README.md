@@ -1,137 +1,83 @@
-# Bambuddy mobile
+# Printbuddy Mobile
 
-An unofficial, open-source mobile app (Flutter, Android + Wear OS) for [bambuddy](https://github.com/maziggy/bambuddy) — a self-hosted, cloud-free manager for Bambu Lab 3D printers.
+An open-source Flutter mobile and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, Elegoo, and Snapmaker U1 printers.
 
-> **This is NOT an official Bambu Lab app** and is not affiliated with or endorsed by Bambu Lab. "Bambu Lab" and "Bambu" are trademarks of their respective owner.
+> **Requires a running Printbuddy server.** This app connects directly to your self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) instance over `/api/v1` and WebSockets — there is no third-party cloud service, telemetry, or phone-home relay.
 >
-> **It requires your own running bambuddy server.** The app does not connect to Bambu Lab cloud on its own — without a server to point it at, it won't work.
+> **Not affiliated with Bambu Lab or other printer manufacturers.** All trademarks belong to their respective owners.
+>
+> **Upstream attribution (AGPL-3.0):** Forked from [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile) (`feat/printbuddy-support` + `dev`) and extended with native Printbuddy branding and Printbuddy-exclusive integrations. See [NOTICE-modifications.md](NOTICE-modifications.md) and [LICENSE](LICENSE).
 
-## The bambuddy server
+## Printbuddy-native features
 
-This app is a companion to the bambuddy server — get and set it up here first:
+In addition to full multi-provider printer monitoring, controls, queue/slicing, filament inventory, projects, maintenance, archives, statistics, home-screen widgets, and Wear OS companion support, Printbuddy Mobile natively integrates Printbuddy-specific capabilities discovered automatically via `/api/v1/updates/version` and `/openapi.json`:
 
-- **Source & install:** https://github.com/maziggy/bambuddy
-- **Website:** https://bambuddy.cool
-- **Documentation / wiki:** https://wiki.bambuddy.cool
-- **Live demo:** https://demo.bambuddy.cool
-
-## Printbuddy
-
-The app also works with [Printbuddy](https://github.com/vmhomelab/Printbuddy), a fork of bambuddy
-that adds Klipper, Mainsail, Fluidd, OctoPrint, PrusaLink, Prusa Connect and Elegoo printers next to
-Bambu Lab ones. It asks the server who it is and hides what a Printbuddy does not have, such as the
-maintenance log or the queue's to-do list. Klipper and OctoPrint were tried against real servers with
-simulated machines; PrusaLink, Prusa Connect and Elegoo follow the server's source and have not run
-on hardware. "Try the demo" on the sign-in screen asks which of the two servers the demo should play.
-
-## Distribution
-
-- **[Google Play](https://play.google.com/store/apps/details?id=tech.printbuddy.mobile)** *(testing — early access)*
-- **GitHub Releases** (for [Obtainium](https://github.com/ImranR98/Obtainium)) — [repository releases](https://github.com/DoYouHost/bambuddy-mobile/releases); phone and watch ship as separate APKs (`app-mobile` / `app-wear`) in one release
-- **Dev builds** — GitHub *prereleases* tagged `vX.Y.Z-dev.N`, built from a single commit between two releases (`just ship-dev`). Obtainium hides prereleases by default; turn on "Include prereleases" to follow the dev channel. They install over the stable build and a later stable installs over them; they never go to Play.
-- **Project page:** https://doyouhost.github.io/bambuddy-mobile/
-- **Privacy policy:** https://doyouhost.github.io/bambuddy-mobile/privacy.html ([source](docs/privacy-policy.md))
-
-> **Moved from Codeberg (July 2026).** Obtainium installs that still track the old
-> `codeberg.org/DoYouHost/bambuddy-mobile` releases will not see updates — re-add the
-> app from the GitHub URL above.
-
-Phone and watch share one `applicationId` (a single Play listing) and differ only by flavor (`mobile` / `wear`).
-
-**Version codes.** A release is `(major*10000 + minor*100 + patch) * 20 + 2_000_000`, so `0.13.1` → `2026020`; the watch APK adds `1_000_000_000` (Play needs a distinct code per APK in one listing). The `* 20` opens 19 dev slots under each release: `X.Y.Z-dev.N` takes `code(X.Y.Z) - 20 + N`, landing every dev build above the last release and below the one it is heading for. The `+ 2_000_000` clears the codes published up to `0.13.0` under the earlier `* 1000` scheme, which the narrower multiplier would otherwise undercut. `N` counts the dev builds of that target, so the first one is `dev.1`; it is read off the existing tags rather than stored anywhere. A dev build never touches `pubspec.yaml` — the version is passed to `flutter build` and the release points at the commit.
-
-## Demo user
-
-Point the app at the magic `demo` server and sign in with the credentials below to explore without your own bambuddy server.
-
-| Field    | Value      |
-| -------- | ---------- |
-| URL      | `demo`     |
-| User     | `demo`     |
-| Password | `demo1234` |
+- **GyroidVault integration** — browse, search, filter (category, tag, format, sort), inspect files, and batch-import models from your self-hosted [GyroidVault](https://github.com/TeeCodeDev/GyroidVault) library directly from the Drawer (**GyroidVault**), File Manager toolbar, or **Model Sources → GyroidVault**, plus connection configuration in **Server settings → GyroidVault**.
+- **Open Filament Database (OFDB)** — four-step Brand → Material → Filament → Color variant lookup in the new-spool form, automatic `spool_prefill` (material, subtype, color RGBA, nozzle temperatures, slicer preset, `data_origin`), `OFDB` spool badge/search matching, and server-wide toggle in **Server settings → Open Filament Database**.
+- **Custom printer images** — displays uploaded custom printer photos on standard, collapsed, and dense dashboard cards (with graceful icon fallback), and supports uploading, replacing, and removing printer photos directly from **Edit Printer**.
+- **Standalone side-by-side install** — uses `applicationId` `tech.printbuddy.mobile` across both `mobile` and `wear` flavors (so it installs alongside Bambuddy Mobile while keeping Wear OS Data Layer pairing intact) and supports `printbuddy://pair?server=<url>&key=<key>` QR pairing.
 
 ## Features
 
-**Monitor**
-- Live printer status: state, progress, layer, ETA and temperatures (WebSocket + REST polling)
-- Persistent print-progress notification via a foreground service, even when the app is in the background
-- Configurable alerts for print events and hardware (HMS) errors
+**Monitor & control**
+- Live printer state, progress, layers, ETA, temperatures, AMS/external spools, and camera stream (WebSocket + REST)
+- Persistent print-progress foreground notification and configurable alerts for print events and HMS errors
+- Pause, resume, stop, speed, chamber light, movement/jog controls, plate-clear, and smart-plug control
+- Multi-provider support (Bambu Lab, Klipper/Moonraker, OctoPrint, PrusaLink, Prusa Connect, Elegoo, Snapmaker U1)
 
-**Control**
-- Pause, resume and stop prints
-- Clear the plate and start the next job in the queue
-- Manage the queue (reordering, AMS mapping) and slice files via the server's slicer
+**Models, queue & slicing**
+- File Manager, **GyroidVault** model browser & batch importer, MakerWorld & Manyfold sources
+- Print queue management, AMS filament mapping, and server-side OrcaSlicer / Bambu Studio slicing
+- Projects, print archive, statistics, and pipelines
 
-**Filament & hardware**
-- Track your spool inventory and assign spools to AMS slots
-- Scan spool QR codes with the camera
-- Smart-plug control and power monitoring
-- Maintenance tracker with reminders
+**Filament & maintenance**
+- Spool inventory with **Open Filament Database** lookup, AMS slot assignment, QR code scanning, and label printing
+- Maintenance schedules and reminders
 
-**More**
-- Print archive and statistics, projects (plates/parts), MakerWorld import
-- Home-screen widget (status + a quick spool-scan shortcut)
-- **Wear OS** companion: check status and control prints from your watch (relay through the phone + REST fallback)
-- Demo mode (the magic `demo` server) to explore without your own server
+**Wear OS**
+- Dedicated Wear OS companion (`wear` flavor) for checking fleet status and controlling prints from your watch (phone relay + REST fallback)
 
-## Screenshots
+## Privacy & authentication
 
-<p align="center">
-  <img src="docs/store-assets/screenshots/phone/phone-01-dashboard.png" width="22%" alt="Dashboard">
-  <img src="docs/store-assets/screenshots/phone/phone-03-queue.png" width="22%" alt="Print queue">
-  <img src="docs/store-assets/screenshots/phone/phone-04-filaments.png" width="22%" alt="Filament inventory">
-  <img src="docs/store-assets/screenshots/phone/phone-07-statistics.png" width="22%" alt="Statistics">
-</p>
+- **Talks only to your server.** All upstream news, bug-report relay, app-update, and usage-analytics packages have been removed.
+- **Credentials stay local.** Tokens, passwords, API keys, client certificates, and Cloudflare Access credentials are stored in Android Keystore-backed `flutter_secure_storage`.
+- **Auth modes:** Auto-detected via `GET /api/v1/auth/status` — open auth, username/password (JWT + 2FA), or scoped API key (`X-API-Key`). Note that Printbuddy restricts admin/settings and printer-config mutations (including uploading/deleting custom printer images and editing GyroidVault/OFDB settings) to JWT sessions rather than API keys.
 
-Wear OS:
+## Demo mode
 
-<p align="center">
-  <img src="docs/store-assets/screenshots/wear/wear-02-printing.png" width="18%" alt="Watch — printing">
-  <img src="docs/store-assets/screenshots/wear/wear-03-idle.png" width="18%" alt="Watch — idle">
-  <img src="docs/store-assets/screenshots/wear/wear-04-stop-confirm.png" width="18%" alt="Watch — stop confirmation">
-</p>
+Enter `demo-printbuddy` as the server address (or use **Try the demo** on setup) to explore the app offline against an in-process Printbuddy demo server (credentials: `demo` / `demo1234`).
 
-More in [docs/store-assets/screenshots](docs/store-assets/screenshots) (phone, 7"/10" tablet, Wear OS).
+## Building from source
 
-## Privacy
-
-The app talks **only** to the bambuddy server you configure. There is no advertising and no cloud service, and anonymous usage statistics are off until you agree to them. Credentials are stored in encrypted, Android Keystore-backed storage (`flutter_secure_storage`) and are only ever sent to your own server.
-
-## Authentication
-
-Three modes, detected automatically (`GET /api/v1/auth/status`): disabled / username+password (JWT) / API key (`X-API-Key`). **API keys are recommended** — they don't expire and are scoped.
-
-## Server compatibility
-
-Built and tested against **bambuddy** with the `/api/v1` API. The server API is young and moves fast — newer versions should work but without guarantees; parsing is defensive (unknown fields are ignored, missing ones don't crash the app).
-
-## Build
-
-Requires [Flutter](https://docs.flutter.dev/get-started/install) (stable) and the Android SDK.
+Requires [Flutter](https://docs.flutter.dev/get-started/install) (`3.50.3+`), Android SDK (compileSdk 36), and Java 17+ (JDK 21 recommended for AGP 9.3 release lint).
 
 ```sh
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
-flutter run --flavor mobile                 # phone on a connected device
+
+# Phone APK (mobile flavor)
+flutter build apk --debug --flavor mobile --target-platform android-arm64
+
+# Wear OS APK (wear flavor)
+flutter build apk --debug --flavor wear --target lib/wear/main_wear.dart --target-platform android-arm64
+
+# Verify watch APK asset pruning and manifest hygiene
+python3 tool/check_wear_apk.py \
+  build/app/outputs/flutter-apk/app-wear-debug.apk \
+  --mobile build/app/outputs/flutter-apk/app-mobile-debug.apk
 ```
 
-Release builds and releases go through [`just`](https://github.com/casey/just) (see [justfile](justfile)):
+Phone and watch share `tech.printbuddy.mobile` as their `applicationId` (differentiated by flavor manifest and Wear OS `versionCode` offset). Every `flutter build` / `flutter run` must specify `--flavor mobile` or `--flavor wear`.
+
+### Checks & tests
 
 ```sh
-just build            # phone release APK (mobile flavor) -> build/dist/
-just build-wear       # watch release APK (wear flavor)   -> build/dist/
-just build-aab        # phone Play bundle (Google Play)   -> build/dist/
-just build-wear-aab   # watch Play bundle (Google Play)   -> build/dist/
-just ship X.Y.Z       # full pipeline: bump + test + build + GitHub release
-```
-
-Tests and lint:
-
-```sh
+dart format --output=none --set-exit-if-changed lib test tool
 flutter analyze
-flutter test
+dart run app_guards:log_coverage
+flutter test --concurrency=4
 ```
 
 ## License
 
-[AGPL-3.0](LICENSE) — consistent with bambuddy. The app contains no code from other projects; it is architecturally inspired by, among others, [Mobileraker](https://github.com/Clon1998/mobileraker) and [BamPocket](https://github.com/clabeuhtegrite/bambuddy-pocket).
+Licensed under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)), consistent with [Printbuddy](https://github.com/vmhomelab/Printbuddy) and [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile). See [NOTICE-modifications.md](NOTICE-modifications.md) for AGPL-3.0 section 5(a) modification notices.
