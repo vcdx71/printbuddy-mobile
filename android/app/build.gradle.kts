@@ -166,7 +166,9 @@ tasks.configureEach {
     if (!name.startsWith("copyFlutterAssetsWear")) return@configureEach
     doLast {
         // Gradle's Kotlin DSL gives `doLast` a Task receiver, not an `it`.
-        val assets = (this as Copy).destinationDir.resolve("flutter_assets")
+        // Use the task's declared @OutputDirectory rather than casting to `Copy`,
+        // because Flutter 3.50+ implements `CopyFlutterAssetsTask` as a `DefaultTask`.
+        val assets = outputs.files.singleFile.resolve("flutter_assets")
         var freed = 0L
         for (path in wearPrunedAssetPaths) {
             val target = assets.resolve(path)
