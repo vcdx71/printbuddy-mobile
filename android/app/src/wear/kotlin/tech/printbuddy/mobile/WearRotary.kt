@@ -14,6 +14,11 @@ private const val WEAR_ROTARY_CHANNEL = "tech.printbuddy.mobile/wear_rotary"
 // none (matches Android Wear's standard 64 dp vertical scroll factor).
 private const val FALLBACK_SCROLL_DP = 64f
 
+// Boost raw ViewConfiguration vertical scroll factor so high-resolution watch
+// crowns (e.g. Pixel Watch) traverse roughly one list row per natural roll
+// without requiring repetitive tiny twists.
+private const val ROTARY_SCROLL_MULTIPLIER = 2.2f
+
 @Volatile
 private var rotarySink: EventChannel.EventSink? = null
 
@@ -59,7 +64,10 @@ fun dispatchWearRotary(activity: Activity, event: MotionEvent): Boolean {
         return false
     }
     val sink = rotarySink ?: return false
-    val axis = event.getAxisValue(MotionEvent.AXIS_SCROLL)
+    var axis = event.getAxisValue(MotionEvent.AXIS_SCROLL)
+    for (i in 0 until event.historySize) {
+        axis += event.getHistoricalAxisValue(MotionEvent.AXIS_SCROLL, i)
+    }
     if (axis == 0f) return false
     val density = activity.resources.displayMetrics.density.coerceAtLeast(1f)
     val factor = ViewConfigurationCompat.getScaledVerticalScrollFactor(
@@ -70,7 +78,7 @@ fun dispatchWearRotary(activity: Activity, event: MotionEvent): Boolean {
     // Android's AXIS_SCROLL is positive for scroll-up and negative for
     // scroll-down; negate to match Flutter ScrollController's positive-down
     // pixel offset and convert physical px to logical dp.
-    val logicalDelta = (-axis * scale / density).toDouble()
+    val logicalDelta = (-axis * scale * ROTARY_SCROLL_MULTIPLIER / density).toDouble()
     sink.success(logicalDelta)
     return true
 }

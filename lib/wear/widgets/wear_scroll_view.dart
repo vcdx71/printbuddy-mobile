@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
@@ -63,17 +64,26 @@ class WearScrollView extends StatefulWidget {
 }
 
 class _WearScrollViewState extends State<WearScrollView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _controller = ScrollController();
   late final AnimationController _fade;
+  late final Ticker _rotaryTicker;
   Timer? _idle;
   StreamSubscription<double>? _rotarySub;
 
-  /// Accumulated scroll offset target for rapid consecutive crown ticks so
-  /// mid-animation events add onto the intended destination instead of the
-  /// lagging [ScrollPosition.pixels].
+  /// Accumulated scroll offset target for rapid consecutive crown ticks. Driven
+  /// by a single vsync [_rotaryTicker] with exponential smoothing instead of
+  /// calling `animateTo` per event (which tears down the scroll activity and
+  /// resets velocity to zero on every high-frequency crown tick).
   double? _rotaryTarget;
+  Duration _lastRotaryTick = Duration.zero;
   bool _atRotaryEdge = false;
+
+  /// Frame-rate-independent smoothing rate (1/s) for the rotary chase ticker.
+  /// 24/s (~42 ms time constant) keeps scrolling crisp on slow turns and glides
+  /// smoothly across 60/120 Hz frames without overshoot.
+  static const _rotaryResponse = 24.0;
+  static const _rotarySnapEpsilon = 0.25;
 
   /// The auto-centering space of the scaling list as measured so far. Its
   /// items are not drawn until the top one is known.
@@ -97,6 +107,7 @@ class _WearScrollViewState extends State<WearScrollView>
       duration: const Duration(milliseconds: 150),
       reverseDuration: const Duration(milliseconds: 350),
     );
+    _rotaryTicker = createTicker(_onRotaryTick);
     // Show it once the first frame is measured: someone landing on a screen that
     // scrolls should see that it does, without having to try.
     WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
@@ -107,7 +118,7 @@ class _WearScrollViewState extends State<WearScrollView>
   void didUpdateWidget(WearScrollView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.resetKey != oldWidget.resetKey && _controller.hasClients) {
-      _rotaryTarget = null;
+      _stopRotary();
       _atRotaryEdge = false;
       _controller.jumpTo(0);
     }
@@ -116,10 +127,17 @@ class _WearScrollViewState extends State<WearScrollView>
   @override
   void dispose() {
     _rotarySub?.cancel();
+    _rotaryTicker.dispose();
     _idle?.cancel();
     _fade.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _stopRotary() {
+    if (_rotaryTicker.isActive) _rotaryTicker.stop();
+    _rotaryTarget = null;
+    _lastRotaryTick = Duration.zero;
   }
 
   void _onRotary(double delta) {
@@ -128,8 +146,11 @@ class _WearScrollViewState extends State<WearScrollView>
     // screens remain mounted in the Navigator stack while obscured.
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     if (!TickerMode.valuesOf(context).enabled) return;
-    final pos = _controller.position;
-    if (pos.maxScrollExtent <= pos.minScrollExtent) return;
+    final pos = _controller.positions.last;
+    if (!pos.hasContentDimensions ||
+        pos.maxScrollExtent <= pos.minScrollExtent) {
+      return;
+    }
     _reveal();
     final base = _rotaryTarget ?? pos.pixels;
     final unclamped = base + delta;
@@ -145,22 +166,48 @@ class _WearScrollViewState extends State<WearScrollView>
     } else {
       _atRotaryEdge = false;
     }
-    if ((target - pos.pixels).abs() < 0.5) {
-      _rotaryTarget = target;
+    if ((target - pos.pixels).abs() < _rotarySnapEpsilon) {
+      _stopRotary();
       return;
     }
     _rotaryTarget = target;
-    unawaited(
-      _controller
-          .animateTo(
-            target,
-            duration: const Duration(milliseconds: 80),
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
-            if (_rotaryTarget == target) _rotaryTarget = null;
-          }),
+    if (!_rotaryTicker.isActive) {
+      _lastRotaryTick = Duration.zero;
+      _rotaryTicker.start();
+    }
+  }
+
+  void _onRotaryTick(Duration elapsed) {
+    final target = _rotaryTarget;
+    if (!mounted || target == null || !_controller.hasClients) {
+      _stopRotary();
+      return;
+    }
+    final pos = _controller.positions.last;
+    if (!pos.hasContentDimensions) {
+      _stopRotary();
+      return;
+    }
+    final clampedTarget = target.clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
     );
+    final rawDt = _lastRotaryTick == Duration.zero
+        ? 1 / 60
+        : (elapsed - _lastRotaryTick).inMicroseconds / 1e6;
+    _lastRotaryTick = elapsed;
+    final dt = rawDt.clamp(0.001, 0.05);
+    final current = pos.pixels;
+    final alpha = 1 - math.exp(-dt * _rotaryResponse);
+    final next = current + (clampedTarget - current) * alpha;
+    if ((clampedTarget - next).abs() < _rotarySnapEpsilon) {
+      _stopRotary();
+      if ((clampedTarget - current).abs() >= 0.01) {
+        pos.jumpTo(clampedTarget);
+      }
+      return;
+    }
+    pos.jumpTo(next);
   }
 
   /// Bring the indicator up and start the countdown that takes it away. `forward()`
@@ -178,7 +225,7 @@ class _WearScrollViewState extends State<WearScrollView>
   bool _onScroll(ScrollNotification notification) {
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
-      _rotaryTarget = null;
+      _stopRotary();
       _atRotaryEdge = false;
     }
     if (notification is ScrollUpdateNotification ||
