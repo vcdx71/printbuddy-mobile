@@ -1,0 +1,3 @@
+• Rebuilt the phone app in native Kotlin + Jetpack Compose Material 3 (no Flutter engine): release APK dropped from 117 MiB to 3.65 MiB.
+• Full Printbuddy support: live fleet, camera, queue & AMS mapping, archive, library, GyroidVault browse/import, filaments & OFDB, projects, maintenance, stats, Live Updates, widgets, and native Wear relay.
+• Keeps your server URL and settings from older builds (sign in again once); refreshes store screenshots and removes Flutter.

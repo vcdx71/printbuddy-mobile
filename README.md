@@ -77,7 +77,7 @@ Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/u
 - **Phone (`:mobile`):** Kotlin, Jetpack Compose Material 3, Navigation 3, OkHttp 5, Coil 3, `kotlinx.serialization`, Play Services Wearable
 - **Watch (`:wear`):** Kotlin, Wear Compose Material 3, Navigation 3, OkHttp 5, Play Services Wearable
 - **UI language:** English-only for the initial native phone release
-- **Minimum / target SDK:** Phone `minSdk 24` / `targetSdk 36`; compiled with `compileSdk 37.1`
+- **Minimum / target SDK:** Phone `minSdk 24`, Wear OS `minSdk 30`, `targetSdk 36`; compiled with `compileSdk 37.1`
 
 ## Privacy & authentication
 
@@ -88,14 +88,14 @@ Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/u
 
 ## Releases & installation
 
-Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.4`) with SHA-256 checksums (`SHA256SUMS.txt`).
+Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.5`) with SHA-256 checksums (`SHA256SUMS.txt`).
 
 - **Obtainium:** Add `https://github.com/vcdx71/printbuddy-mobile` and filter APKs by `printbuddy-mobile-.*\.apk$` (phone) or `printbuddy-wear-.*\.apk$` (Wear OS).
-- **Native rollout note:** `v2026.12.4` shipped the native Wear OS module (`:wear`). The native Kotlin phone module (`:mobile`) is currently on `main` and in Google Play Internal Testing (`2026.12.5-dev.*`) while the legacy Flutter module ([android/app](android/app) / `lib/`) remains temporarily in the repo ahead of switching [.github/workflows/release.yml](.github/workflows/release.yml) to `:mobile` and removing Flutter.
+- **100% native Kotlin & Compose:** As of `v2026.12.5`, both `:mobile` and `:wear` are native Kotlin/Compose modules built via standalone Gradle, and the legacy Flutter app has been removed. Upgrading over an earlier Flutter build preserves your server URL and non-secret settings and prompts you to sign in again once.
 
 ## Building from source
 
-Requires Java 17 and Android SDK (`compileSdk 37.1`).
+Requires Java 17 (or 21) and Android SDK (`compileSdk 37.1`). No Flutter SDK is needed; the Gradle wrapper is checked into `android/` and versioning (`VERSION_NAME` / `VERSION_CODE`) lives in [android/gradle.properties](android/gradle.properties).
 
 ```sh
 export JAVA_HOME=/path/to/jdk-17
