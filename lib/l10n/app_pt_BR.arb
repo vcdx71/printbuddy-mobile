@@ -3465,5 +3465,8 @@
   "editPrinterImageRemoved": "Imagem da impressora removida",
   "editPrinterImageTooLarge": "A imagem é grande demais (máximo 10 MB)",
   "editPrinterImagePickFailed": "Não foi possível abrir o seletor de imagens",
-  "editPrinterImageErrType": "Tipo de imagem não suportado"
+  "editPrinterImageErrType": "Tipo de imagem não suportado",
+  "oidcSignInWith": "Entrar com {provider}",
+  "oidcOrDivider": "ou",
+  "errOidcSignInFailed": "Falha no login único — tente novamente."
 }

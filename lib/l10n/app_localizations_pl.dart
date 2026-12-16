@@ -12924,4 +12924,16 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Nieobsługiwany format obrazu';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Zaloguj przez $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'lub';
+
+  @override
+  String get errOidcSignInFailed =>
+      'Logowanie jednokrotne nie powiodło się — spróbuj ponownie.';
 }

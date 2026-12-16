@@ -12141,4 +12141,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => '不支持的图片格式';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return '使用 $provider 登录';
+  }
+
+  @override
+  String get oidcOrDivider => '或';
+
+  @override
+  String get errOidcSignInFailed => '单点登录失败 — 请重试。';
 }

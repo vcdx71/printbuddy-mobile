@@ -3514,5 +3514,8 @@
   "editPrinterImageRemoved": "Obrázek tiskárny byl odebrán",
   "editPrinterImageTooLarge": "Obrázek je příliš velký (maximálně 10 MB)",
   "editPrinterImagePickFailed": "Nepodařilo se otevřít výběr obrázku",
-  "editPrinterImageErrType": "Nepodporovaný formát obrázku"
+  "editPrinterImageErrType": "Nepodporovaný formát obrázku",
+  "oidcSignInWith": "Přihlásit se přes {provider}",
+  "oidcOrDivider": "nebo",
+  "errOidcSignInFailed": "Jednotné přihlášení se nezdařilo — zkuste to znovu."
 }

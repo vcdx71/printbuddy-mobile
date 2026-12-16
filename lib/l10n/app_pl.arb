@@ -4843,5 +4843,8 @@
   "editPrinterImageRemoved": "Usunięto zdjęcie drukarki",
   "editPrinterImageTooLarge": "Zdjęcie jest za duże (maksymalnie 10 MB)",
   "editPrinterImagePickFailed": "Nie udało się otworzyć wyboru zdjęć",
-  "editPrinterImageErrType": "Nieobsługiwany format obrazu"
+  "editPrinterImageErrType": "Nieobsługiwany format obrazu",
+  "oidcSignInWith": "Zaloguj przez {provider}",
+  "oidcOrDivider": "lub",
+  "errOidcSignInFailed": "Logowanie jednokrotne nie powiodło się — spróbuj ponownie."
 }

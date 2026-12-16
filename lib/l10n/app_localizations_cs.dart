@@ -12823,4 +12823,16 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Nepodporovaný formát obrázku';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Přihlásit se přes $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'nebo';
+
+  @override
+  String get errOidcSignInFailed =>
+      'Jednotné přihlášení se nezdařilo — zkuste to znovu.';
 }

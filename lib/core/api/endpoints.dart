@@ -46,6 +46,19 @@ abstract final class Endpoints {
   /// token — the one sent in is consumed.
   static const authTwoFactorEmailSend = '$apiPrefix/auth/2fa/email/send';
 
+  /// Enabled public OIDC providers (`GET` → `[{id, name, has_icon, is_autologin}]`).
+  /// Unauthenticated on Printbuddy; 404 on servers without OIDC support.
+  static const authOidcProviders = '$apiPrefix/auth/oidc/providers';
+
+  /// Starts an OIDC login (`GET` → `{auth_url}`) with server-managed PKCE,
+  /// state, and nonce.
+  static String authOidcAuthorize(int providerId) =>
+      '$apiPrefix/auth/oidc/authorize/$providerId';
+
+  /// Exchanges the single-use `#oidc_token` fragment from the callback redirect
+  /// for a session (`POST`, `{oidc_token, remember_me}`).
+  static const authOidcExchange = '$apiPrefix/auth/oidc/exchange';
+
   /// Server version (`{version, repo}`). **Unauthenticated** server-side, so it
   /// answers before login too. Read once per session to gate wire-format
   /// differences between server generations and to stamp the diagnostic log

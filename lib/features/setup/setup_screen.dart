@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exceptions.dart';
+import '../../core/auth/oidc.dart';
 import '../../core/auth/two_factor.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';
 import '../../core/app_context.dart';
@@ -13,6 +14,7 @@ import '../common/qr_scanner_screen.dart';
 import 'api_key_qr.dart';
 import 'certificate_rows.dart';
 import 'edge_access_sheet.dart';
+import 'oidc_sign_in_screen.dart';
 import 'providers.dart';
 import 'setup_error_text.dart';
 
@@ -163,6 +165,30 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     await _probe(probed);
   }
 
+  Future<void> _signInWithOidc(OidcProvider provider) async {
+    final controller = ref.read(setupControllerProvider.notifier);
+    final baseUrl = ref.read(setupControllerProvider).baseUrl;
+    if (baseUrl == null) return;
+    final authorizeUrl = await controller.startOidcAuthorize(provider.id);
+    if (authorizeUrl == null || !mounted) return;
+    final result = await Navigator.of(context).push<OidcCallbackResult>(
+      MaterialPageRoute(
+        builder: (_) => OidcSignInScreen(
+          providerName: provider.name,
+          authorizeUrl: authorizeUrl,
+          baseUrl: baseUrl,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case OidcCallbackToken(:final token):
+        await controller.completeOidcLogin(token);
+      case OidcCallbackError():
+        controller.reportOidcError();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -259,7 +285,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 if (state.twoFactor case final challenge?)
                   ..._twoFactorSection(t, l10n, controller, challenge, state)
                 else if (state.needsAuth && !state.busy)
-                  ..._authSection(t, l10n, controller),
+                  ..._authSection(t, l10n, controller, state.oidcProviders),
               ],
             ),
           ),
@@ -421,10 +447,38 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     DashTokens t,
     AppLocalizations l10n,
     SetupController controller,
+    List<OidcProvider> oidcProviders,
   ) => [
     const SizedBox(height: DashSpace.xl),
     Text(l10n.serverRequiresAuth, style: t.titleSm),
     const SizedBox(height: DashSpace.sm),
+    if (oidcProviders.isNotEmpty) ...[
+      for (final (i, provider) in oidcProviders.indexed) ...[
+        if (i > 0) const SizedBox(height: DashSpace.sm),
+        FilledButton.icon(
+          style: dashPrimaryButtonStyle(t),
+          onPressed: () => _signInWithOidc(provider),
+          icon: const Icon(Icons.login, size: DashIcon.md),
+          label: Text(l10n.oidcSignInWith(provider.name)),
+        ).tagged('setup.oidc_sign_in'),
+      ],
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: DashSpace.md),
+        child: Row(
+          children: [
+            const Expanded(child: Divider()),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: DashSpace.sm),
+              child: Text(
+                l10n.oidcOrDivider,
+                style: t.labelSoft.copyWith(color: t.textSecondary),
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        ),
+      ),
+    ],
     SegmentedButton<bool>(
       segments: [
         ButtonSegment(value: false, label: Text(l10n.authModeApiKey)),

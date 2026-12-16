@@ -12824,6 +12824,18 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Tipo de imagem não suportado';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Iniciar sessão com $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'ou';
+
+  @override
+  String get errOidcSignInFailed =>
+      'Falha no início de sessão único — tente novamente.';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -25655,4 +25667,15 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get editPrinterImageErrType => 'Tipo de imagem não suportado';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Entrar com $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'ou';
+
+  @override
+  String get errOidcSignInFailed => 'Falha no login único — tente novamente.';
 }

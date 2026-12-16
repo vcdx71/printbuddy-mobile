@@ -5532,5 +5532,8 @@
   "editPrinterImageRemoved": "Imagen de la impresora eliminada",
   "editPrinterImageTooLarge": "La imagen es demasiado grande (máximo 10 MB)",
   "editPrinterImagePickFailed": "No se pudo abrir el selector de imágenes",
-  "editPrinterImageErrType": "Formato de imagen no compatible"
+  "editPrinterImageErrType": "Formato de imagen no compatible",
+  "oidcSignInWith": "Iniciar sesión con {provider}",
+  "oidcOrDivider": "o",
+  "errOidcSignInFailed": "Error en el inicio de sesión único — inténtalo de nuevo."
 }

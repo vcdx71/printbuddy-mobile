@@ -12959,4 +12959,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Format d’image non pris en charge';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Se connecter avec $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'ou';
+
+  @override
+  String get errOidcSignInFailed => 'Échec de la connexion unique — réessayez.';
 }

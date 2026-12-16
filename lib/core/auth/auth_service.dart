@@ -9,6 +9,7 @@ import '../diagnostics/auth_probe.dart';
 import '../models/current_user.dart';
 import '../settings/sign_in_reason.dart';
 import 'credentials_store.dart';
+import 'oidc.dart';
 import 'two_factor.dart';
 
 /// [baseUrl] is the URL actually *reached*, which differs from what the user
@@ -213,6 +214,83 @@ class AuthService {
       throw mapDioException(e);
     }
 
+    return _completeLoginResponse(
+      res,
+      remember: remember,
+      username: username,
+      password: password,
+    );
+  }
+
+  /// Enabled OIDC providers advertised by the server. Returns an empty list
+  /// when the server does not expose OIDC (404, non-list body, or error) so
+  /// password and API-key sign-in are never blocked.
+  Future<List<OidcProvider>> fetchOidcProviders(String baseUrl) async {
+    try {
+      final res = await _dio.get<Object?>(
+        '$baseUrl${Endpoints.authOidcProviders}',
+      );
+      final data = res.data;
+      if (data is! List) return const [];
+      return [for (final item in data) ?OidcProvider.tryParse(item)];
+    } on DioException {
+      return const [];
+    }
+  }
+
+  /// Requests the identity provider authorization URL (with server-managed
+  /// PKCE, state, and nonce) for [providerId].
+  Future<Uri> fetchOidcAuthorizeUrl(String baseUrl, int providerId) async {
+    final Response<Map<String, dynamic>> res;
+    try {
+      res = await _dio.get<Map<String, dynamic>>(
+        '$baseUrl${Endpoints.authOidcAuthorize(providerId)}',
+      );
+    } on DioException catch (e) {
+      throw mapDioException(e);
+    }
+    final raw = res.data?['auth_url'];
+    if (raw is! String || raw.isEmpty) {
+      throw const ApiException(AppErrorCode.malformedResponse);
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        (!uri.isScheme('https') && !uri.isScheme('http')) ||
+        uri.host.isEmpty) {
+      throw const ApiException(AppErrorCode.malformedResponse);
+    }
+    return uri;
+  }
+
+  /// Exchanges the single-use [oidcToken] returned in the callback fragment for
+  /// a session JWT. Clears any previously saved username/password pair so
+  /// [silentReLogin] cannot later replay credentials from another account.
+  Future<LoginResult> exchangeOidcToken({
+    required String baseUrl,
+    required String oidcToken,
+    bool rememberMe = true,
+  }) async {
+    final Response<Map<String, dynamic>> res;
+    try {
+      res = await _dio.post<Map<String, dynamic>>(
+        '$baseUrl${Endpoints.authOidcExchange}',
+        data: {'oidc_token': oidcToken, 'remember_me': rememberMe},
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        throw const AuthException(AppErrorCode.invalidCredentials);
+      }
+      throw mapDioException(e);
+    }
+    return _completeLoginResponse(res, remember: false);
+  }
+
+  Future<LoginResult> _completeLoginResponse(
+    Response<Map<String, dynamic>> res, {
+    required bool? remember,
+    String? username,
+    String? password,
+  }) async {
     final body = res.data ?? const {};
     if (body['requires_2fa'] == true) {
       // Checked before `access_token`: a server that sent both has not
@@ -235,8 +313,9 @@ class AuthService {
 
     await _credentials.writeJwt(token);
     switch (remember) {
-      case true:
+      case true when username != null && password != null:
         await _credentials.writeRememberedLogin(username, password);
+      case true:
       case false:
         await _credentials.clearRememberedLogin();
       case null:

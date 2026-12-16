@@ -12867,4 +12867,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Formato de imagen no compatible';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Iniciar sesión con $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'o';
+
+  @override
+  String get errOidcSignInFailed =>
+      'Error en el inicio de sesión único — inténtalo de nuevo.';
 }

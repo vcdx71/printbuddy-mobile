@@ -3514,5 +3514,8 @@
   "editPrinterImageRemoved": "打印机图片已移除",
   "editPrinterImageTooLarge": "图片过大（最大 10 MB）",
   "editPrinterImagePickFailed": "无法打开图片选择器",
-  "editPrinterImageErrType": "不支持的图片格式"
+  "editPrinterImageErrType": "不支持的图片格式",
+  "oidcSignInWith": "使用 {provider} 登录",
+  "oidcOrDivider": "或",
+  "errOidcSignInFailed": "单点登录失败 — 请重试。"
 }

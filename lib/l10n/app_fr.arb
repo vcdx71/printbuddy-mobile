@@ -5532,5 +5532,8 @@
   "editPrinterImageRemoved": "Image de l’imprimante supprimée",
   "editPrinterImageTooLarge": "L’image est trop volumineuse (10 Mo maximum)",
   "editPrinterImagePickFailed": "Impossible d’ouvrir le sélecteur d’images",
-  "editPrinterImageErrType": "Format d’image non pris en charge"
+  "editPrinterImageErrType": "Format d’image non pris en charge",
+  "oidcSignInWith": "Se connecter avec {provider}",
+  "oidcOrDivider": "ou",
+  "errOidcSignInFailed": "Échec de la connexion unique — réessayez."
 }

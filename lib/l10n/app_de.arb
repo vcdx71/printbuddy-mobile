@@ -5532,5 +5532,8 @@
   "editPrinterImageRemoved": "Druckerbild entfernt",
   "editPrinterImageTooLarge": "Das Bild ist zu groß (maximal 10 MB)",
   "editPrinterImagePickFailed": "Bildauswahl konnte nicht geöffnet werden",
-  "editPrinterImageErrType": "Nicht unterstütztes Bildformat"
+  "editPrinterImageErrType": "Nicht unterstütztes Bildformat",
+  "oidcSignInWith": "Mit {provider} anmelden",
+  "oidcOrDivider": "oder",
+  "errOidcSignInFailed": "Single Sign-On fehlgeschlagen — bitte erneut versuchen."
 }

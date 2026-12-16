@@ -12694,4 +12694,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Unsupported image type';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Sign in with $provider';
+  }
+
+  @override
+  String get oidcOrDivider => 'or';
+
+  @override
+  String get errOidcSignInFailed => 'Single sign-on failed — try again.';
 }

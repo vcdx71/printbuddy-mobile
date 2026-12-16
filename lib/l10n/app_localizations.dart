@@ -20928,6 +20928,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unsupported image type'**
   String get editPrinterImageErrType;
+
+  /// Button and title for signing in with an OpenID Connect identity provider
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with {provider}'**
+  String oidcSignInWith(String provider);
+
+  /// Divider label between single sign-on buttons and API key/password sign-in
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get oidcOrDivider;
+
+  /// Error shown when an OpenID Connect sign-in returns an error or an expired exchange token
+  ///
+  /// In en, this message translates to:
+  /// **'Single sign-on failed — try again.'**
+  String get errOidcSignInFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -12822,4 +12822,16 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get editPrinterImageErrType => 'Nicht unterstütztes Bildformat';
+
+  @override
+  String oidcSignInWith(String provider) {
+    return 'Mit $provider anmelden';
+  }
+
+  @override
+  String get oidcOrDivider => 'oder';
+
+  @override
+  String get errOidcSignInFailed =>
+      'Single Sign-On fehlgeschlagen — bitte erneut versuchen.';
 }

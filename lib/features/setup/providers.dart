@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/action_failure.dart';
 import '../../core/api/api_exceptions.dart';
 import '../../core/auth/auth_service.dart';
+import '../../core/auth/oidc.dart';
 import '../../core/auth/two_factor.dart';
 import '../../core/app_context.dart';
 import '../../core/diagnostics/auth_probe.dart';
@@ -21,6 +22,7 @@ enum SetupErrorCode {
   missingCredentials,
   missingTwoFactorCode,
   requiresServerSetup,
+  oidcFailed,
 }
 
 class SetupState {
@@ -29,6 +31,7 @@ class SetupState {
     this.error,
     this.probe,
     this.baseUrl,
+    this.oidcProviders = const [],
     this.twoFactor,
     this.emailCodeSent = false,
   });
@@ -43,6 +46,9 @@ class SetupState {
 
   /// Normalized URL, set on successful probe.
   final String? baseUrl;
+
+  /// Public OIDC providers advertised by the probed server (empty when none).
+  final List<OidcProvider> oidcProviders;
 
   /// Set when the password went through but the account wants a second factor.
   /// Non-null = the screen shows the code step instead of the login form.
@@ -60,6 +66,7 @@ class SetupState {
     Object? error,
     AuthProbeResult? probe,
     String? baseUrl,
+    List<OidcProvider>? oidcProviders,
     TwoFactorChallenge? twoFactor,
     bool? emailCodeSent,
     bool clearTwoFactor = false,
@@ -68,6 +75,7 @@ class SetupState {
     error: error,
     probe: probe ?? this.probe,
     baseUrl: baseUrl ?? this.baseUrl,
+    oidcProviders: oidcProviders ?? this.oidcProviders,
     twoFactor: clearTwoFactor ? null : twoFactor ?? this.twoFactor,
     emailCodeSent: clearTwoFactor ? false : emailCodeSent ?? this.emailCodeSent,
   );
@@ -163,7 +171,15 @@ class SetupController extends Notifier<SetupState> {
         await _saveProfile(effectiveUrl, AuthMode.none, probe);
         return;
       }
-      state = SetupState(probe: probe, baseUrl: effectiveUrl);
+      final providers = await ref
+          .read(authServiceProvider)
+          .fetchOidcProviders(effectiveUrl);
+      if (!ref.mounted) return;
+      state = SetupState(
+        probe: probe,
+        baseUrl: effectiveUrl,
+        oidcProviders: providers,
+      );
     } on AppApiException catch (e) {
       final secured = _underCredential(url, e);
       if (secured != null && ref.mounted) return probe(secured);
@@ -261,26 +277,78 @@ class SetupController extends Notifier<SetupState> {
             password: password,
             remember: remember,
           );
-      switch (result) {
-        case LoginCompleted(:final user):
-          if (!ref.mounted) return;
-          _adopt(user);
-          await _saveProfile(url, AuthMode.jwt);
-        case LoginNeedsTwoFactor(:final challenge):
-          if (!ref.mounted) return;
-          state = state.copyWith(busy: false, twoFactor: challenge);
-          _armTwoFactorExpiry();
-          // An account whose only factor is e-mail has nothing to type until a
-          // code has been mailed, so asking the user to press "send" first is a
-          // step that can only go one way. With more than one method the choice
-          // is theirs — mailing a code they weren't going to use would be spam
-          // against a 3-per-15-minutes server limit.
-          if (challenge.methods.singleOrNull == TwoFactorMethod.email) {
-            await sendTwoFactorEmailCode();
-          }
-      }
+      await _finishLogin(url, result);
     } on AppApiException catch (e) {
       _failed(e, action: 'setup.connect_login');
+    }
+  }
+
+  /// Fetches the authorization URL for [providerId] so the screen can open it
+  /// in a WebView. Returns `null` when the request fails (error stored in
+  /// [state]).
+  Future<Uri?> startOidcAuthorize(int providerId) async {
+    final url = state.baseUrl;
+    if (url == null) return null;
+    state = state.copyWith(busy: true, error: null);
+    try {
+      final authorizeUrl = await ref
+          .read(authServiceProvider)
+          .fetchOidcAuthorizeUrl(url, providerId);
+      if (!ref.mounted) return null;
+      state = state.copyWith(busy: false, error: null);
+      return authorizeUrl;
+    } on AppApiException catch (e) {
+      _failed(e, action: 'setup.oidc_sign_in');
+      return null;
+    }
+  }
+
+  /// Finishes an OIDC sign-in by trading the single-use callback token for a
+  /// long-lived session JWT (`remember_me: true`), or enters 2FA when required.
+  Future<void> completeOidcLogin(String oidcToken) async {
+    final url = state.baseUrl;
+    if (url == null) return;
+    state = state.copyWith(busy: true, error: null);
+    try {
+      final result = await ref
+          .read(authServiceProvider)
+          .exchangeOidcToken(baseUrl: url, oidcToken: oidcToken);
+      await _finishLogin(url, result);
+    } on AppApiException catch (e) {
+      recordActionFailure(e, action: 'setup.oidc_sign_in', shown: ref.mounted);
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        busy: false,
+        error: e.code == AppErrorCode.invalidCredentials
+            ? SetupErrorCode.oidcFailed
+            : e,
+      );
+    }
+  }
+
+  /// Records a callback redirect that carried `?oidc_error=…`.
+  void reportOidcError() {
+    state = state.copyWith(busy: false, error: SetupErrorCode.oidcFailed);
+  }
+
+  Future<void> _finishLogin(String url, LoginResult result) async {
+    switch (result) {
+      case LoginCompleted(:final user):
+        if (!ref.mounted) return;
+        _adopt(user);
+        await _saveProfile(url, AuthMode.jwt);
+      case LoginNeedsTwoFactor(:final challenge):
+        if (!ref.mounted) return;
+        state = state.copyWith(busy: false, twoFactor: challenge);
+        _armTwoFactorExpiry();
+        // An account whose only factor is e-mail has nothing to type until a
+        // code has been mailed, so asking the user to press "send" first is a
+        // step that can only go one way. With more than one method the choice
+        // is theirs — mailing a code they weren't going to use would be spam
+        // against a 3-per-15-minutes server limit.
+        if (challenge.methods.singleOrNull == TwoFactorMethod.email) {
+          await sendTwoFactorEmailCode();
+        }
     }
   }
 

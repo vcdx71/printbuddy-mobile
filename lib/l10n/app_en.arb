@@ -9502,5 +9502,22 @@
   "editPrinterImageRemoved": "Printer image removed",
   "editPrinterImageTooLarge": "Image is too large (10 MB maximum)",
   "editPrinterImagePickFailed": "Could not open the image picker",
-  "editPrinterImageErrType": "Unsupported image type"
+  "editPrinterImageErrType": "Unsupported image type",
+  "oidcSignInWith": "Sign in with {provider}",
+  "@oidcSignInWith": {
+    "description": "Button and title for signing in with an OpenID Connect identity provider",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "oidcOrDivider": "or",
+  "@oidcOrDivider": {
+    "description": "Divider label between single sign-on buttons and API key/password sign-in"
+  },
+  "errOidcSignInFailed": "Single sign-on failed — try again.",
+  "@errOidcSignInFailed": {
+    "description": "Error shown when an OpenID Connect sign-in returns an error or an expired exchange token"
+  }
 }
