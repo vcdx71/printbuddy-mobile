@@ -1,0 +1,255 @@
+name: Release
+
+# Builds signed Android phone (`mobile`) and Wear OS (`wear`) release APKs,
+# runs format/analyze/log-coverage/tests and watch APK hygiene checks, and
+# publishes a GitHub Release with SHA-256 checksums.
+#
+# Versioning: CalVer `YYYY.M.N` (e.g. `2026.12.1`).
+#   - Tag trigger: push `vYYYY.M.N` (e.g. `v2026.12.1`)
+#   - Manual trigger: Actions -> Release -> Run workflow (leave `version` empty
+#     to auto-increment `YYYY.M.N` for the current month and bump `pubspec.yaml`)
+
+on:
+  push:
+    tags:
+      - 'v[0-9][0-9][0-9][0-9].*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version YYYY.M.N (leave blank for next YYYY.M.N)'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark GitHub Release as prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve CalVer version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            RAW="${GITHUB_REF_NAME#v}"
+            VERSION="$(python3 tool/calver.py normalize "$RAW")"
+            SHOULD_BUMP="false"
+          else
+            INPUT_VER="${{ inputs.version }}"
+            if [ -n "$INPUT_VER" ]; then
+              VERSION="$(python3 tool/calver.py normalize "$INPUT_VER")"
+            else
+              VERSION="$(python3 tool/calver.py next)"
+            fi
+            SHOULD_BUMP="true"
+          fi
+          CODE="$(python3 tool/calver.py code "$VERSION")"
+          WEAR_CODE="$(python3 tool/calver.py wear-code "$VERSION")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "wear_code=$WEAR_CODE" >> "$GITHUB_OUTPUT"
+          echo "should_bump=$SHOULD_BUMP" >> "$GITHUB_OUTPUT"
+          echo "Release: v$VERSION (mobile versionCode=$CODE, wear versionCode=$WEAR_CODE)"
+
+      - name: Verify or bump pubspec.yaml
+        id: target
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          EXPECTED="version: ${VERSION}+${CODE}"
+          CURRENT="$(grep '^version: ' pubspec.yaml)"
+          if [ "$CURRENT" != "$EXPECTED" ]; then
+            if [ "${{ steps.ver.outputs.should_bump }}" = "true" ] && [ "${GITHUB_REF_TYPE:-}" = "branch" ]; then
+              sed -i "s/^version: .*/${EXPECTED}/" pubspec.yaml
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add pubspec.yaml
+              git commit -m "chore: bump version to ${VERSION}"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+            else
+              echo "pubspec.yaml has '${CURRENT}', expected '${EXPECTED}' for tag v${VERSION}" >&2
+              exit 1
+            fi
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Dart dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Format, analyze, and log coverage
+        run: |
+          dart format --output=none --set-exit-if-changed lib test tool
+          flutter analyze
+          dart run app_guards:log_coverage
+
+      - name: Run unit and widget test suite
+        run: |
+          mapfile -t files < <(find test -name '*_test.dart' -not -path 'test/a11y/*' | sort)
+          flutter test --concurrency=4 -r failures-only "${files[@]}"
+
+      - name: Configure release signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PW" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PW" ]; then
+            echo "Missing ANDROID_KEYSTORE_* repository secrets — refusing to publish an unsigned/debug-signed release." >&2
+            exit 1
+          fi
+          JKS_PATH="$RUNNER_TEMP/printbuddy-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$JKS_PATH"
+          chmod 600 "$JKS_PATH"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s\n' \
+            "$STORE_PW" "$KEY_PW" "$KEY_ALIAS" "$JKS_PATH" > android/key.properties
+          chmod 600 android/key.properties
+
+      - name: Build mobile release APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          flutter build apk --release --flavor mobile \
+            --build-name="${{ steps.ver.outputs.version }}" \
+            --build-number="${{ steps.ver.outputs.code }}"
+          cp build/app/outputs/flutter-apk/app-mobile-release.apk \
+            "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
+
+      - name: Clean build outputs between flavors
+        run: rm -rf build/app .dart_tool/flutter_build
+
+      - name: Build wear release APK
+        run: |
+          set -euo pipefail
+          flutter build apk --release --flavor wear \
+            --target lib/wear/main_wear.dart \
+            --build-name="${{ steps.ver.outputs.version }}" \
+            --build-number="${{ steps.ver.outputs.code }}"
+          cp build/app/outputs/flutter-apk/app-wear-release.apk \
+            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk"
+
+      - name: Verify watch APK assets, AOT reachability, and manifest
+        run: |
+          python3 tool/check_wear_apk.py \
+            "dist/printbuddy-wear-v${{ steps.ver.outputs.version }}.apk" \
+            --mobile "dist/printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk"
+
+      - name: Verify release signatures and APK metadata
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          WEAR_CODE="${{ steps.ver.outputs.wear_code }}"
+          BUILD_TOOLS="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          APKSIGNER="${BUILD_TOOLS}/apksigner"
+          AAPT2="${BUILD_TOOLS}/aapt2"
+          for apk in "dist/printbuddy-mobile-v${VERSION}.apk" "dist/printbuddy-wear-v${VERSION}.apk"; do
+            certs="$("$APKSIGNER" verify --print-certs "$apk")"
+            echo "=== ${apk} ==="
+            echo "$certs"
+            if grep -q "CN=Android Debug" <<<"$certs"; then
+              echo "Refusing to release debug-signed APK: ${apk}" >&2
+              exit 1
+            fi
+          done
+          mobile_pkg="$("$AAPT2" dump badging "dist/printbuddy-mobile-v${VERSION}.apk" | awk 'NR==1')"
+          wear_pkg="$("$AAPT2" dump badging "dist/printbuddy-wear-v${VERSION}.apk" | awk 'NR==1')"
+          echo "mobile: $mobile_pkg"
+          echo "wear:   $wear_pkg"
+          grep -qF "name='tech.printbuddy.mobile'" <<<"$mobile_pkg"
+          grep -qF "versionCode='${CODE}'" <<<"$mobile_pkg"
+          grep -qF "versionName='${VERSION}'" <<<"$mobile_pkg"
+          grep -qF "name='tech.printbuddy.mobile'" <<<"$wear_pkg"
+          grep -qF "versionCode='${WEAR_CODE}'" <<<"$wear_pkg"
+          grep -qF "versionName='${VERSION}'" <<<"$wear_pkg"
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum "printbuddy-mobile-v${{ steps.ver.outputs.version }}.apk" \
+            "printbuddy-wear-v${{ steps.ver.outputs.version }}.apk" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Cleanup signing secrets
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/printbuddy-release.jks"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          VERSION="${{ steps.ver.outputs.version }}"
+          CODE="${{ steps.ver.outputs.code }}"
+          WEAR_CODE="${{ steps.ver.outputs.wear_code }}"
+          TARGET_SHA="${{ steps.target.outputs.sha }}"
+          MOBILE_APK="dist/printbuddy-mobile-v${VERSION}.apk"
+          WEAR_APK="dist/printbuddy-wear-v${VERSION}.apk"
+          SUMS="dist/SHA256SUMS.txt"
+
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "### Artifacts"
+            echo "- **Android Phone (\`mobile\`)**: \`printbuddy-mobile-v${VERSION}.apk\` (\`versionCode\` \`${CODE}\`)"
+            echo "- **Wear OS (\`wear\`)**: \`printbuddy-wear-v${VERSION}.apk\` (\`versionCode\` \`${WEAR_CODE}\`)"
+            echo "- **Package ID**: \`tech.printbuddy.mobile\` (installs side-by-side with Bambuddy Mobile)"
+            echo ""
+            echo "### SHA-256"
+            echo '```'
+            cat "$SUMS"
+            echo '```'
+          } > "$NOTES_FILE"
+
+          PRE_FLAG=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            PRE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MOBILE_APK" "$WEAR_APK" "$SUMS" --clobber
+          else
+            gh release create "$TAG" "$MOBILE_APK" "$WEAR_APK" "$SUMS" \
+              --target "$TARGET_SHA" \
+              --title "Printbuddy Mobile ${VERSION}" \
+              --generate-notes \
+              --notes "$(cat "$NOTES_FILE")" \
+              $PRE_FLAG
+          fi

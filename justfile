@@ -571,18 +571,12 @@ release-start ver base='origin/dev':
 # wear sits a billion up because 1_001_300_000 is already published and cannot
 # be moved down. That leaves 300 M..1_000 M and 1_022 M..2_100 M (Play's
 # ceiling) empty — room for 17 more bands beyond the one reserved above.
+# CalVer `YYYY.M.N` versionCode (`tool/calver.py`):
+#   mobile: ((year * 100 + month) * 100 + seq) * 10  (e.g. 2026.12.1 -> 202612010)
+#   wear:   mobile + 1_000_000_000                   (e.g. 2026.12.1 -> 1202612010)
 [no-exit-message]
 _version-code ver:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    ver={{ quote(ver) }}
-    if ! grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$ver"; then
-        echo "Version must be X.Y.Z, got '$ver'." >&2
-        exit 1
-    fi
-    IFS=. read -r major minor patch <<<"$ver"
-    # 10# so a padded `08` is decimal eight and not an octal error.
-    echo $(( (10#$major * 10000 + 10#$minor * 100 + 10#$patch) * 20 + 2000000 ))
+    python3 tool/calver.py code {{ quote(ver) }}
 
 # Idempotent: safe to re-run after a partially-completed `ship` — it skips the
 # edit/commit when the version is already bumped, so the pipeline can resume.

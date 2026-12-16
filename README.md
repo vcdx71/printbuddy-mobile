@@ -47,6 +47,13 @@ In addition to full multi-provider printer monitoring, controls, queue/slicing, 
 
 Enter `demo-printbuddy` as the server address (or use **Try the demo** on setup) to explore the app offline against an in-process Printbuddy demo server (credentials: `demo` / `demo1234`).
 
+## Releases & installation
+
+Pre-built signed Android phone (`printbuddy-mobile-v*.apk`) and Wear OS (`printbuddy-wear-v*.apk`) APKs are published on [GitHub Releases](https://github.com/vcdx71/printbuddy-mobile/releases) using CalVer (`YYYY.M.N`, e.g. `2026.12.1`) with SHA-256 checksums (`SHA256SUMS.txt`).
+
+- **Obtainium:** Add `https://github.com/vcdx71/printbuddy-mobile` and filter APKs by `printbuddy-mobile-.*\.apk$` (phone) or `printbuddy-wear-.*\.apk$` (Wear OS).
+- **Automated release pipeline:** [.github/workflows/release.yml](.github/workflows/release.yml) runs `dart format`, `flutter analyze`, `app_guards:log_coverage`, unit/widget tests, watch APK hygiene checks (`tool/check_wear_apk.py`), release signature and `versionCode` verification, and publishes the GitHub Release either on a `vYYYY.M.N` tag push or via **Actions → Release → Run workflow** (auto-incrementing `YYYY.M.N` when left blank).
+
 ## Building from source
 
 Requires [Flutter](https://docs.flutter.dev/get-started/install) (`3.50.3+`), Android SDK (compileSdk 36), and Java 17+ (JDK 21 recommended for AGP 9.3 release lint).
