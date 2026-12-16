@@ -105,7 +105,7 @@ class _WearSetupScreenState extends ConsumerState<WearSetupScreen>
           // brings the scroll back to the top when the screen swaps.
           resetKey: offer != null ? 'offer' : 'handoff',
           children: [
-            const WearHeader('Bambuddy'),
+            const WearHeader('Printbuddy'),
             const SizedBox(height: WearSpace.titleToContent),
             if (offer case final offer?)
               ..._offerSection(l10n, offer)

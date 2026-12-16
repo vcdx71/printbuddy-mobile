@@ -5,16 +5,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/dash_theme.dart';
 import '../../l10n/app_localizations.dart';
-import '../news/news_providers.dart';
 import 'announcements_providers.dart';
-import 'app_update.dart';
 
-/// Unread entries of every source: the server's, the app's own update and the
-/// DoYouHost news.
+/// Unread entries of the server's announcements inbox.
 int watchUnreadCount(WidgetRef ref) =>
-    (ref.watch(announcementsProvider).value?.unreadCount ?? 0) +
-    (ref.watch(appUpdateProvider).unread ? 1 : 0) +
-    ref.watch(newsUnreadCountProvider);
+    ref.watch(announcementsProvider).value?.unreadCount ?? 0;
 
 const announcementsRoute = '/announcements';
 

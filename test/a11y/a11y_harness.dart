@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:app_report_ui/app_report_ui.dart';
 import 'package:bambuddy_mobile/core/app_context.dart';
 import 'package:bambuddy_mobile/core/demo/demo_backend.dart';
 import 'package:bambuddy_mobile/core/settings/appearance_prefs.dart';
@@ -101,7 +100,6 @@ Future<void> a11yPump(
       locale: Locale(language),
       localizationsDelegates: [
         AppLocalizations.delegate,
-        ReportLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,

@@ -128,7 +128,7 @@ void main() {
         'https://evil.net/makerworld.com/models/1',
         'https://makerworld.com@evil.net/models/1',
         'javascript:alert(1)//makerworld.com/models/1',
-        'bambuddy://widget?action=scan',
+        'printbuddy://widget?action=scan',
         'makerworld.com/models/1',
         'https://[::1',
       ]) {
@@ -217,18 +217,18 @@ void main() {
     test('open sends the label and the colours as ARGB', () async {
       expect(
         await const MakerWorldBrowser().open(
-          button: 'Import to Bambuddy',
-          accent: const Color(0xFF5FE08A),
-          onAccent: const Color(0xFF0A0C08),
-          bar: const Color(0xFF10130E),
+          button: 'Import to Printbuddy',
+          accent: const Color(0xFF00D8EC),
+          onAccent: const Color(0xFF061217),
+          bar: const Color(0xFF0E141A),
         ),
         isTrue,
       );
       expect(calls.single.arguments, {
-        'button': 'Import to Bambuddy',
-        'accent': 0xFF5FE08A,
-        'onAccent': 0xFF0A0C08,
-        'bar': 0xFF10130E,
+        'button': 'Import to Printbuddy',
+        'accent': 0xFF00D8EC,
+        'onAccent': 0xFF061217,
+        'bar': 0xFF0E141A,
       });
     });
 

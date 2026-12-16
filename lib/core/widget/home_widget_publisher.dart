@@ -44,7 +44,7 @@ class WidgetPublishKey with ValueEquality {
 }
 
 /// Publishes the state of one selected printer to the native home screen widget
-/// (`BambuddyWidgetProvider`). Fed from TWO sources: the UI provider in the foreground
+/// (`PrintbuddyWidgetProvider`). Fed from TWO sources: the UI provider in the foreground
 /// ([printerStatusesProvider]) and the background isolate (foreground service). Both call
 /// [publish] on every fresh frame — `home_widget` writes data to shared SharedPreferences
 /// and updates the widget.
@@ -56,7 +56,7 @@ class WidgetPublishKey with ValueEquality {
 class HomeWidgetPublisher {
   /// Name of the [AppWidgetProvider] class on the Android side (package inferred from
   /// applicationId). `home_widget` uses it for `updateWidget`.
-  static const String _androidProvider = 'BambuddyWidgetProvider';
+  static const String _androidProvider = 'PrintbuddyWidgetProvider';
 
   /// Last published key — static, so naturally per-isolate (foreground UI and
   /// background service each have their own Dart heap and never share this).

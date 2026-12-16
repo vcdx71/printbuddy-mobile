@@ -91,16 +91,16 @@ FORBIDDEN_COMPONENTS = [
     "com.google.android.play.core.common.PlayCoreDialogWrapperActivity",
     "com.pravera.flutter_foreground_task.service.ForegroundService",
     "com.pravera.flutter_foreground_task.service.RebootReceiver",
-    "page.codeberg.morganmlgman.bambuddy_mobile.BambuddyWidgetProvider",
-    "page.codeberg.morganmlgman.bambuddy_mobile.BambuddyMultiWidgetProvider",
-    "page.codeberg.morganmlgman.bambuddy_mobile.wear.WearRelayListenerService",
-    "page.codeberg.morganmlgman.bambuddy_mobile.AlarmActivity",
-    "page.codeberg.morganmlgman.bambuddy_mobile.AlarmStopReceiver",
+    "tech.printbuddy.mobile.PrintbuddyWidgetProvider",
+    "tech.printbuddy.mobile.PrintbuddyMultiWidgetProvider",
+    "tech.printbuddy.mobile.wear.WearRelayListenerService",
+    "tech.printbuddy.mobile.AlarmActivity",
+    "tech.printbuddy.mobile.AlarmStopReceiver",
 ]
 
 # What still has to be there, so "stripped everything" is not a pass.
 REQUIRED_COMPONENTS = [
-    "page.codeberg.morganmlgman.bambuddy_mobile.MainActivity",
+    "tech.printbuddy.mobile.MainActivity",
 ]
 
 # Printable ASCII runs, the way `strings(1)` finds them — used to ask the Dart

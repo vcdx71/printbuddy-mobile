@@ -52,7 +52,7 @@ void main() {
     sync = FakeWatchConfigSync();
     PackageInfo.setMockInitialValues(
       appName: 'bambuddy',
-      packageName: 'page.codeberg.morganmlgman.bambuddy_mobile',
+      packageName: 'tech.printbuddy.mobile',
       version: '0.14.0',
       buildNumber: '2028000',
       buildSignature: '',

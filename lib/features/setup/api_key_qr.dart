@@ -38,7 +38,12 @@ ScannedApiKeyConfig? parseScannedApiKey(String raw) {
     ]);
     if (key != null) {
       return ScannedApiKeyConfig(
-        baseUrl: _firstParam(uri, const ['url', 'base_url', 'baseUrl']),
+        baseUrl: _firstParam(uri, const [
+          'url',
+          'base_url',
+          'baseUrl',
+          'server',
+        ]),
         apiKey: key,
       );
     }

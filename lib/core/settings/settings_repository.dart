@@ -54,9 +54,6 @@ class SettingsRepository {
   static const _printerCardLayoutKey = 'printer_card_layout';
   static const _compactAmsPrintersKey = 'compact_ams_printers';
   static const _wallKeepAwakeKey = 'wall_keep_screen_awake';
-  static const _newsEnabledKey = 'news_enabled';
-  static const _usageStatsKey = 'usage_stats';
-  static const _newsReadKey = 'news_read_ids';
   static const _wallPanelExpandedKey = 'wall_panel_expanded';
   static const _wallLiveCameraKey = 'wall_live_camera';
   static const _sliceOnlyOnlineKey = 'slice_only_online_printers';
@@ -419,28 +416,6 @@ class SettingsRepository {
 
   Future<void> saveDashboardView(Map<String, dynamic> view) =>
       _saveJson(_dashboardViewKey, view);
-
-  /// Whether the app reads the DoYouHost news feed. On until the user says
-  /// otherwise: off means no request to that host at all.
-  bool loadNewsEnabled() => _prefs.getBool(_newsEnabledKey) ?? true;
-
-  Future<void> saveNewsEnabled(bool on) => _prefs.setBool(_newsEnabledKey, on);
-
-  /// The usage-statistics consent and the days not yet sent, as the one JSON
-  /// string `app_usage` keeps. Absent until the user is asked.
-  String? loadUsageStats() => _prefs.getString(_usageStatsKey);
-
-  Future<void> saveUsageStats(String json) =>
-      _prefs.setString(_usageStatsKey, json);
-
-  /// The ids of the news posts the user has opened. Kept here and not on a
-  /// server: the feed is the same for everyone and knows nobody.
-  Set<String> loadNewsRead() => {
-    ..._prefs.getStringList(_newsReadKey) ?? const <String>[],
-  };
-
-  Future<void> saveNewsRead(Set<String> ids) =>
-      _prefs.setStringList(_newsReadKey, ids.toList()..sort());
 
   bool loadWallKeepAwake() => _prefs.getBool(_wallKeepAwakeKey) ?? true;
 

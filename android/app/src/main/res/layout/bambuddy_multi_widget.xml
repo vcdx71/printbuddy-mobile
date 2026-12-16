@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Multi-printer widget (resizable). Design 2026-07: near-black card, mint
      accent, Manrope + JetBrains Mono. Two mutually-exclusive containers toggled
-     by width in BambuddyMultiWidgetProvider:
+     by width in PrintbuddyMultiWidgetProvider:
        - widget_multi_wide    : header + up to 3 printer rows + "+N more"
        - widget_multi_compact : 2x2 summary (gauge with printing count + tallies)
      RemoteViews has no <View>/<Space>, so spacers are empty weighted TextViews. -->

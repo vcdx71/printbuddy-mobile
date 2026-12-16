@@ -1,5 +1,5 @@
 name: bambuddy_mobile
-description: "Native Android app for bambuddy, the self-hosted Bambu Lab printer manager."
+description: "Native Android and Wear OS app for Printbuddy, the self-hosted 3D printer manager."
 publish_to: 'none'
 
 version: 0.18.1+2036020
@@ -29,64 +29,26 @@ dependencies:
       url: https://github.com/DoYouHost/app-shared.git
       ref: v0.16.4
       path: packages/app_report_client
-  # The recording session, the log record and the probes, shared with
-  # lubelogger-mobile. Same repository, same pinning rule as above, and the
-  # same ref `app_report_ui` names for its own copy.
+  # The recording session, the log record and the probes.
   app_diagnostics:
     git:
       url: https://github.com/DoYouHost/app-shared.git
       ref: v0.16.4
       path: packages/app_diagnostics
-  # The report screens — the guided flow, the recording bar and the review —
-  # shared with lubelogger-mobile.
-  app_report_ui:
-    git:
-      url: https://github.com/DoYouHost/app-shared.git
-      ref: v0.16.4
-      path: packages/app_report_ui
   # The design system and the widgets that name themselves in the diagnostic
-  # log, shared with lubelogger-mobile. `dash_kit` re-exports `dash_ui`, so this
-  # is the only one named here; it pins `dash_ui` at the ref `app_report_ui`
-  # names for its own copy.
+  # log. `dash_kit` re-exports `dash_ui`.
   dash_kit:
     git:
       url: https://github.com/DoYouHost/app-shared.git
       ref: v0.16.4
       path: packages/dash_kit
   # JSON coercion, user-typed numbers, the demo adapter, the server address and
-  # the request-failure classification, shared with lubelogger-mobile.
+  # the request-failure classification.
   app_util:
     git:
       url: https://github.com/DoYouHost/app-shared.git
       ref: v0.16.4
       path: packages/app_util
-  # Google Play's flexible in-app update (phone only), shared with
-  # lubelogger-mobile.
-  app_update:
-    git:
-      url: https://github.com/DoYouHost/app-shared.git
-      ref: v0.16.4
-      path: packages/app_update
-  # The signed news feed of news.doyouhost.dev (the check of both signatures, the
-  # targeting, the fetch from several hosts) and the cards and screens around it,
-  # shared with lubelogger-mobile.
-  app_news_core:
-    git:
-      url: https://github.com/DoYouHost/app-shared.git
-      ref: v0.16.4
-      path: packages/app_news_core
-  app_news_ui:
-    git:
-      url: https://github.com/DoYouHost/app-shared.git
-      ref: v0.16.4
-      path: packages/app_news_ui
-  # Opt-in, anonymous usage counts sent to a self-hosted Aptabase, shared with
-  # lubelogger-mobile. Its ref moves with the others (see dependency-upgrades.md).
-  app_usage:
-    git:
-      url: https://github.com/DoYouHost/app-shared.git
-      ref: v0.16.4
-      path: packages/app_usage
   clock: ^1.1.2
   collection: ^1.19.0
   # SHA-256 of the demo's news files, so the real digest check runs on them.
@@ -233,7 +195,7 @@ flutter_launcher_icons:
   ios: false
   image_path: "assets/icon/icon.png"
   min_sdk_android: 24
-  adaptive_icon_background: "#0E1512"
+  adaptive_icon_background: "#121820"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
   # Android 13+ tints this layer to the wallpaper palette. The simple B, not the
   # full mark: only the alpha silhouette is used, and the spool, leaves and
@@ -241,6 +203,6 @@ flutter_launcher_icons:
   adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
 
 patrol:
-  app_name: Bambuddy
+  app_name: Printbuddy
   android:
-    package_name: page.codeberg.morganmlgman.bambuddy_mobile
+    package_name: tech.printbuddy.mobile

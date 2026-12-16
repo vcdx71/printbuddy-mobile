@@ -263,7 +263,7 @@
   "ctrlMoveZUp": "Up",
   "ctrlMoveZDown": "Down",
   "ctrlMoveZUnknownDirection": "This printer's Z direction depends on the server version, which could not be confirmed, so Z moves are turned off here. Update the server or reopen this panel once it is reachable.",
-  "ctrlMoveZNoModel": "This printer has no model set in Bambuddy, so the app cannot tell whether Z moves the plate or the toolhead, and Z moves are turned off here. Set the printer's model in Bambuddy to use them.",
+  "ctrlMoveZNoModel": "This printer has no model set in Printbuddy, so the app cannot tell whether Z moves the plate or the toolhead, and Z moves are turned off here. Set the printer's model in Printbuddy to use them.",
   "ctrlMoveExtrude": "Extrude",
   "ctrlMoveRetract": "Retract",
   "ctrlMoveLength": "Length",
@@ -493,20 +493,34 @@
   "@queueColorSubstitution": {
     "description": "One line on a queue or history row: a slot printed from a spool of another colour than the file asked for. Colours are names, or hex codes when two names would be alike.",
     "placeholders": {
-      "slot": {"type": "int"},
-      "got": {"type": "String"},
-      "wanted": {"type": "String"}
+      "slot": {
+        "type": "int"
+      },
+      "got": {
+        "type": "String"
+      },
+      "wanted": {
+        "type": "String"
+      }
     }
   },
   "queueColorSubstitutionSlots": "{count, plural, one{{count} slot} other{{count} slots}}",
   "@queueColorSubstitutionSlots": {
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "queueColorSubstitutionTitle": "Printed in another colour",
   "queueColorSubstitutionWhy": "No spool in the file's colour was loaded, or the slot was picked by hand.",
   "queueColorSubstitutionSlot": "Slot {slot}",
   "@queueColorSubstitutionSlot": {
-    "placeholders": {"slot": {"type": "int"}}
+    "placeholders": {
+      "slot": {
+        "type": "int"
+      }
+    }
   },
   "queueColorSubstitutionPrinted": "Printed in",
   "queueColorSubstitutionWanted": "File asks for",
@@ -846,7 +860,7 @@
   "timelapseShare": "Share",
   "timelapseSaved": "Saved to the gallery",
   "timelapseSaveFailed": "Couldn't save the video",
-  "timelapseSaveDenied": "Bambuddy needs permission to write to the gallery on this Android version.",
+  "timelapseSaveDenied": "Printbuddy needs permission to write to the gallery on this Android version.",
   "timelapseEdit": "Edit",
   "timelapseEditSave": "Save",
   "timelapseEditTitle": "Edit timelapse",
@@ -916,17 +930,17 @@
   "gcodeFeatureIroning": "Ironing",
   "gcodeFeaturePrimeTower": "Prime tower",
   "archiveNo3mfTitle": "Some recent prints archived without their thumbnails",
-  "archiveNo3mfBody": "The slicer didn't leave the .gcode.3mf on the printer's card, so Bambuddy couldn't pull the thumbnail or the slicer metadata. Usually \"Store sent files on external storage\" is off in the slicer's Device tab.",
+  "archiveNo3mfBody": "The slicer didn't leave the .gcode.3mf on the printer's card, so Printbuddy couldn't pull the thumbnail or the slicer metadata. Usually \"Store sent files on external storage\" is off in the slicer's Device tab.",
   "@archiveNo3mfBody": {
     "description": "Banner on the archive screen for the original cause: the slicer setting. The quoted string is a Bambu Studio / OrcaSlicer label and stays in English in every locale, because that is what the slicer shows."
   },
   "archiveNo3mfTitleInternal": "Some recent prints stayed on the printer's internal storage",
-  "archiveNo3mfBodyInternal": "Bambu Studio put the sliced file on the printer's internal storage instead of the card, so there was nothing to read over FTP. On H2-series and P2S the Print button always does that — switching the slicer setting on changes nothing. Those prints are still archived with their name and timing, just without a thumbnail or slicer metadata. For complete archives, start the print from Bambuddy or slice in OrcaSlicer — either way with a card or stick in the printer.",
+  "archiveNo3mfBodyInternal": "Bambu Studio put the sliced file on the printer's internal storage instead of the card, so there was nothing to read over FTP. On H2-series and P2S the Print button always does that — switching the slicer setting on changes nothing. Those prints are still archived with their name and timing, just without a thumbnail or slicer metadata. For complete archives, start the print from Printbuddy or slice in OrcaSlicer — either way with a card or stick in the printer.",
   "@archiveNo3mfBodyInternal": {
     "description": "Same banner for the H2-series / P2S case (#2780), where the slicer setting is already on and the advice above would be wrong."
   },
   "archiveNo3mfTitleNoStorage": "Some recent prints couldn't be archived — no storage in the printer",
-  "archiveNo3mfBodyNoStorage": "The printer reports no card or stick in its slot, so the sliced file had nowhere to land and Bambuddy had nothing to read. Insert one and the next print archives in full.",
+  "archiveNo3mfBodyNoStorage": "The printer reports no card or stick in its slot, so the sliced file had nowhere to land and Printbuddy had nothing to read. Insert one and the next print archives in full.",
   "archiveNo3mfDocs": "See install step 4",
   "archiveNo3mfDocsWhy": "Why this happens",
   "archiveNo3mfDismiss": "Dismiss this notice",
@@ -1175,7 +1189,7 @@
   "amsSlotConfigColourCatalogue": "Catalogue colours",
   "amsSlotReset": "Clear slot",
   "amsSlotResetConfirmTitle": "Clear this slot?",
-  "amsSlotResetConfirmMessage": "The printer forgets the filament configured here, and bambuddy forgets which preset it was.",
+  "amsSlotResetConfirmMessage": "The printer forgets the filament configured here, and Printbuddy forgets which preset it was.",
   "amsSlotResetStarted": "Clearing the slot…",
   "extruderLeft": "Left extruder",
   "extruderRight": "Right extruder",
@@ -1319,7 +1333,7 @@
     }
   },
   "connectToServer": "Connect to server",
-  "serverAddressLabel": "bambuddy server address",
+  "serverAddressLabel": "Printbuddy server address",
   "serverAddressHint": "e.g. 192.168.1.10:8000",
   "serverAddressHelper": "Remote access: use HTTPS via a reverse proxy",
   "testConnection": "Test connection",
@@ -1358,7 +1372,11 @@
   "tryDemo": "Try the demo",
   "customCaTrusted": "Trusted CA: {name}",
   "@customCaTrusted": {
-    "placeholders": {"name": {"type": "String"}}
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "customCaRemove": "Remove CA certificate",
   "certificateImport": "Import certificate",
@@ -1367,7 +1385,11 @@
   "customCaPickFailed": "Could not open the file",
   "clientCertInUse": "Client certificate: {name}",
   "@clientCertInUse": {
-    "placeholders": {"name": {"type": "String"}}
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "clientCertRemove": "Remove client certificate",
   "clientCertWrongPassword": "Wrong certificate password",
@@ -1417,7 +1439,7 @@
   "errClientCertRefused": "The server needs a valid client certificate",
   "errConnection": "Connection error",
   "errMalformedResponse": "Malformed server response",
-  "errNotBambuddy": "This address is not a Bambuddy-compatible server — check the port and remove any path after it.",
+  "errNotBambuddy": "This address is not a Printbuddy-compatible server — check the port and remove any path after it.",
   "errInvalidCredentials": "Invalid username or password",
   "errTwoFactorUnsupported": "Account requires 2FA — not supported in this version. Use an API key (Settings → API Keys on the server).",
   "errTwoFactorCodeRejected": "Wrong code — check it and try again.",
@@ -1612,12 +1634,20 @@
   "alarmWindowTo": "To",
   "alarmRingFor": "Rings for {minutes} min",
   "@alarmRingFor": {
-    "placeholders": {"minutes": {"type": "int"}}
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
   },
   "alarmRingForDesc": "Then it stops on its own",
   "alarmMinutes": "{minutes} min",
   "@alarmMinutes": {
-    "placeholders": {"minutes": {"type": "int"}}
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
   },
   "alarmStop": "Stop",
   "alarmTest": "Test alarm",
@@ -1634,7 +1664,11 @@
   "alarmExcludePrinterDesc": "This printer never rings the alarm",
   "alarmExcludedWithLocation": "Excluded with {location}",
   "@alarmExcludedWithLocation": {
-    "placeholders": {"location": {"type": "String"}}
+    "placeholders": {
+      "location": {
+        "type": "String"
+      }
+    }
   },
   "notifThresholdsHeader": "Thresholds",
   "notifEvtStarted": "Print started",
@@ -1819,13 +1853,13 @@
   "hmsActionStopDrying": "Stop drying",
   "hmsActionDisablePurification": "Disable purification",
   "batteryOptTitle": "Reliable background notifications",
-  "batteryOptBody": "To keep print notifications working when the app is in the background, allow Bambuddy to run without battery restrictions. On Samsung phones this is essential.",
+  "batteryOptBody": "To keep print notifications working when the app is in the background, allow Printbuddy to run without battery restrictions. On Samsung phones this is essential.",
   "batteryOptAllow": "Open settings",
   "batteryOptLater": "Later",
   "batteryOptMenu": "Background notifications",
   "notificationsReady": "Notifications are all set",
   "notificationsBlocked": "Notifications are off — enable them in system settings",
-  "bgServiceTitle": "Bambuddy",
+  "bgServiceTitle": "Printbuddy",
   "bgServiceText": "Monitoring printers",
   "wearOngoingChannel": "Print progress",
   "@wearOngoingChannel": {
@@ -2343,7 +2377,7 @@
   "inventoryLabelsPrintAll": "Print labels for all",
   "inventoryClimateTitle": "Storage conditions",
   "inventoryClimateTitleAlerting": "Storage conditions: outside the alert range",
-  "inventoryClimateSource": "The server reads these from Home Assistant. Sensors are bound to a location in Bambuddy's web interface.",
+  "inventoryClimateSource": "The server reads these from Home Assistant. Sensors are bound to a location in Printbuddy's web interface.",
   "inventoryClimateNoReading": "no reading",
   "inventoryClimateReading": "{name}: {value}",
   "@inventoryClimateReading": {
@@ -2848,7 +2882,7 @@
   "statsPrintTimeOfDay": "Print time of day",
   "aboutMenu": "About",
   "aboutTitle": "About",
-  "aboutTagline": "Native Android client for bambuddy — a self-hosted Bambu Lab printer manager.",
+  "aboutTagline": "Native Android client for Printbuddy — a self-hosted 3D printer manager.",
   "appVersionLabel": "App {version}",
   "@appVersionLabel": {
     "description": "This app's own build, shown directly above the server's on all three screens that name a version (drawer footer, About, watch settings). Deliberately the same wording in all three and deliberately paired with serverVersionLabel: two lines that answer the same question should not be phrased as if they answered different ones.",
@@ -2872,7 +2906,7 @@
     "description": "Shown in place of the server version when the server does not answer the version route — an older build, or one that is unreachable right now."
   },
   "aboutLicenseHeader": "License",
-  "aboutLicenseBody": "Bambuddy is free software released under the GNU Affero General Public License v3.0 (AGPL-3.0). You may use, study, share and modify it; if you run a modified version as a network service, you must offer its source to its users.",
+  "aboutLicenseBody": "Printbuddy is free software released under the GNU Affero General Public License v3.0 (AGPL-3.0). You may use, study, share and modify it; if you run a modified version as a network service, you must offer its source to its users.",
   "aboutViewLicense": "Read the AGPL-3.0 license",
   "aboutSourceHeader": "Source code",
   "aboutSourceBody": "The full source is available on GitHub.",
@@ -3168,7 +3202,7 @@
   "@mfConnectionTitle": {
     "description": "Manyfold tab: connectionTitle"
   },
-  "mfConnectionHelp": "In Manyfold, open Settings → API and create an application with the scopes “public” and “read”. Enter its client ID and secret here. Bambuddy sees the models the application's owner can see.",
+  "mfConnectionHelp": "In Manyfold, open Settings → API and create an application with the scopes “public” and “read”. Enter its client ID and secret here. Printbuddy sees the models the application's owner can see.",
   "@mfConnectionHelp": {
     "description": "Manyfold tab: connectionHelp"
   },
@@ -3204,7 +3238,7 @@
   "@mfSaved": {
     "description": "Snackbar after the Manyfold connection was stored"
   },
-  "mfTestOk": "Connected. Models Bambuddy can see: {count}",
+  "mfTestOk": "Connected. Models Printbuddy can see: {count}",
   "@mfTestOk": {
     "description": "Manyfold tab: testOk",
     "placeholders": {
@@ -3221,7 +3255,7 @@
   "@mfDisconnectTitle": {
     "description": "Manyfold tab: disconnectTitle"
   },
-  "mfDisconnectBody": "Bambuddy forgets the Manyfold URL, client ID and secret. Files you imported stay in your library.",
+  "mfDisconnectBody": "Printbuddy forgets the Manyfold URL, client ID and secret. Files you imported stay in your library.",
   "@mfDisconnectBody": {
     "description": "Manyfold tab: disconnectBody"
   },
@@ -3320,7 +3354,7 @@
   "@mfShowInLibrary": {
     "description": "Manyfold tab: showInLibrary"
   },
-  "mfNotImportable": "Bambuddy can't slice or print this type",
+  "mfNotImportable": "Printbuddy can't slice or print this type",
   "@mfNotImportable": {
     "description": "Manyfold tab: notImportable"
   },
@@ -3460,7 +3494,7 @@
   "@mfErrRateLimited": {
     "description": "Manyfold tab: error text for server code manyfold_rate_limited"
   },
-  "mfErrUnreachable": "Bambuddy can't reach Manyfold. Check the URL and that Manyfold is running.",
+  "mfErrUnreachable": "Printbuddy can't reach Manyfold. Check the URL and that Manyfold is running.",
   "@mfErrUnreachable": {
     "description": "Manyfold tab: error text for server code manyfold_unreachable"
   },
@@ -4151,7 +4185,7 @@
   "pipelineEligibilityAdvisory": "Worth a look before you start.",
   "pipelineIssuePrinterNotSet": "This pipeline has no target printer.",
   "pipelineIssuePrinterNotFound": "The target printer no longer exists.",
-  "pipelineIssuePrinterDisabled": "The target printer is switched off in bambuddy.",
+  "pipelineIssuePrinterDisabled": "The target printer is switched off in Printbuddy.",
   "pipelineIssuePrinterOffline": "The target printer is offline.",
   "pipelineIssueFilamentType": "Wrong filament type loaded.",
   "pipelineIssueFilamentColor": "The loaded filament is a different colour.",
@@ -4617,7 +4651,7 @@
   "wearAuthKey": "Key",
   "wearAuthLogin": "Login",
   "wearSetupPhoneTitle": "Set up from your phone",
-  "wearSetupPhoneBody": "Open Bambuddy on your paired phone — the watch takes the server and sign-in from it.",
+  "wearSetupPhoneBody": "Open Printbuddy on your paired phone — the watch takes the server and sign-in from it.",
   "wearSetupPhoneCheck": "Check again",
   "wearSetupPhoneEmpty": "Nothing from the phone yet.",
   "wearPhoneAppMissing": "Not on your phone yet?",
@@ -5282,7 +5316,7 @@
   "appSettingsTitle": "App settings",
   "appearanceTitle": "Appearance",
   "appearanceAccent": "Accent colour",
-  "appearanceAccentBambuddy": "Bambuddy green",
+  "appearanceAccentBambuddy": "Printbuddy cyan",
   "appearanceAccentSystem": "System (Material You)",
   "appearanceAccentBlue": "Blue",
   "appearanceAccentPurple": "Purple",
@@ -5637,7 +5671,7 @@
   "@queueSettingsOutcomeExternalTitle": {
     "description": "Server setting confirm_outcome_external_prints: also ask about prints bambuddy did not start"
   },
-  "queueSettingsOutcomeExternalDesc": "A print started on the printer, in Bambu Studio or in Bambu Handy that Bambuddy archives gets the outcome question too.",
+  "queueSettingsOutcomeExternalDesc": "A print started on the printer, in Bambu Studio or in Bambu Handy that Printbuddy archives gets the outcome question too.",
   "@queueSettingsOutcomeExternalDesc": {
     "description": "Explains confirm_outcome_external_prints"
   },
@@ -6385,7 +6419,7 @@
   "@queueHistoryKeptForOrder": {
     "description": "After removing a queue history item the server kept, cancelled, because its batch order can only re-queue the plate from it."
   },
-  "queueBillingUseWeb": "Billing is on for this server, so every print job needs a cost center, which this action cannot set. Open the job in the app to choose one, or use Bambuddy in a browser.",
+  "queueBillingUseWeb": "Billing is on for this server, so every print job needs a cost center, which this action cannot set. Open the job in the app to choose one, or use Printbuddy in a browser.",
   "@queueBillingUseWeb": {
     "description": "In place of the server refusal on a start, or a bulk add, of a job without a cost center, and where the app cannot choose one."
   },
@@ -6781,7 +6815,7 @@
   "@financeWithdrawDone": {
     "description": "Snack after a withdrawal."
   },
-  "queueBillingCostCentersRefused": "Billing is on for this server, so every print job needs a cost center, but this account cannot list its cost centers in the app. Queue, edit and start this job in Bambuddy in a browser.",
+  "queueBillingCostCentersRefused": "Billing is on for this server, so every print job needs a cost center, but this account cannot list its cost centers in the app. Queue, edit and start this job in Printbuddy in a browser.",
   "@queueBillingCostCentersRefused": {
     "description": "Shown on the print-job form when billing is on and this session may not list its cost centers (an API key on a server before maziggy/bambuddy #3256), so none can be picked."
   },
@@ -7076,7 +7110,7 @@
   },
   "announcementsNew": "New",
   "announcementsReadMore": "Read more",
-  "announcementsSource": "Bambuddy entries come from its maintainers, fetched from GitHub.",
+  "announcementsSource": "Printbuddy entries come from its maintainers, fetched from GitHub.",
   "announcementLevelInfo": "Info",
   "announcementLevelImportant": "Important",
   "announcementLevelCritical": "Critical",
@@ -7289,7 +7323,7 @@
   "@archiveRunsEmpty": {
     "description": "Archive sheet: the file has no logged print"
   },
-  "archiveRunsBeforeLog": "Printed before Bambuddy logged each print: {status}.",
+  "archiveRunsBeforeLog": "Printed before Printbuddy logged each print: {status}.",
   "@archiveRunsBeforeLog": {
     "description": "Archive sheet: the archive's one print predates per-print logging; status is the archive's outcome",
     "placeholders": {
@@ -8164,7 +8198,7 @@
   "@mwOrPaste": {
     "description": "Line above the model link field, under the Browse MakerWorld button"
   },
-  "mwImportToBambuddy": "Import to Bambuddy",
+  "mwImportToBambuddy": "Import to Printbuddy",
   "@mwImportToBambuddy": {
     "description": "Button under the MakerWorld page in the browser tab; returns to the app with the model on screen"
   },
@@ -8842,7 +8876,7 @@
   "threedfpUpgrade": "Get API access",
   "threedfpDisconnect": "Disconnect",
   "threedfpDisconnected": "Disconnected from 3D Filament Profiles",
-  "threedfpDeviceInstruction": "Open 3D Filament Profiles, check that it shows this code, and approve. Bambuddy connects as soon as you do.",
+  "threedfpDeviceInstruction": "Open 3D Filament Profiles, check that it shows this code, and approve. Printbuddy connects as soon as you do.",
   "threedfpDeviceOpen": "Open 3D Filament Profiles",
   "threedfpDeviceWaiting": "Waiting for approval… (code expires in {time})",
   "@threedfpDeviceWaiting": {
@@ -9245,7 +9279,7 @@
   "usageNotSentNames": "Names of printers, files and filaments",
   "usageNotSentSecrets": "Server address, passwords and keys",
   "usageNotSentDevice": "Phone model",
-  "usageSentServer": "Version of your bambuddy server, numbers only",
+  "usageSentServer": "Version of your Printbuddy server, numbers only",
   "usageServerNote": "Counted with Aptabase, open-source software, on the developer's own server.",
   "addPrinterType": "Printer type",
   "addPrinterHost": "Host name or IP address",
@@ -9322,5 +9356,5 @@
     }
   },
   "demoServerTitle": "Demo server",
-  "demoServerBody": "Which server should the demo play? A Printbuddy shows only what that fork has."
+  "demoServerBody": "Which server should the demo play?"
 }

@@ -8,13 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// because a wrong one is silent: the report still sends, into the wrong
 /// repository or under a schema the relay throws away.
 void main() {
-  test('the app names itself in the relay path, not just in the payload', () {
-    // One relay serves several applications and decides which repository a
-    // report reaches from this prefix. A trailing slash would break both paths.
-    expect(relayBaseUrl, 'https://app-relay.morganmlg.com/bambuddy');
-    expect(relayBaseUrl, isNot(endsWith('/')));
-  });
-
   test('the schema sent is the schema the log is written with', () {
     // The number sent and the number in the log are the same constant. If this
     // fails, the relay is being told a schema the log does not follow — and

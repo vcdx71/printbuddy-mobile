@@ -5,7 +5,7 @@ import '../models/printer_status.dart';
 import 'widget_status.dart';
 
 /// Publishes the whole fleet to the native multi-printer widget
-/// ([BambuddyMultiWidgetProvider]). Fed from the same two sources as
+/// ([PrintbuddyMultiWidgetProvider]). Fed from the same two sources as
 /// [HomeWidgetPublisher] (foreground provider + background isolate): both call
 /// [publish] on every fresh frame. All labels are localized here — the native
 /// side only maps status keys to colors and lays views out.
@@ -13,7 +13,7 @@ import 'widget_status.dart';
 /// Writes into the shared `home_widget` store under a `multi_` namespace, so it
 /// never clashes with the single-printer widget's keys.
 class MultiWidgetPublisher {
-  static const String _androidProvider = 'BambuddyMultiWidgetProvider';
+  static const String _androidProvider = 'PrintbuddyMultiWidgetProvider';
 
   /// How many printer rows the list layout renders (must match MAX_ROWS in Kotlin).
   static const int _maxRows = 3;

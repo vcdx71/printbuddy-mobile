@@ -42,17 +42,17 @@ void main() {
     // Dart.
     await expectLater(
       HomeWidget.updateWidget(
-        androidName: 'BambuddyWidgetProvider',
+        androidName: 'PrintbuddyWidgetProvider',
         qualifiedAndroidName:
-            'page.codeberg.morganmlgman.bambuddy_mobile.BambuddyWidgetProvider',
+            'tech.printbuddy.mobile.PrintbuddyWidgetProvider',
       ),
       completion(isTrue),
     );
     await expectLater(
       HomeWidget.updateWidget(
-        androidName: 'BambuddyMultiWidgetProvider',
+        androidName: 'PrintbuddyMultiWidgetProvider',
         qualifiedAndroidName:
-            'page.codeberg.morganmlgman.bambuddy_mobile.BambuddyMultiWidgetProvider',
+            'tech.printbuddy.mobile.PrintbuddyMultiWidgetProvider',
       ),
       completion(isTrue),
     );

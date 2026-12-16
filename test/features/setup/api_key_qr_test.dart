@@ -82,6 +82,14 @@ void main() {
       expect(cfg?.baseUrl, 'https://x');
     });
 
+    test('Printbuddy pair QR with server parameter round-trips', () {
+      final cfg = parseScannedApiKey(
+        'printbuddy://pair?server=https%3A%2F%2Fpb.example.com&key=pb_secret',
+      );
+      expect(cfg?.baseUrl, 'https://pb.example.com');
+      expect(cfg?.apiKey, 'pb_secret');
+    });
+
     test('a payload with no key at all is refused, url or not', () {
       expect(
         parseScannedApiKey('bambuddy://config?v=1&url=https%3A%2F%2Fx'),

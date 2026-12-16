@@ -1,5 +1,4 @@
 import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:app_usage/app_usage.dart' show UsageActionTracker;
 import 'package:app_util/app_util.dart';
 import 'package:dio/dio.dart';
 
@@ -9,7 +8,6 @@ import '../demo/demo_backend.dart';
 import '../demo/demo_upload_adapter.dart';
 import '../diagnostics/report_config.dart';
 import '../settings/server_profile.dart';
-import '../usage/usage_stats.dart';
 import 'api_exceptions.dart';
 import 'edge_access_probe.dart';
 
@@ -39,17 +37,6 @@ Dio createBareDio() {
         // After the probes, so an answer that is a Cloudflare sign-in page is still
         // logged and still counts as the server being reachable.
         ..interceptors.add(EdgeAccessProbe());
-  // Only where `main` ran: another isolate has no reporter and counts nothing.
-  final usage = UsageStats.reporter;
-  if (usage != null) {
-    dio.interceptors.add(
-      UsageActionTracker(
-        usage,
-        ignore: usageIgnoredPaths,
-        valueAfter: usageValueWords,
-      ),
-    );
-  }
   return dio;
 }
 

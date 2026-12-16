@@ -26,7 +26,7 @@ on hardware. "Try the demo" on the sign-in screen asks which of the two servers 
 
 ## Distribution
 
-- **[Google Play](https://play.google.com/store/apps/details?id=page.codeberg.morganmlgman.bambuddy_mobile)** *(testing — early access)*
+- **[Google Play](https://play.google.com/store/apps/details?id=tech.printbuddy.mobile)** *(testing — early access)*
 - **GitHub Releases** (for [Obtainium](https://github.com/ImranR98/Obtainium)) — [repository releases](https://github.com/DoYouHost/bambuddy-mobile/releases); phone and watch ship as separate APKs (`app-mobile` / `app-wear`) in one release
 - **Dev builds** — GitHub *prereleases* tagged `vX.Y.Z-dev.N`, built from a single commit between two releases (`just ship-dev`). Obtainium hides prereleases by default; turn on "Include prereleases" to follow the dev channel. They install over the stable build and a later stable installs over them; they never go to Play.
 - **Project page:** https://doyouhost.github.io/bambuddy-mobile/

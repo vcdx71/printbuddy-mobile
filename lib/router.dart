@@ -3,11 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:app_usage/app_usage.dart' show UsageRouteTracker;
-import 'package:app_report_ui/app_report_ui.dart';
-import 'core/usage/usage_providers.dart' show usageReporterProvider;
 import 'features/announcements/announcements_screen.dart';
-import 'features/news/news_screens.dart';
 import 'features/links/external_links_screen.dart';
 import 'features/about/about_screen.dart';
 import 'features/admin/admin_screen.dart';
@@ -107,14 +103,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     hasProfile: hasProfile,
   );
   probe.watch(router);
-  // Which screens are used, once the user has agreed; a no-op until then.
-  final usage = UsageRouteTracker(ref.watch(usageReporterProvider))
-    ..watch(router);
   // "Change server" (profile set→null→set) rebuilds a new GoRouter — dispose
   // the old one so its listeners don't leak.
   ref.onDispose(() {
     probe.unwatch();
-    usage.unwatch();
     router.dispose();
   });
   return router;
@@ -132,11 +124,7 @@ GoRouter buildAppRouter({
     observers: [ModalObserver()],
     initialLocation: initialLocation,
     redirect: (context, state) {
-      // The bug report stays reachable without a profile: a setup that fails is
-      // exactly what someone needs to report, and the recorder runs fine with no
-      // server — the header simply carries no fingerprint.
-      const openWithoutProfile = {'/setup', bugReportRoute};
-      if (!hasProfile && !openWithoutProfile.contains(state.matchedLocation)) {
+      if (!hasProfile && state.matchedLocation != '/setup') {
         return '/setup';
       }
       return null;
@@ -217,10 +205,6 @@ GoRouter buildAppRouter({
         builder: (_, _) => const MaintenanceSettingsScreen(),
       ),
 
-      // Bug report — full screen outside shell (pushed from drawer, and from
-      // the recording bar when a session is finished elsewhere).
-      GoRoute(path: bugReportRoute, builder: (_, _) => const BugReportScreen()),
-
       // Wall mode — outside the shell, so it covers the navigation bar. Pushed
       // from the dashboard, which has to stay mounted under it (WallScreen).
       GoRoute(path: '/wall', builder: (_, _) => const WallScreen()),
@@ -238,19 +222,6 @@ GoRouter buildAppRouter({
       GoRoute(
         path: '/announcements',
         builder: (_, _) => const AnnouncementsScreen(),
-      ),
-      // A post of the DoYouHost news channel, and a video of it.
-      GoRoute(
-        path: '$newsPostRoute/:id',
-        builder: (_, state) =>
-            NewsPostScreen(id: state.pathParameters['id'] ?? ''),
-      ),
-      GoRoute(
-        path: '$newsPostRoute/:id/video',
-        builder: (_, state) => NewsVideoScreen(
-          id: state.pathParameters['id'] ?? '',
-          path: state.uri.queryParameters['path'] ?? '',
-        ),
       ),
 
       // The server's sidebar links — full screen outside shell (pushed from drawer).

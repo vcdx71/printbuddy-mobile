@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import '../../core/printers/printer_bucket.dart';
 import '../announcements/announcements_widgets.dart';
-import '../announcements/app_update.dart';
 import 'package:app_util/app_util.dart';
 import 'dart:async';
 
@@ -12,7 +11,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/ws_client.dart';
 import '../../core/auth/auth_headers.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:app_report_ui/app_report_ui.dart' show bugReportRoute;
 import '../../core/format/duration_format.dart';
 import '../../core/models/current_user.dart' show Permissions;
 import '../../core/models/external_link.dart' show externalLinksBadgeTotal;
@@ -22,7 +20,6 @@ import '../../core/notifications/battery_optimization.dart';
 import '../../core/settings/sign_in_reason.dart';
 import '../../data/printers_repository.dart';
 import '../../l10n/app_localizations.dart';
-import '../usage/usage_prompt.dart';
 import '../../l10n/error_messages.dart';
 import '../links/external_links_providers.dart';
 import '../links/external_links_screen.dart' show ExternalLinkBadge;
@@ -118,8 +115,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       // asking about.
       await _maybeRunTour();
       if (mounted) await _maybeOnboardNotifications();
-      // After the permission prompt, so the two never stack on a first run.
-      if (mounted) await askForUsageStats(context, ref);
     } catch (error, stack) {
       // Reported as an uncaught error at once, as the unawaited call would
       // have, rather than let out: the warning below is the one thing that
@@ -532,7 +527,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         body: Column(
           children: [
             const EdgeSessionBanner(),
-            const AppUpdateReadyBanner(),
             if (state.stale)
               ConnectionBanner(message: l10n.serverUnreachableStale)
             // WS resuming connection, but polling still provides fresh data —
@@ -956,7 +950,7 @@ class _AppDrawer extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Bambuddy',
+                                  'Printbuddy',
                                   style: t.display.copyWith(
                                     letterSpacing: DashTracking.label,
                                   ),
@@ -1114,9 +1108,7 @@ class _AppDrawer extends ConsumerWidget {
                     endIndent: DashSpace.gutter,
                     height: DashSpace.lg,
                   ),
-                  // Neither belongs to the tour's demo: one would sign the tour
-                  // out of it, the other would record a report about it.
-                  if (!inTour) ...[
+                  if (!inTour)
                     _DrawerTile(
                       icon: Icons.swap_horiz_rounded,
                       label: l10n.changeServer,
@@ -1126,16 +1118,6 @@ class _AppDrawer extends ConsumerWidget {
                       },
                       id: 'drawer.change_server',
                     ),
-                    _DrawerTile(
-                      icon: Icons.bug_report_outlined,
-                      label: l10n.bugReportMenu,
-                      onTap: () {
-                        Navigator.pop(context);
-                        context.push(bugReportRoute);
-                      },
-                      id: 'drawer.bug_report',
-                    ),
-                  ],
                   _DrawerTile(
                     icon: Icons.info_outline_rounded,
                     label: l10n.aboutMenu,

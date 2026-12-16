@@ -2,13 +2,12 @@ import 'package:dash_kit/dash_kit.dart';
 import 'package:material_ui/material_ui.dart';
 export 'package:dash_kit/dash_kit.dart';
 
-/// Bambuddy's accent in the shared design system. `brand_contrast_test.dart`
-/// holds it to `dashContrastAudit`; the light ink is the HCT tone of the old
-/// `#18733D` that also clears the accent's own wash (dash_ui v0.14.2).
+/// Printbuddy's accent in the shared design system. `brand_contrast_test.dart`
+/// holds it to `dashContrastAudit`.
 const bambuddyBrand = DashBrand(
-  dark: DashAccent(fill: Color(0xFF5FE08A), ink: Color(0xFF5FE08A)),
-  light: DashAccent(fill: Color(0xFF34C46E), ink: Color(0xFF15713B)),
-  onAccent: Color(0xFF0A0C08),
+  dark: DashAccent(fill: Color(0xFF00D8EC), ink: Color(0xFF3BE6F7)),
+  light: DashAccent(fill: Color(0xFF0097A7), ink: Color(0xFF005B68)),
+  onAccent: Color(0xFF061217),
 );
 
 /// The accent under the name the screens were written with.

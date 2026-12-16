@@ -71,8 +71,8 @@
          here because no route intercepts the pop (no PopScope in lib/) — Flutter
          registers the callback itself and keeps handling back as before. -->
     <application
-        android:label="Bambuddy"
-        android:name=".BambuddyApplication"
+        android:label="Printbuddy"
+        android:name=".PrintbuddyApplication"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">
@@ -105,7 +105,7 @@
              keeps the drawable through resource shrinking, which the
              notification plugin's by-name lookup alone would not. -->
         <meta-data
-            android:name="page.codeberg.morganmlgman.bambuddy_mobile.NOTIFICATION_ICON"
+            android:name="tech.printbuddy.mobile.NOTIFICATION_ICON"
             android:resource="@drawable/ic_stat_notify" />
         <!-- flutter_foreground_task's foreground service — hosts a separate Dart
              isolate that keeps the WebSocket open and posts print notifications
@@ -160,7 +160,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:launchMode="singleInstance"
-            android:taskAffinity="page.codeberg.morganmlgman.bambuddy_mobile.alarm"
+            android:taskAffinity="tech.printbuddy.mobile.alarm"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <receiver
             android:name=".AlarmStopReceiver"
@@ -169,7 +169,7 @@
         <!-- Home screen widget: selected printer status + a filament scan
              shortcut. Pushed by the app (home_widget), not on a period. -->
         <receiver
-            android:name=".BambuddyWidgetProvider"
+            android:name=".PrintbuddyWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -182,7 +182,7 @@
         <!-- Multi-printer home screen widget: all printers at a glance. Same
              app-pushed update mechanism (home_widget), separate provider/layout. -->
         <receiver
-            android:name=".BambuddyMultiWidgetProvider"
+            android:name=".PrintbuddyMultiWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

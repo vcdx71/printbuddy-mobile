@@ -574,7 +574,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get ctrlMoveZNoModel =>
-      'Tato tiskárna nemá v Bambuddy nastavený model. Aplikace proto neví, zda osa Z pohybuje podložkou, nebo tiskovou hlavou, a pohyby osy Z jsou vypnuté. Pro jejich použití nastavte model tiskárny v Bambuddy.';
+      'Tato tiskárna nemá v Printbuddy nastavený model. Aplikace proto neví, zda osa Z pohybuje podložkou, nebo tiskovou hlavou, a pohyby osy Z jsou vypnuté. Pro jejich použití nastavte model tiskárny v Printbuddy.';
 
   @override
   String get ctrlMoveExtrude => 'Vytlačit';
@@ -1284,7 +1284,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get archiveFilamentUnsupported =>
-      'Tento server zatím neukládá ručně zadanou hmotnost filamentu. Aktualizujte bambuddy.';
+      'Tento server zatím neukládá ručně zadanou hmotnost filamentu. Aktualizujte Printbuddy.';
 
   @override
   String get archiveHasTimelapse => 'Má časosběr';
@@ -1336,7 +1336,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get timelapseSaveDenied =>
-      'Na této verzi Androidu potřebuje Bambuddy oprávnění k zápisu do galerie.';
+      'Na této verzi Androidu potřebuje Printbuddy oprávnění k zápisu do galerie.';
 
   @override
   String get timelapseEdit => 'Upravit';
@@ -1457,7 +1457,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get archiveNo3mfBody =>
-      'Slicer neuložil soubor .gcode.3mf na kartu tiskárny, takže Bambuddy nemohl získat náhled ani metadata sliceru. Obvykle je na kartě Zařízení ve sliceru vypnutá volba „Store sent files on external storage“.';
+      'Slicer neuložil soubor .gcode.3mf na kartu tiskárny, takže Printbuddy nemohl získat náhled ani metadata sliceru. Obvykle je na kartě Zařízení ve sliceru vypnutá volba „Store sent files on external storage“.';
 
   @override
   String get archiveNo3mfTitleInternal =>
@@ -1465,7 +1465,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get archiveNo3mfBodyInternal =>
-      'Bambu Studio uložilo naslicovaný soubor do interního úložiště tiskárny místo na kartu, takže přes FTP nebylo co načíst. U řady H2 a P2S to tlačítko Tisk provede vždy – zapnutí volby ve sliceru nic nezmění. Tyto tisky se přesto archivují s názvem a časovými údaji, ale bez náhledu a metadat sliceru. Pro úplný archiv spouštějte tisk z Bambuddy nebo slicujte v OrcaSliceru. V obou případech musí být v tiskárně karta nebo USB disk.';
+      'Bambu Studio uložilo naslicovaný soubor do interního úložiště tiskárny místo na kartu, takže přes FTP nebylo co načíst. U řady H2 a P2S to tlačítko Tisk provede vždy – zapnutí volby ve sliceru nic nezmění. Tyto tisky se přesto archivují s názvem a časovými údaji, ale bez náhledu a metadat sliceru. Pro úplný archiv spouštějte tisk z Printbuddy nebo slicujte v OrcaSliceru. V obou případech musí být v tiskárně karta nebo USB disk.';
 
   @override
   String get archiveNo3mfTitleNoStorage =>
@@ -1473,7 +1473,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get archiveNo3mfBodyNoStorage =>
-      'Tiskárna nehlásí vloženou kartu ani USB disk. Naslicovaný soubor proto nebylo kam uložit a Bambuddy neměl co načíst. Vložte úložiště a příští tisk se zaarchivuje celý.';
+      'Tiskárna nehlásí vloženou kartu ani USB disk. Naslicovaný soubor proto nebylo kam uložit a Printbuddy neměl co načíst. Vložte úložiště a příští tisk se zaarchivuje celý.';
 
   @override
   String get archiveNo3mfDocs => 'Zobrazit 4. krok instalace';
@@ -1826,7 +1826,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get amsSlotResetConfirmMessage =>
-      'Tiskárna zapomene nastavený filament a bambuddy zapomene přiřazenou předvolbu.';
+      'Tiskárna zapomene nastavený filament a Printbuddy zapomene přiřazenou předvolbu.';
 
   @override
   String get amsSlotResetStarted => 'Mazání slotu…';
@@ -2014,7 +2014,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get connectToServer => 'Připojit k serveru';
 
   @override
-  String get serverAddressLabel => 'Adresa serveru bambuddy';
+  String get serverAddressLabel => 'Adresa serveru Printbuddy';
 
   @override
   String get serverAddressHint => 'např. 192.168.1.10:8000';
@@ -2246,7 +2246,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get errNotBambuddy =>
-      'Na této adrese není server Bambuddy. Zkontrolujte port a odstraňte cestu za ním.';
+      'Na této adrese není server Printbuddy. Zkontrolujte port a odstraňte cestu za ním.';
 
   @override
   String get errInvalidCredentials => 'Nesprávné uživatelské jméno nebo heslo';
@@ -2804,7 +2804,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get batteryOptBody =>
-      'Aby oznámení o tisku fungovala i na pozadí, povolte Bambuddy běh bez omezení baterie. Na telefonech Samsung je to nezbytné.';
+      'Aby oznámení o tisku fungovala i na pozadí, povolte Printbuddy běh bez omezení baterie. Na telefonech Samsung je to nezbytné.';
 
   @override
   String get batteryOptAllow => 'Otevřít nastavení';
@@ -2823,7 +2823,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Oznámení jsou vypnutá – povolte je v nastavení systému';
 
   @override
-  String get bgServiceTitle => 'Bambuddy';
+  String get bgServiceTitle => 'Printbuddy';
 
   @override
   String get bgServiceText => 'Sledování tiskáren';
@@ -3571,7 +3571,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get inventoryBulkEditUnsupported =>
-      'Tento server je pro hromadné úpravy příliš starý. Aktualizujte bambuddy nebo upravujte cívky jednotlivě.';
+      'Tento server je pro hromadné úpravy příliš starý. Aktualizujte Printbuddy nebo upravujte cívky jednotlivě.';
 
   @override
   String get inventoryBulkEditConfirmSuppliers =>
@@ -3598,7 +3598,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get inventoryClimateSource =>
-      'Server tyto údaje čte z Home Assistant. Senzory se přiřazují k umístění ve webovém rozhraní Bambuddy.';
+      'Server tyto údaje čte z Home Assistant. Senzory se přiřazují k umístění ve webovém rozhraní Printbuddy.';
 
   @override
   String get inventoryClimateNoReading => 'bez měření';
@@ -4300,7 +4300,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get aboutTagline =>
-      'Nativní klient pro Android k bambuddy – správci tiskáren Bambu Lab na vlastním serveru.';
+      'Nativní klient pro Android k Printbuddy – správci tiskáren Bambu Lab na vlastním serveru.';
 
   @override
   String appVersionLabel(String version) {
@@ -4320,7 +4320,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get aboutLicenseBody =>
-      'Bambuddy je svobodný software vydaný pod licencí GNU Affero General Public License v3.0 (AGPL-3.0). Můžete ho používat, zkoumat, sdílet a upravovat. Pokud upravenou verzi provozujete jako síťovou službu, musíte jejím uživatelům nabídnout zdrojový kód.';
+      'Printbuddy je svobodný software vydaný pod licencí GNU Affero General Public License v3.0 (AGPL-3.0). Můžete ho používat, zkoumat, sdílet a upravovat. Pokud upravenou verzi provozujete jako síťovou službu, musíte jejím uživatelům nabídnout zdrojový kód.';
 
   @override
   String get aboutViewLicense => 'Přečíst licenci AGPL-3.0';
@@ -4819,7 +4819,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get mfConnectionHelp =>
-      'V Manyfold otevřete Nastavení → API a vytvořte aplikaci s rozsahy „public“ a „read“. Sem zadejte její ID klienta a tajný klíč. Bambuddy uvidí modely dostupné vlastníkovi aplikace.';
+      'V Manyfold otevřete Nastavení → API a vytvořte aplikaci s rozsahy „public“ a „read“. Sem zadejte její ID klienta a tajný klíč. Printbuddy uvidí modely dostupné vlastníkovi aplikace.';
 
   @override
   String get mfUrl => 'URL Manyfold';
@@ -4847,7 +4847,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String mfTestOk(int count) {
-    return 'Připojeno. Modely dostupné pro Bambuddy: $count';
+    return 'Připojeno. Modely dostupné pro Printbuddy: $count';
   }
 
   @override
@@ -4858,7 +4858,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get mfDisconnectBody =>
-      'Bambuddy zapomene URL Manyfold, ID klienta a tajný klíč. Importované soubory zůstanou v knihovně.';
+      'Printbuddy zapomene URL Manyfold, ID klienta a tajný klíč. Importované soubory zůstanou v knihovně.';
 
   @override
   String get mfDisconnected => 'Manyfold odpojen';
@@ -4928,7 +4928,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get mfNotImportable =>
-      'Bambuddy tento typ neumí slicovat ani tisknout';
+      'Printbuddy tento typ neumí slicovat ani tisknout';
 
   @override
   String get mfSelectAll => 'Vybrat vše';
@@ -5011,7 +5011,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get mfErrUnreachable =>
-      'Bambuddy se nemůže spojit s Manyfold. Zkontrolujte URL a ověřte, že Manyfold běží.';
+      'Printbuddy se nemůže spojit s Manyfold. Zkontrolujte URL a ověřte, že Manyfold běží.';
 
   @override
   String get mfErrForbidden =>
@@ -6139,7 +6139,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get pipelineIssuePrinterDisabled =>
-      'Cílová tiskárna je v bambuddy vypnutá.';
+      'Cílová tiskárna je v Printbuddy vypnutá.';
 
   @override
   String get pipelineIssuePrinterOffline => 'Cílová tiskárna je odpojená.';
@@ -6522,7 +6522,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get plateClearNeedsOnline =>
-      'Tento server uvolní podložku pouze u připojené tiskárny. Pro použití u vypnuté tiskárny aktualizujte bambuddy.';
+      'Tento server uvolní podložku pouze u připojené tiskárny. Pro použití u vypnuté tiskárny aktualizujte Printbuddy.';
 
   @override
   String get pfmTitle => 'Správce souborů';
@@ -6724,7 +6724,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get wearSetupPhoneBody =>
-      'Otevřete Bambuddy na spárovaném telefonu. Hodinky z něj převezmou server a přihlášení.';
+      'Otevřete Printbuddy na spárovaném telefonu. Hodinky z něj převezmou server a přihlášení.';
 
   @override
   String get wearSetupPhoneCheck => 'Zkontrolovat znovu';
@@ -8059,7 +8059,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get appearanceAccent => 'Barva zvýraznění';
 
   @override
-  String get appearanceAccentBambuddy => 'Zelená Bambuddy';
+  String get appearanceAccentBambuddy => 'Azurová Printbuddy';
 
   @override
   String get appearanceAccentSystem => 'Systémová (Material You)';
@@ -8487,7 +8487,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get outcomeUnsupported =>
-      'Server hodnocení neuložil. Pro zaznamenávání výsledků tisku aktualizujte bambuddy.';
+      'Server hodnocení neuložil. Pro zaznamenávání výsledků tisku aktualizujte Printbuddy.';
 
   @override
   String get queueOptConfirmOutcome => 'Zeptat se na výsledek';
@@ -8513,7 +8513,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get queueSettingsOutcomeExternalDesc =>
-      'Otázku na výsledek dostane i tisk spuštěný na tiskárně, v Bambu Studio nebo Bambu Handy, který Bambuddy zaarchivuje.';
+      'Otázku na výsledek dostane i tisk spuštěný na tiskárně, v Bambu Studio nebo Bambu Handy, který Printbuddy zaarchivuje.';
 
   @override
   String get queueSettingsOutcomePlateClearTitle =>
@@ -9200,7 +9200,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get queueBillingUseWeb =>
-      'Na serveru je zapnuté účtování, proto každá tisková úloha potřebuje nákladové středisko. Tato akce ho neumí nastavit. Otevřete úlohu v aplikaci a vyberte ho nebo použijte Bambuddy v prohlížeči.';
+      'Na serveru je zapnuté účtování, proto každá tisková úloha potřebuje nákladové středisko. Tato akce ho neumí nastavit. Otevřete úlohu v aplikaci a vyberte ho nebo použijte Printbuddy v prohlížeči.';
 
   @override
   String get financeMenu => 'Finance';
@@ -9497,7 +9497,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get queueBillingCostCentersRefused =>
-      'Na serveru je zapnuté účtování, proto každá tisková úloha potřebuje nákladové středisko. Tento účet ale neumí načíst svá střediska v aplikaci. Úlohu zařaďte, upravte a spusťte v Bambuddy v prohlížeči.';
+      'Na serveru je zapnuté účtování, proto každá tisková úloha potřebuje nákladové středisko. Tento účet ale neumí načíst svá střediska v aplikaci. Úlohu zařaďte, upravte a spusťte v Printbuddy v prohlížeči.';
 
   @override
   String get queueBillingNoCostCenter =>
@@ -9944,7 +9944,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get announcementsSource =>
-      'Zprávy Bambuddy pocházejí od jeho správců a načítají se z GitHubu.';
+      'Zprávy Printbuddy pocházejí od jeho správců a načítají se z GitHubu.';
 
   @override
   String get announcementLevelInfo => 'Informace';
@@ -10133,7 +10133,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String archiveRunsBeforeLog(String status) {
-    return 'Vytištěno před zavedením záznamu jednotlivých tisků v Bambuddy: $status.';
+    return 'Vytištěno před zavedením záznamu jednotlivých tisků v Printbuddy: $status.';
   }
 
   @override
@@ -11084,7 +11084,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get mwOrPaste => 'Nebo vložte odkaz na model';
 
   @override
-  String get mwImportToBambuddy => 'Importovat do Bambuddy';
+  String get mwImportToBambuddy => 'Importovat do Printbuddy';
 
   @override
   String get mwSelectedOnMakerworld => 'Vybráno na MakerWorld';
@@ -11770,7 +11770,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get threedfpDeviceInstruction =>
-      'Otevřete 3D Filament Profiles, ověřte zobrazení tohoto kódu a schvalte připojení. Bambuddy se poté připojí.';
+      'Otevřete 3D Filament Profiles, ověřte zobrazení tohoto kódu a schvalte připojení. Printbuddy se poté připojí.';
 
   @override
   String get threedfpDeviceOpen => 'Otevřít 3D Filament Profiles';
@@ -12375,7 +12375,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get usageNotSentDevice => 'Model telefonu';
 
   @override
-  String get usageSentServer => 'Verze vašeho serveru bambuddy, pouze čísla';
+  String get usageSentServer => 'Verze vašeho serveru Printbuddy, pouze čísla';
 
   @override
   String get usageServerNote =>

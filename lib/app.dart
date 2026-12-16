@@ -5,7 +5,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:home_widget/home_widget.dart';
-import 'package:app_report_ui/app_report_ui.dart';
 
 import 'core/format/system_clock_sync.dart';
 import 'core/notifications/background_api.dart';
@@ -16,7 +15,6 @@ import 'core/models/current_user.dart';
 import 'core/theme/appearance_providers.dart';
 import 'core/watch/watch_push.dart';
 import 'core/theme/dash_theme.dart';
-import 'core/usage/usage_providers.dart';
 import 'features/archive/outcome_sheet.dart';
 import 'features/dashboard/background_handover.dart';
 import 'features/dashboard/controls_providers.dart';
@@ -34,7 +32,6 @@ import 'router.dart';
 /// flutter_localizations, whose Material strings material_ui widgets do not find.
 const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   AppLocalizations.delegate,
-  ReportLocalizations.delegate,
   ...GlobalMaterialLocalizations.delegates,
 ];
 
@@ -86,9 +83,6 @@ class _BambuddyAppState extends ConsumerState<BambuddyApp> {
     // Stops a service left over from the last launch, then takes the watch
     // relay and the finish-photo hunt, and follows pause and resume from here.
     ref.read(backgroundHandoverProvider).start();
-    // Starts the tap probe and the day's flush if the user agreed to usage
-    // statistics; does nothing otherwise.
-    ref.read(usageControllerProvider);
   }
 
   @override
@@ -282,7 +276,7 @@ class _BambuddyAppState extends ConsumerState<BambuddyApp> {
     final router = ref.watch(routerProvider);
     final brand = ref.watch(appBrandProvider);
     return MaterialApp.router(
-      title: 'Bambuddy',
+      title: 'Printbuddy',
       theme: buildDashThemeData(Brightness.light, brand: brand),
       darkTheme: buildDashThemeData(Brightness.dark, brand: brand),
       themeMode: ref.watch(appearanceProvider.select((p) => p.mode)),
@@ -290,16 +284,11 @@ class _BambuddyAppState extends ConsumerState<BambuddyApp> {
       localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
-      // Recording controls have to outlive the report screen — the bug gets
-      // reproduced on the dashboard, not there. Wrapping here puts the bar
-      // above every route, pushed ones included.
       builder: (context, child) => SystemClockSync(
         onChanged: (use24Hour) => unawaited(_rememberClockFormat(use24Hour)),
-        child: RecordingBannerScaffold(
-          child: TourHost(
-            backButtonDispatcher: router.backButtonDispatcher,
-            child: child ?? const SizedBox.shrink(),
-          ),
+        child: TourHost(
+          backButtonDispatcher: router.backButtonDispatcher,
+          child: child ?? const SizedBox.shrink(),
         ),
       ),
     );

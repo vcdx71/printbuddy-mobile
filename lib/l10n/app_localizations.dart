@@ -1149,7 +1149,7 @@ abstract class AppLocalizations {
   /// No description provided for @ctrlMoveZNoModel.
   ///
   /// In en, this message translates to:
-  /// **'This printer has no model set in Bambuddy, so the app cannot tell whether Z moves the plate or the toolhead, and Z moves are turned off here. Set the printer\'s model in Bambuddy to use them.'**
+  /// **'This printer has no model set in Printbuddy, so the app cannot tell whether Z moves the plate or the toolhead, and Z moves are turned off here. Set the printer\'s model in Printbuddy to use them.'**
   String get ctrlMoveZNoModel;
 
   /// No description provided for @ctrlMoveExtrude.
@@ -2229,7 +2229,7 @@ abstract class AppLocalizations {
   /// No description provided for @timelapseSaveDenied.
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy needs permission to write to the gallery on this Android version.'**
+  /// **'Printbuddy needs permission to write to the gallery on this Android version.'**
   String get timelapseSaveDenied;
 
   /// No description provided for @timelapseEdit.
@@ -2445,7 +2445,7 @@ abstract class AppLocalizations {
   /// Banner on the archive screen for the original cause: the slicer setting. The quoted string is a Bambu Studio / OrcaSlicer label and stays in English in every locale, because that is what the slicer shows.
   ///
   /// In en, this message translates to:
-  /// **'The slicer didn\'t leave the .gcode.3mf on the printer\'s card, so Bambuddy couldn\'t pull the thumbnail or the slicer metadata. Usually \"Store sent files on external storage\" is off in the slicer\'s Device tab.'**
+  /// **'The slicer didn\'t leave the .gcode.3mf on the printer\'s card, so Printbuddy couldn\'t pull the thumbnail or the slicer metadata. Usually \"Store sent files on external storage\" is off in the slicer\'s Device tab.'**
   String get archiveNo3mfBody;
 
   /// No description provided for @archiveNo3mfTitleInternal.
@@ -2457,7 +2457,7 @@ abstract class AppLocalizations {
   /// Same banner for the H2-series / P2S case (#2780), where the slicer setting is already on and the advice above would be wrong.
   ///
   /// In en, this message translates to:
-  /// **'Bambu Studio put the sliced file on the printer\'s internal storage instead of the card, so there was nothing to read over FTP. On H2-series and P2S the Print button always does that — switching the slicer setting on changes nothing. Those prints are still archived with their name and timing, just without a thumbnail or slicer metadata. For complete archives, start the print from Bambuddy or slice in OrcaSlicer — either way with a card or stick in the printer.'**
+  /// **'Bambu Studio put the sliced file on the printer\'s internal storage instead of the card, so there was nothing to read over FTP. On H2-series and P2S the Print button always does that — switching the slicer setting on changes nothing. Those prints are still archived with their name and timing, just without a thumbnail or slicer metadata. For complete archives, start the print from Printbuddy or slice in OrcaSlicer — either way with a card or stick in the printer.'**
   String get archiveNo3mfBodyInternal;
 
   /// No description provided for @archiveNo3mfTitleNoStorage.
@@ -2469,7 +2469,7 @@ abstract class AppLocalizations {
   /// No description provided for @archiveNo3mfBodyNoStorage.
   ///
   /// In en, this message translates to:
-  /// **'The printer reports no card or stick in its slot, so the sliced file had nowhere to land and Bambuddy had nothing to read. Insert one and the next print archives in full.'**
+  /// **'The printer reports no card or stick in its slot, so the sliced file had nowhere to land and Printbuddy had nothing to read. Insert one and the next print archives in full.'**
   String get archiveNo3mfBodyNoStorage;
 
   /// No description provided for @archiveNo3mfDocs.
@@ -2985,7 +2985,7 @@ abstract class AppLocalizations {
   /// No description provided for @amsSlotResetConfirmMessage.
   ///
   /// In en, this message translates to:
-  /// **'The printer forgets the filament configured here, and bambuddy forgets which preset it was.'**
+  /// **'The printer forgets the filament configured here, and Printbuddy forgets which preset it was.'**
   String get amsSlotResetConfirmMessage;
 
   /// No description provided for @amsSlotResetStarted.
@@ -3309,7 +3309,7 @@ abstract class AppLocalizations {
   /// No description provided for @serverAddressLabel.
   ///
   /// In en, this message translates to:
-  /// **'bambuddy server address'**
+  /// **'Printbuddy server address'**
   String get serverAddressLabel;
 
   /// No description provided for @serverAddressHint.
@@ -3723,7 +3723,7 @@ abstract class AppLocalizations {
   /// No description provided for @errNotBambuddy.
   ///
   /// In en, this message translates to:
-  /// **'This address is not a Bambuddy-compatible server — check the port and remove any path after it.'**
+  /// **'This address is not a Printbuddy-compatible server — check the port and remove any path after it.'**
   String get errNotBambuddy;
 
   /// No description provided for @errInvalidCredentials.
@@ -4635,7 +4635,7 @@ abstract class AppLocalizations {
   /// No description provided for @batteryOptBody.
   ///
   /// In en, this message translates to:
-  /// **'To keep print notifications working when the app is in the background, allow Bambuddy to run without battery restrictions. On Samsung phones this is essential.'**
+  /// **'To keep print notifications working when the app is in the background, allow Printbuddy to run without battery restrictions. On Samsung phones this is essential.'**
   String get batteryOptBody;
 
   /// No description provided for @batteryOptAllow.
@@ -4671,7 +4671,7 @@ abstract class AppLocalizations {
   /// No description provided for @bgServiceTitle.
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy'**
+  /// **'Printbuddy'**
   String get bgServiceTitle;
 
   /// No description provided for @bgServiceText.
@@ -5817,7 +5817,7 @@ abstract class AppLocalizations {
   /// No description provided for @inventoryClimateSource.
   ///
   /// In en, this message translates to:
-  /// **'The server reads these from Home Assistant. Sensors are bound to a location in Bambuddy\'s web interface.'**
+  /// **'The server reads these from Home Assistant. Sensors are bound to a location in Printbuddy\'s web interface.'**
   String get inventoryClimateSource;
 
   /// No description provided for @inventoryClimateNoReading.
@@ -6976,7 +6976,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutTagline.
   ///
   /// In en, this message translates to:
-  /// **'Native Android client for bambuddy — a self-hosted Bambu Lab printer manager.'**
+  /// **'Native Android client for Printbuddy — a self-hosted 3D printer manager.'**
   String get aboutTagline;
 
   /// This app's own build, shown directly above the server's on all three screens that name a version (drawer footer, About, watch settings). Deliberately the same wording in all three and deliberately paired with serverVersionLabel: two lines that answer the same question should not be phrased as if they answered different ones.
@@ -7006,7 +7006,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutLicenseBody.
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy is free software released under the GNU Affero General Public License v3.0 (AGPL-3.0). You may use, study, share and modify it; if you run a modified version as a network service, you must offer its source to its users.'**
+  /// **'Printbuddy is free software released under the GNU Affero General Public License v3.0 (AGPL-3.0). You may use, study, share and modify it; if you run a modified version as a network service, you must offer its source to its users.'**
   String get aboutLicenseBody;
 
   /// No description provided for @aboutViewLicense.
@@ -7798,7 +7798,7 @@ abstract class AppLocalizations {
   /// Manyfold tab: connectionHelp
   ///
   /// In en, this message translates to:
-  /// **'In Manyfold, open Settings → API and create an application with the scopes “public” and “read”. Enter its client ID and secret here. Bambuddy sees the models the application\'s owner can see.'**
+  /// **'In Manyfold, open Settings → API and create an application with the scopes “public” and “read”. Enter its client ID and secret here. Printbuddy sees the models the application\'s owner can see.'**
   String get mfConnectionHelp;
 
   /// Manyfold tab: url
@@ -7852,7 +7852,7 @@ abstract class AppLocalizations {
   /// Manyfold tab: testOk
   ///
   /// In en, this message translates to:
-  /// **'Connected. Models Bambuddy can see: {count}'**
+  /// **'Connected. Models Printbuddy can see: {count}'**
   String mfTestOk(int count);
 
   /// Manyfold tab: disconnect
@@ -7870,7 +7870,7 @@ abstract class AppLocalizations {
   /// Manyfold tab: disconnectBody
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy forgets the Manyfold URL, client ID and secret. Files you imported stay in your library.'**
+  /// **'Printbuddy forgets the Manyfold URL, client ID and secret. Files you imported stay in your library.'**
   String get mfDisconnectBody;
 
   /// Manyfold tab: disconnected
@@ -7996,7 +7996,7 @@ abstract class AppLocalizations {
   /// Manyfold tab: notImportable
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy can\'t slice or print this type'**
+  /// **'Printbuddy can\'t slice or print this type'**
   String get mfNotImportable;
 
   /// Manyfold tab: selectAll
@@ -8116,7 +8116,7 @@ abstract class AppLocalizations {
   /// Manyfold tab: error text for server code manyfold_unreachable
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy can\'t reach Manyfold. Check the URL and that Manyfold is running.'**
+  /// **'Printbuddy can\'t reach Manyfold. Check the URL and that Manyfold is running.'**
   String get mfErrUnreachable;
 
   /// Manyfold tab: error text for server code manyfold_forbidden
@@ -10072,7 +10072,7 @@ abstract class AppLocalizations {
   /// No description provided for @pipelineIssuePrinterDisabled.
   ///
   /// In en, this message translates to:
-  /// **'The target printer is switched off in bambuddy.'**
+  /// **'The target printer is switched off in Printbuddy.'**
   String get pipelineIssuePrinterDisabled;
 
   /// No description provided for @pipelineIssuePrinterOffline.
@@ -11062,7 +11062,7 @@ abstract class AppLocalizations {
   /// No description provided for @wearSetupPhoneBody.
   ///
   /// In en, this message translates to:
-  /// **'Open Bambuddy on your paired phone — the watch takes the server and sign-in from it.'**
+  /// **'Open Printbuddy on your paired phone — the watch takes the server and sign-in from it.'**
   String get wearSetupPhoneBody;
 
   /// No description provided for @wearSetupPhoneCheck.
@@ -13288,7 +13288,7 @@ abstract class AppLocalizations {
   /// No description provided for @appearanceAccentBambuddy.
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy green'**
+  /// **'Printbuddy cyan'**
   String get appearanceAccentBambuddy;
 
   /// No description provided for @appearanceAccentSystem.
@@ -14050,7 +14050,7 @@ abstract class AppLocalizations {
   /// Explains confirm_outcome_external_prints
   ///
   /// In en, this message translates to:
-  /// **'A print started on the printer, in Bambu Studio or in Bambu Handy that Bambuddy archives gets the outcome question too.'**
+  /// **'A print started on the printer, in Bambu Studio or in Bambu Handy that Printbuddy archives gets the outcome question too.'**
   String get queueSettingsOutcomeExternalDesc;
 
   /// Server setting confirm_default_good_on_plate_clear: an unanswered outcome counts as good once the plate is marked clear
@@ -15100,7 +15100,7 @@ abstract class AppLocalizations {
   /// In place of the server refusal on a start, or a bulk add, of a job without a cost center, and where the app cannot choose one.
   ///
   /// In en, this message translates to:
-  /// **'Billing is on for this server, so every print job needs a cost center, which this action cannot set. Open the job in the app to choose one, or use Bambuddy in a browser.'**
+  /// **'Billing is on for this server, so every print job needs a cost center, which this action cannot set. Open the job in the app to choose one, or use Printbuddy in a browser.'**
   String get queueBillingUseWeb;
 
   /// Drawer entry for the finance screen.
@@ -15652,7 +15652,7 @@ abstract class AppLocalizations {
   /// Shown on the print-job form when billing is on and this session may not list its cost centers (an API key on a server before maziggy/bambuddy #3256), so none can be picked.
   ///
   /// In en, this message translates to:
-  /// **'Billing is on for this server, so every print job needs a cost center, but this account cannot list its cost centers in the app. Queue, edit and start this job in Bambuddy in a browser.'**
+  /// **'Billing is on for this server, so every print job needs a cost center, but this account cannot list its cost centers in the app. Queue, edit and start this job in Printbuddy in a browser.'**
   String get queueBillingCostCentersRefused;
 
   /// Shown on the print-job form when billing is on and the user may print to no active cost center; the web's own sentence.
@@ -16438,7 +16438,7 @@ abstract class AppLocalizations {
   /// No description provided for @announcementsSource.
   ///
   /// In en, this message translates to:
-  /// **'Bambuddy entries come from its maintainers, fetched from GitHub.'**
+  /// **'Printbuddy entries come from its maintainers, fetched from GitHub.'**
   String get announcementsSource;
 
   /// No description provided for @announcementLevelInfo.
@@ -16714,7 +16714,7 @@ abstract class AppLocalizations {
   /// Archive sheet: the archive's one print predates per-print logging; status is the archive's outcome
   ///
   /// In en, this message translates to:
-  /// **'Printed before Bambuddy logged each print: {status}.'**
+  /// **'Printed before Printbuddy logged each print: {status}.'**
   String archiveRunsBeforeLog(String status);
 
   /// Archive sheet: the plate filter matches no print
@@ -18190,7 +18190,7 @@ abstract class AppLocalizations {
   /// Button under the MakerWorld page in the browser tab; returns to the app with the model on screen
   ///
   /// In en, this message translates to:
-  /// **'Import to Bambuddy'**
+  /// **'Import to Printbuddy'**
   String get mwImportToBambuddy;
 
   /// Label above the print profile that the model link points at
@@ -19184,7 +19184,7 @@ abstract class AppLocalizations {
   /// No description provided for @threedfpDeviceInstruction.
   ///
   /// In en, this message translates to:
-  /// **'Open 3D Filament Profiles, check that it shows this code, and approve. Bambuddy connects as soon as you do.'**
+  /// **'Open 3D Filament Profiles, check that it shows this code, and approve. Printbuddy connects as soon as you do.'**
   String get threedfpDeviceInstruction;
 
   /// No description provided for @threedfpDeviceOpen.
@@ -20182,7 +20182,7 @@ abstract class AppLocalizations {
   /// No description provided for @usageSentServer.
   ///
   /// In en, this message translates to:
-  /// **'Version of your bambuddy server, numbers only'**
+  /// **'Version of your Printbuddy server, numbers only'**
   String get usageSentServer;
 
   /// No description provided for @usageServerNote.
@@ -20416,7 +20416,7 @@ abstract class AppLocalizations {
   /// No description provided for @demoServerBody.
   ///
   /// In en, this message translates to:
-  /// **'Which server should the demo play? A Printbuddy shows only what that fork has.'**
+  /// **'Which server should the demo play?'**
   String get demoServerBody;
 }
 

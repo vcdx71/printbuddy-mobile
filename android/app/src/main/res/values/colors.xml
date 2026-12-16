@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0E1512</color>
+    <color name="ic_launcher_background">#121820</color>
 
     <!-- Home screen widget colors. Design 2026-07: near-black card with a green
          tint and a strong mint accent (#5FE08A). Offline/idle = neutral grey;
          red is reserved for printer error ONLY (never for offline). -->
-    <!-- Background radial gradient: greenish glow in the top-left corner → black. -->
-    <color name="widget_bg_glow">#131A12</color>
-    <color name="widget_bg_mid">#07090A</color>
-    <color name="widget_bg_bottom">#050605</color>
+    <!-- Background radial gradient: deep slate glow in the top-left corner → black. -->
+    <color name="widget_bg_glow">#111B22</color>
+    <color name="widget_bg_mid">#07090C</color>
+    <color name="widget_bg_bottom">#050608</color>
     <color name="widget_bg_stroke">#14FFFFFF</color>
-    <!-- Brand mint accent + darker shade for the progress bar gradient. -->
-    <color name="widget_accent">#5FE08A</color>
-    <color name="widget_accent_dark">#3FB86A</color>
+    <!-- Printbuddy cyan accent + darker shade for the progress bar gradient. -->
+    <color name="widget_accent">#00D8EC</color>
+    <color name="widget_accent_dark">#009FB2</color>
     <color name="widget_text_primary">#FBFCF9</color>
     <color name="widget_text_secondary">#8C9089</color>
     <color name="widget_progress_track">#14FFFFFF</color>
@@ -22,9 +22,9 @@
 
     <!-- Status dot/label — keys must match HomeWidgetPublisher (Dart). Active
          states are colored; idle/offline are neutral (grey text). -->
-    <color name="widget_status_printing">#5FE08A</color>
+    <color name="widget_status_printing">#00D8EC</color>
     <color name="widget_status_paused">#FFC24B</color>
-    <color name="widget_status_finished">#5FE08A</color>
+    <color name="widget_status_finished">#00D8EC</color>
     <color name="widget_status_failed">#FF8A8A</color>
     <color name="widget_status_idle">#8C9089</color>
     <color name="widget_status_offline">#8C9089</color>

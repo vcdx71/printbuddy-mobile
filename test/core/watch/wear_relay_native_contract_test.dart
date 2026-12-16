@@ -21,8 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const nativeDir =
-      'android/app/src/main/kotlin/page/codeberg/morganmlgman/bambuddy_mobile/wear';
+  const nativeDir = 'android/app/src/main/kotlin/tech/printbuddy/mobile/wear';
 
   // Read at load time, so a renamed file fails the whole suite with this
   // sentence rather than one mirror quietly going unchecked. `expect` is not

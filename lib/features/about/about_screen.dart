@@ -11,7 +11,7 @@ import '../common/web_link.dart';
 
 /// Public source URL — app is AGPL-3.0, so code link is license requirement
 /// (see 02 §license hygiene).
-const String _sourceUrl = 'https://github.com/DoYouHost/bambuddy-mobile';
+const String _sourceUrl = 'https://github.com/vcdx71/printbuddy-mobile';
 const String _licenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 /// "About" screen: name/version, AGPL-3.0 license notice, source link, and entry
@@ -57,7 +57,7 @@ class AboutScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: DashSpace.md),
-                Text('Bambuddy', style: t.display),
+                Text('Printbuddy', style: t.display),
                 const SizedBox(height: DashSpace.xs),
                 const _VersionLabel(),
                 const SizedBox(height: DashSpace.md),
@@ -89,7 +89,7 @@ class AboutScreen extends StatelessWidget {
                 _AboutRow(
                   icon: Icons.code,
                   title: l10n.aboutSourceLink,
-                  subtitle: 'github.com/DoYouHost/bambuddy-mobile',
+                  subtitle: 'github.com/vcdx71/printbuddy-mobile',
                   onTap: () => openWebLink(context, _sourceUrl),
                   id: 'about.source',
                 ),
@@ -118,9 +118,10 @@ class AboutScreen extends StatelessWidget {
     if (!context.mounted) return;
     showLicensePage(
       context: context,
-      applicationName: 'Bambuddy',
+      applicationName: 'Printbuddy',
       applicationVersion: version,
-      applicationLegalese: '© DoYouHost · AGPL-3.0',
+      applicationLegalese:
+          'Printbuddy Mobile · Based on Bambuddy Mobile (© DoYouHost) · AGPL-3.0',
     );
   }
 }

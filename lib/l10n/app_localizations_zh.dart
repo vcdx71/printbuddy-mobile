@@ -560,7 +560,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ctrlMoveZNoModel =>
-      '该打印机在 Bambuddy 中未设置型号，应用无法判断 Z 轴移动的是热床还是工具头，因此已停用这里的 Z 轴移动。请在 Bambuddy 中设置型号后再使用。';
+      '该打印机在 Printbuddy 中未设置型号，应用无法判断 Z 轴移动的是热床还是工具头，因此已停用这里的 Z 轴移动。请在 Printbuddy 中设置型号后再使用。';
 
   @override
   String get ctrlMoveExtrude => '挤出';
@@ -1266,7 +1266,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timelapseSaveFailed => '无法保存视频';
 
   @override
-  String get timelapseSaveDenied => '当前 Android 版本需要授予 Bambuddy 写入相册的权限。';
+  String get timelapseSaveDenied => '当前 Android 版本需要授予 Printbuddy 写入相册的权限。';
 
   @override
   String get timelapseEdit => '编辑';
@@ -1384,21 +1384,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get archiveNo3mfBody =>
-      '切片器没有把 .gcode.3mf 留在打印机存储卡上，因此 Bambuddy 无法获取缩略图和切片信息。通常是切片器“设备”页中的“将发送的文件存储到外部存储”已关闭。';
+      '切片器没有把 .gcode.3mf 留在打印机存储卡上，因此 Printbuddy 无法获取缩略图和切片信息。通常是切片器“设备”页中的“将发送的文件存储到外部存储”已关闭。';
 
   @override
   String get archiveNo3mfTitleInternal => '部分近期打印留在了打印机内置存储中';
 
   @override
   String get archiveNo3mfBodyInternal =>
-      'Bambu Studio 把切片文件保存到了打印机内置存储而不是存储卡，因此无法通过 FTP 读取。H2 系列和 P2S 的“打印”按钮总是如此，修改切片器设置也没有用。这些打印仍会以名称和时间归档，只是缺少缩略图和切片信息。如需完整归档，请从 Bambuddy 发起打印，或用 OrcaSlicer 切片，并确保打印机中插有存储卡或 U 盘。';
+      'Bambu Studio 把切片文件保存到了打印机内置存储而不是存储卡，因此无法通过 FTP 读取。H2 系列和 P2S 的“打印”按钮总是如此，修改切片器设置也没有用。这些打印仍会以名称和时间归档，只是缺少缩略图和切片信息。如需完整归档，请从 Printbuddy 发起打印，或用 OrcaSlicer 切片，并确保打印机中插有存储卡或 U 盘。';
 
   @override
   String get archiveNo3mfTitleNoStorage => '部分近期打印未能归档：打印机没有存储设备';
 
   @override
   String get archiveNo3mfBodyNoStorage =>
-      '打印机报告卡槽中没有存储卡或 U 盘，切片文件无处存放，Bambuddy 也没有内容可读。插入存储设备后，下一次打印即可完整归档。';
+      '打印机报告卡槽中没有存储卡或 U 盘，切片文件无处存放，Printbuddy 也没有内容可读。插入存储设备后，下一次打印即可完整归档。';
 
   @override
   String get archiveNo3mfDocs => '参见安装第 4 步';
@@ -1727,7 +1727,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get amsSlotResetConfirmTitle => '清空该槽位？';
 
   @override
-  String get amsSlotResetConfirmMessage => '打印机会忘记此处配置的耗材，bambuddy 也会忘记对应的预设。';
+  String get amsSlotResetConfirmMessage =>
+      '打印机会忘记此处配置的耗材，Printbuddy 也会忘记对应的预设。';
 
   @override
   String get amsSlotResetStarted => '正在清空槽位…';
@@ -1913,7 +1914,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectToServer => '连接服务器';
 
   @override
-  String get serverAddressLabel => 'bambuddy 服务器地址';
+  String get serverAddressLabel => 'Printbuddy 服务器地址';
 
   @override
   String get serverAddressHint => '例如 192.168.1.10:8000';
@@ -2129,7 +2130,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get errMalformedResponse => '服务器返回内容格式错误';
 
   @override
-  String get errNotBambuddy => '该地址不是兼容 Bambuddy 的服务器——请检查端口，并去掉地址后面的路径。';
+  String get errNotBambuddy => '该地址不是兼容 Printbuddy 的服务器——请检查端口，并去掉地址后面的路径。';
 
   @override
   String get errInvalidCredentials => '用户名或密码错误';
@@ -2662,7 +2663,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get batteryOptBody =>
-      '为保证应用在后台时仍能收到打印通知，请允许 Bambuddy 不受电池限制运行。在三星手机上这一点尤为重要。';
+      '为保证应用在后台时仍能收到打印通知，请允许 Printbuddy 不受电池限制运行。在三星手机上这一点尤为重要。';
 
   @override
   String get batteryOptAllow => '打开设置';
@@ -2680,7 +2681,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsBlocked => '通知已关闭，请在系统设置中开启';
 
   @override
-  String get bgServiceTitle => 'Bambuddy';
+  String get bgServiceTitle => 'Printbuddy';
 
   @override
   String get bgServiceText => '正在监控打印机';
@@ -3400,7 +3401,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get inventoryClimateSource =>
-      '这些数据由服务器从 Home Assistant 读取。传感器需在 Bambuddy 网页界面中绑定到位置。';
+      '这些数据由服务器从 Home Assistant 读取。传感器需在 Printbuddy 网页界面中绑定到位置。';
 
   @override
   String get inventoryClimateNoReading => '无读数';
@@ -4083,7 +4084,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aboutTagline =>
-      'bambuddy 的原生 Android 客户端。bambuddy 是自托管的 Bambu Lab 打印机管理器。';
+      'Printbuddy 的原生 Android 客户端。Printbuddy 是自托管的 Bambu Lab 打印机管理器。';
 
   @override
   String appVersionLabel(String version) {
@@ -4103,7 +4104,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aboutLicenseBody =>
-      'Bambuddy 是基于 GNU Affero 通用公共许可证 v3.0（AGPL-3.0）发布的开源软件。你可以使用、研究、分享和修改它；如果你将修改后的版本作为网络服务运行，必须向用户提供其源代码。';
+      'Printbuddy 是基于 GNU Affero 通用公共许可证 v3.0（AGPL-3.0）发布的开源软件。你可以使用、研究、分享和修改它；如果你将修改后的版本作为网络服务运行，必须向用户提供其源代码。';
 
   @override
   String get aboutViewLicense => '查看 AGPL-3.0 许可证';
@@ -4578,7 +4579,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mfConnectionHelp =>
-      '在 Manyfold 中打开“设置 → API”，创建一个具备“public”和“read”权限范围的应用，然后在此填写其客户端 ID 和密钥。Bambuddy 能看到该应用所有者可见的模型。';
+      '在 Manyfold 中打开“设置 → API”，创建一个具备“public”和“read”权限范围的应用，然后在此填写其客户端 ID 和密钥。Printbuddy 能看到该应用所有者可见的模型。';
 
   @override
   String get mfUrl => 'Manyfold 地址';
@@ -4606,7 +4607,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String mfTestOk(int count) {
-    return '连接成功。Bambuddy 可见的模型数：$count';
+    return '连接成功。Printbuddy 可见的模型数：$count';
   }
 
   @override
@@ -4617,7 +4618,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mfDisconnectBody =>
-      'Bambuddy 将忘记 Manyfold 地址、客户端 ID 和密钥。已导入的文件仍保留在文件库中。';
+      'Printbuddy 将忘记 Manyfold 地址、客户端 ID 和密钥。已导入的文件仍保留在文件库中。';
 
   @override
   String get mfDisconnected => '已断开 Manyfold';
@@ -4686,7 +4687,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mfShowInLibrary => '在文件库中查看';
 
   @override
-  String get mfNotImportable => 'Bambuddy 无法切片或打印该类型';
+  String get mfNotImportable => 'Printbuddy 无法切片或打印该类型';
 
   @override
   String get mfSelectAll => '全选';
@@ -4766,7 +4767,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mfErrUnreachable =>
-      'Bambuddy 无法连接 Manyfold，请检查地址并确认 Manyfold 正在运行。';
+      'Printbuddy 无法连接 Manyfold，请检查地址并确认 Manyfold 正在运行。';
 
   @override
   String get mfErrForbidden => 'Manyfold 拒绝访问，请确认该应用的所有者可以看到此模型。';
@@ -5849,7 +5850,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pipelineIssuePrinterNotFound => '目标打印机已不存在。';
 
   @override
-  String get pipelineIssuePrinterDisabled => '目标打印机已在 bambuddy 中停用。';
+  String get pipelineIssuePrinterDisabled => '目标打印机已在 Printbuddy 中停用。';
 
   @override
   String get pipelineIssuePrinterOffline => '目标打印机离线。';
@@ -6410,7 +6411,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wearSetupPhoneTitle => '在手机上完成设置';
 
   @override
-  String get wearSetupPhoneBody => '在已配对的手机上打开 Bambuddy，手表会从中获取服务器和登录信息。';
+  String get wearSetupPhoneBody => '在已配对的手机上打开 Printbuddy，手表会从中获取服务器和登录信息。';
 
   @override
   String get wearSetupPhoneCheck => '重新检查';
@@ -7657,7 +7658,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appearanceAccent => '强调色';
 
   @override
-  String get appearanceAccentBambuddy => 'Bambuddy 绿';
+  String get appearanceAccentBambuddy => 'Printbuddy 青色';
 
   @override
   String get appearanceAccentSystem => '跟随系统（Material You）';
@@ -8088,7 +8089,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueSettingsOutcomeExternalDesc =>
-      '在打印机、Bambu Studio 或 Bambu Handy 上发起并被 Bambuddy 归档的打印，同样会询问结果。';
+      '在打印机、Bambu Studio 或 Bambu Handy 上发起并被 Printbuddy 归档的打印，同样会询问结果。';
 
   @override
   String get queueSettingsOutcomePlateClearTitle => '确认清空打印板后，将未答复的打印视为合格';
@@ -8725,7 +8726,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueBillingUseWeb =>
-      '该服务器已启用计费，每个打印任务都需要成本中心，而此操作无法设置。请在应用中打开该任务进行选择，或使用浏览器访问 Bambuddy。';
+      '该服务器已启用计费，每个打印任务都需要成本中心，而此操作无法设置。请在应用中打开该任务进行选择，或使用浏览器访问 Printbuddy。';
 
   @override
   String get financeMenu => '财务';
@@ -9012,7 +9013,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueBillingCostCentersRefused =>
-      '该服务器已启用计费，每个打印任务都需要成本中心，但该账号无法在应用中列出其成本中心。请在浏览器中的 Bambuddy 排队、编辑并启动该任务。';
+      '该服务器已启用计费，每个打印任务都需要成本中心，但该账号无法在应用中列出其成本中心。请在浏览器中的 Printbuddy 排队、编辑并启动该任务。';
 
   @override
   String get queueBillingNoCostCenter => '没有可用于打印的有效成本中心，请联系管理员授予打印权限。';
@@ -9441,7 +9442,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get announcementsReadMore => '阅读全文';
 
   @override
-  String get announcementsSource => 'Bambuddy 的条目来自其维护团队，从 GitHub 获取。';
+  String get announcementsSource => 'Printbuddy 的条目来自其维护团队，从 GitHub 获取。';
 
   @override
   String get announcementLevelInfo => '信息';
@@ -9609,7 +9610,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String archiveRunsBeforeLog(String status) {
-    return 'Bambuddy 记录每次打印之前完成的打印：$status。';
+    return 'Printbuddy 记录每次打印之前完成的打印：$status。';
   }
 
   @override
@@ -10517,7 +10518,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mwOrPaste => '或粘贴模型链接';
 
   @override
-  String get mwImportToBambuddy => '导入到 Bambuddy';
+  String get mwImportToBambuddy => '导入到 Printbuddy';
 
   @override
   String get mwSelectedOnMakerworld => '在 MakerWorld 上选择';
@@ -11146,7 +11147,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threedfpDeviceInstruction =>
-      '打开 3D Filament Profiles，确认其显示的是此代码，然后批准。批准后 Bambuddy 会立即连接。';
+      '打开 3D Filament Profiles，确认其显示的是此代码，然后批准。批准后 Printbuddy 会立即连接。';
 
   @override
   String get threedfpDeviceOpen => '打开 3D Filament Profiles';
@@ -11718,7 +11719,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageNotSentDevice => '手机型号';
 
   @override
-  String get usageSentServer => 'bambuddy 服务器版本，仅数字';
+  String get usageSentServer => 'Printbuddy 服务器版本，仅数字';
 
   @override
   String get usageServerNote => '使用开源软件 Aptabase 统计，数据保存在开发者自己的服务器上。';

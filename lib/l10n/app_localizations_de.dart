@@ -583,7 +583,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get ctrlMoveZNoModel =>
-      'Für diesen Drucker ist in Bambuddy kein Modell hinterlegt, daher weiß die App nicht, ob sich in Z das Druckbett oder der Druckkopf bewegt, und Z-Bewegungen sind hier deaktiviert. Hinterlege das Druckermodell in Bambuddy, um sie zu nutzen.';
+      'Für diesen Drucker ist in Printbuddy kein Modell hinterlegt, daher weiß die App nicht, ob sich in Z das Druckbett oder der Druckkopf bewegt, und Z-Bewegungen sind hier deaktiviert. Hinterlege das Druckermodell in Printbuddy, um sie zu nutzen.';
 
   @override
   String get ctrlMoveExtrude => 'Extrudieren';
@@ -1330,7 +1330,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get timelapseSaveDenied =>
-      'Bambuddy benötigt unter dieser Android-Version die Berechtigung, in die Galerie zu schreiben.';
+      'Printbuddy benötigt unter dieser Android-Version die Berechtigung, in die Galerie zu schreiben.';
 
   @override
   String get timelapseEdit => 'Bearbeiten';
@@ -1452,7 +1452,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get archiveNo3mfBody =>
-      'Der Slicer hat die Datei .gcode.3mf nicht auf der Speicherkarte des Druckers abgelegt, daher konnte Bambuddy weder das Vorschaubild noch die Slicer-Metadaten abrufen. Meist ist im Slicer auf dem Tab „Device“ die Einstellung „Store sent files on external storage“ deaktiviert.';
+      'Der Slicer hat die Datei .gcode.3mf nicht auf der Speicherkarte des Druckers abgelegt, daher konnte Printbuddy weder das Vorschaubild noch die Slicer-Metadaten abrufen. Meist ist im Slicer auf dem Tab „Device“ die Einstellung „Store sent files on external storage“ deaktiviert.';
 
   @override
   String get archiveNo3mfTitleInternal =>
@@ -1460,7 +1460,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get archiveNo3mfBodyInternal =>
-      'Bambu Studio hat die geslicte Datei im internen Speicher des Druckers statt auf der Speicherkarte abgelegt, sodass über FTP nichts gelesen werden konnte. Bei der H2-Serie und beim P2S macht die Schaltfläche „Drucken“ dies immer – das Aktivieren der Slicer-Einstellung ändert daran nichts. Diese Druckaufträge werden trotzdem mit Name und Druckdauer archiviert, nur ohne Vorschaubild oder Slicer-Metadaten. Für vollständige Archive starte den Druck über Bambuddy oder slice in OrcaSlicer – in beiden Fällen mit einer Speicherkarte oder einem USB-Stick im Drucker.';
+      'Bambu Studio hat die geslicte Datei im internen Speicher des Druckers statt auf der Speicherkarte abgelegt, sodass über FTP nichts gelesen werden konnte. Bei der H2-Serie und beim P2S macht die Schaltfläche „Drucken“ dies immer – das Aktivieren der Slicer-Einstellung ändert daran nichts. Diese Druckaufträge werden trotzdem mit Name und Druckdauer archiviert, nur ohne Vorschaubild oder Slicer-Metadaten. Für vollständige Archive starte den Druck über Printbuddy oder slice in OrcaSlicer – in beiden Fällen mit einer Speicherkarte oder einem USB-Stick im Drucker.';
 
   @override
   String get archiveNo3mfTitleNoStorage =>
@@ -1468,7 +1468,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get archiveNo3mfBodyNoStorage =>
-      'Der Drucker meldet, dass keine Speicherkarte oder kein USB-Stick eingesteckt ist. Die geslicte Datei konnte daher nirgends gespeichert werden und Bambuddy konnte nichts auslesen. Stecke ein Speichermedium ein, damit der nächste Druckauftrag vollständig archiviert wird.';
+      'Der Drucker meldet, dass keine Speicherkarte oder kein USB-Stick eingesteckt ist. Die geslicte Datei konnte daher nirgends gespeichert werden und Printbuddy konnte nichts auslesen. Stecke ein Speichermedium ein, damit der nächste Druckauftrag vollständig archiviert wird.';
 
   @override
   String get archiveNo3mfDocs => 'Siehe Installationsschritt 4';
@@ -1819,7 +1819,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get amsSlotResetConfirmMessage =>
-      'Der Drucker vergisst das hier konfigurierte Filament und Bambuddy vergisst, welches Profil es war.';
+      'Der Drucker vergisst das hier konfigurierte Filament und Printbuddy vergisst, welches Profil es war.';
 
   @override
   String get amsSlotResetStarted => 'Slot wird zurückgesetzt…';
@@ -2007,7 +2007,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get connectToServer => 'Mit Server verbinden';
 
   @override
-  String get serverAddressLabel => 'Bambuddy-Serveradresse';
+  String get serverAddressLabel => 'Printbuddy-Serveradresse';
 
   @override
   String get serverAddressHint => 'z. B. 192.168.1.10:8000';
@@ -2244,7 +2244,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get errNotBambuddy =>
-      'Unter dieser Adresse läuft kein Bambuddy-kompatibler Server — prüfe den Port und entferne einen eventuellen Pfad dahinter.';
+      'Unter dieser Adresse läuft kein Printbuddy-kompatibler Server — prüfe den Port und entferne einen eventuellen Pfad dahinter.';
 
   @override
   String get errInvalidCredentials =>
@@ -2809,7 +2809,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get batteryOptBody =>
-      'Damit Druckbenachrichtigungen im Hintergrund zuverlässig funktionieren, erlaube Bambuddy die Ausführung ohne Akku-Einschränkungen. Auf Samsung-Geräten ist dies unerlässlich.';
+      'Damit Druckbenachrichtigungen im Hintergrund zuverlässig funktionieren, erlaube Printbuddy die Ausführung ohne Akku-Einschränkungen. Auf Samsung-Geräten ist dies unerlässlich.';
 
   @override
   String get batteryOptAllow => 'Einstellungen öffnen';
@@ -2828,7 +2828,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Benachrichtigungen sind deaktiviert — aktiviere sie in den Systemeinstellungen';
 
   @override
-  String get bgServiceTitle => 'Bambuddy';
+  String get bgServiceTitle => 'Printbuddy';
 
   @override
   String get bgServiceText => 'Drucker werden überwacht';
@@ -3591,7 +3591,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get inventoryClimateSource =>
-      'Der Server liest diese aus Home Assistant aus. Sensoren werden in der Weboberfläche von Bambuddy einem Standort zugewiesen.';
+      'Der Server liest diese aus Home Assistant aus. Sensoren werden in der Weboberfläche von Printbuddy einem Standort zugewiesen.';
 
   @override
   String get inventoryClimateNoReading => 'kein Messwert';
@@ -4295,7 +4295,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get aboutTagline =>
-      'Nativer Android-Client für Bambuddy – ein selbstgehosteter Manager für Bambu-Lab-Drucker.';
+      'Nativer Android-Client für Printbuddy – ein selbstgehosteter Manager für Bambu-Lab-Drucker.';
 
   @override
   String appVersionLabel(String version) {
@@ -4315,7 +4315,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get aboutLicenseBody =>
-      'Bambuddy ist freie Software, die unter der GNU Affero General Public License v3.0 (AGPL-3.0) veröffentlicht wurde. Du kannst sie nutzen, untersuchen, weitergeben und modifizieren; wenn du eine modifizierte Version als Netzwerkdienst betreibst, musst du deren Quellcode den Benutzern zur Verfügung stellen.';
+      'Printbuddy ist freie Software, die unter der GNU Affero General Public License v3.0 (AGPL-3.0) veröffentlicht wurde. Du kannst sie nutzen, untersuchen, weitergeben und modifizieren; wenn du eine modifizierte Version als Netzwerkdienst betreibst, musst du deren Quellcode den Benutzern zur Verfügung stellen.';
 
   @override
   String get aboutViewLicense => 'AGPL-3.0-Lizenz lesen';
@@ -4809,7 +4809,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get mfConnectionHelp =>
-      'Öffne in Manyfold Einstellungen → API und lege eine Anwendung mit den Berechtigungen „public“ und „read“ an. Trage hier ihre Client-ID und ihr Secret ein. Bambuddy sieht die Modelle, die der Besitzer der Anwendung sehen kann.';
+      'Öffne in Manyfold Einstellungen → API und lege eine Anwendung mit den Berechtigungen „public“ und „read“ an. Trage hier ihre Client-ID und ihr Secret ein. Printbuddy sieht die Modelle, die der Besitzer der Anwendung sehen kann.';
 
   @override
   String get mfUrl => 'Manyfold-URL';
@@ -4838,7 +4838,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String mfTestOk(int count) {
-    return 'Verbunden. Für Bambuddy sichtbare Modelle: $count';
+    return 'Verbunden. Für Printbuddy sichtbare Modelle: $count';
   }
 
   @override
@@ -4849,7 +4849,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get mfDisconnectBody =>
-      'Bambuddy vergisst URL, Client-ID und Secret von Manyfold. Importierte Dateien bleiben in deiner Bibliothek.';
+      'Printbuddy vergisst URL, Client-ID und Secret von Manyfold. Importierte Dateien bleiben in deiner Bibliothek.';
 
   @override
   String get mfDisconnected => 'Manyfold getrennt';
@@ -4919,7 +4919,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get mfNotImportable =>
-      'Bambuddy kann diesen Dateityp weder slicen noch drucken';
+      'Printbuddy kann diesen Dateityp weder slicen noch drucken';
 
   @override
   String get mfSelectAll => 'Alle auswählen';
@@ -5002,7 +5002,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get mfErrUnreachable =>
-      'Bambuddy erreicht Manyfold nicht. Prüfe die URL und ob Manyfold läuft.';
+      'Printbuddy erreicht Manyfold nicht. Prüfe die URL und ob Manyfold läuft.';
 
   @override
   String get mfErrForbidden =>
@@ -6136,7 +6136,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get pipelineIssuePrinterDisabled =>
-      'Der Zieldrucker ist in bambuddy deaktiviert.';
+      'Der Zieldrucker ist in Printbuddy deaktiviert.';
 
   @override
   String get pipelineIssuePrinterOffline => 'Der Zieldrucker ist offline.';
@@ -6727,7 +6727,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get wearSetupPhoneBody =>
-      'Öffne Bambuddy auf deinem gekoppelten Smartphone — die Uhr übernimmt Server und Anmeldung.';
+      'Öffne Printbuddy auf deinem gekoppelten Smartphone — die Uhr übernimmt Server und Anmeldung.';
 
   @override
   String get wearSetupPhoneCheck => 'Erneut prüfen';
@@ -8062,7 +8062,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get appearanceAccent => 'Akzentfarbe';
 
   @override
-  String get appearanceAccentBambuddy => 'Bambuddy-Grün';
+  String get appearanceAccentBambuddy => 'Printbuddy-Cyan';
 
   @override
   String get appearanceAccentSystem => 'System (Material You)';
@@ -8511,11 +8511,11 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get queueSettingsOutcomeExternalTitle =>
-      'Auch bei Drucken fragen, die nicht über Bambuddy gestartet wurden';
+      'Auch bei Drucken fragen, die nicht über Printbuddy gestartet wurden';
 
   @override
   String get queueSettingsOutcomeExternalDesc =>
-      'Ein Druck, der am Drucker, in Bambu Studio oder in Bambu Handy gestartet und von Bambuddy archiviert wird, bekommt die Ergebnisabfrage ebenfalls.';
+      'Ein Druck, der am Drucker, in Bambu Studio oder in Bambu Handy gestartet und von Printbuddy archiviert wird, bekommt die Ergebnisabfrage ebenfalls.';
 
   @override
   String get queueSettingsOutcomePlateClearTitle =>
@@ -9201,7 +9201,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get queueBillingUseWeb =>
-      'Auf diesem Server ist die Abrechnung aktiv, daher braucht jeder Druckauftrag eine Kostenstelle, die diese Aktion nicht setzen kann. Öffne den Auftrag in der App, um eine auszuwählen, oder nutze Bambuddy im Browser.';
+      'Auf diesem Server ist die Abrechnung aktiv, daher braucht jeder Druckauftrag eine Kostenstelle, die diese Aktion nicht setzen kann. Öffne den Auftrag in der App, um eine auszuwählen, oder nutze Printbuddy im Browser.';
 
   @override
   String get financeMenu => 'Finanzen';
@@ -9499,7 +9499,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get queueBillingCostCentersRefused =>
-      'Auf diesem Server ist die Abrechnung aktiv, daher braucht jeder Druckauftrag eine Kostenstelle, doch dieses Konto kann seine Kostenstellen in der App nicht abrufen. Reihe diesen Auftrag in Bambuddy im Browser ein, bearbeite und starte ihn dort.';
+      'Auf diesem Server ist die Abrechnung aktiv, daher braucht jeder Druckauftrag eine Kostenstelle, doch dieses Konto kann seine Kostenstellen in der App nicht abrufen. Reihe diesen Auftrag in Printbuddy im Browser ein, bearbeite und starte ihn dort.';
 
   @override
   String get queueBillingNoCostCenter =>
@@ -9947,7 +9947,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get announcementsSource =>
-      'Bambuddy-Einträge stammen von den Entwicklern und werden über GitHub bereitgestellt.';
+      'Printbuddy-Einträge stammen von den Entwicklern und werden über GitHub bereitgestellt.';
 
   @override
   String get announcementLevelInfo => 'Hinweis';
@@ -10135,7 +10135,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String archiveRunsBeforeLog(String status) {
-    return 'Gedruckt, bevor Bambuddy jeden Druck einzeln protokolliert hat: $status.';
+    return 'Gedruckt, bevor Printbuddy jeden Druck einzeln protokolliert hat: $status.';
   }
 
   @override
@@ -11083,7 +11083,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get mwOrPaste => 'Oder Modell-Link einfügen';
 
   @override
-  String get mwImportToBambuddy => 'In Bambuddy importieren';
+  String get mwImportToBambuddy => 'In Printbuddy importieren';
 
   @override
   String get mwSelectedOnMakerworld => 'Auf MakerWorld ausgewählt';
@@ -11765,7 +11765,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get threedfpDeviceInstruction =>
-      'Öffnen Sie 3D Filament Profiles, prüfen Sie, dass dort dieser Code angezeigt wird, und bestätigen Sie. Bambuddy verbindet sich, sobald Sie bestätigt haben.';
+      'Öffnen Sie 3D Filament Profiles, prüfen Sie, dass dort dieser Code angezeigt wird, und bestätigen Sie. Printbuddy verbindet sich, sobald Sie bestätigt haben.';
 
   @override
   String get threedfpDeviceOpen => '3D Filament Profiles öffnen';
@@ -12374,7 +12374,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get usageNotSentDevice => 'Telefonmodell';
 
   @override
-  String get usageSentServer => 'Version des bambuddy-Servers, nur Zahlen';
+  String get usageSentServer => 'Version des Printbuddy-Servers, nur Zahlen';
 
   @override
   String get usageServerNote =>

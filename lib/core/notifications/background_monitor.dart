@@ -56,8 +56,7 @@ class ForegroundServiceMonitor implements BackgroundMonitor {
       // The manifest's meta-data names `ic_stat_notify`; without it the
       // plugin falls back to the launcher icon. Kept across `updateService`.
       notificationIcon: const NotificationIcon(
-        metaDataName:
-            'page.codeberg.morganmlgman.bambuddy_mobile.NOTIFICATION_ICON',
+        metaDataName: 'tech.printbuddy.mobile.NOTIFICATION_ICON',
       ),
       callback: startCallback,
     );

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Single-printer widget (resizable, min 2x2). Design 2026-07: near-black
      card, mint accent, Manrope + JetBrains Mono. Two mutually-exclusive
-     containers toggled by width in BambuddyWidgetProvider:
+     containers toggled by width in PrintbuddyWidgetProvider:
        - widget_wide    : full row layout (header, thumbnail, meta, progress bar)
        - widget_compact : square 2x2 layout (mini header + circular gauge + ETA)
      RemoteViews doesn't support <View>/<Space>, so spacers are empty TextViews. -->

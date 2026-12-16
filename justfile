@@ -17,10 +17,7 @@ apk := "build/dist/app-mobile-release.apk"
 wear_apk := "build/dist/app-wear-release.apk"
 aab := "build/dist/app-mobile-release.aab"
 wear_aab := "build/dist/app-wear-release.aab"
-repo := "DoYouHost/bambuddy-mobile"
-# Usage statistics (docs/usage-stats.md); the key is this app's, the host is the shared Aptabase server.
-usage_app_key := "A-SH-1874404113"
-usage_host := "https://stats.doyouhost.dev"
+repo := "vcdx71/printbuddy-mobile"
 
 emulator_bin := "$HOME/Android/Sdk/emulator/emulator"
 # Pixel 7, API 35. Every local recipe takes `avd=`; `just emu-list` shows the
@@ -173,7 +170,7 @@ test-device avd=avd:
     # The native halves no Dart test can see: the print alarm (PrintAlarm.kt) and the
     # sign-in WebView's cookie store (EdgeCookies.kt) and what the native network stacks
     # refuse (NativeTlsTest, why the loopback bridge exists).
-    pkg=page.codeberg.morganmlgman.bambuddy_mobile
+    pkg=tech.printbuddy.mobile
     (cd android && ANDROID_SERIAL="$serial" ./gradlew -q :app:connectedMobileDebugAndroidTest \
         -Pandroid.testInstrumentationRunnerArguments.class=$pkg.PrintAlarmTest,$pkg.EdgeCookiesTest,$pkg.NativeTlsTest) \
         || failed=1
@@ -412,10 +409,8 @@ _build kind flavor name code:
     fi
     echo "Building {{flavor}} $ext $name (versionCode $shown)"
     just _clean-artifacts
-    # The key and host are public (every install carries them), so they live here, not in a secret.
     flutter build {{kind}} --release --flavor {{flavor}} "${target[@]}" \
-        --build-name="$name" --build-number="$code" \
-        --dart-define=USAGE_APP_KEY={{usage_app_key}} --dart-define=USAGE_HOST={{usage_host}}
+        --build-name="$name" --build-number="$code"
     mkdir -p build/dist
     cp "$src" "build/dist/app-{{flavor}}-release.$ext"
     # The watch APK is the one artifact whose contents nothing else checks, and

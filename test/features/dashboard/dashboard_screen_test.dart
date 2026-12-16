@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'package:app_usage/app_usage.dart';
-import 'package:bambuddy_mobile/core/usage/usage_providers.dart';
 import 'package:app_util/app_util.dart';
 import 'dart:async';
 
@@ -36,7 +34,6 @@ import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/usage/usage_fakes.dart';
 import '../../helpers.dart';
 
 /// Notification onboarding in initState reads these providers; inert in tests.
@@ -611,7 +608,7 @@ void main() {
     testWidgets('the server version the app is talking to', (tester) async {
       PackageInfo.setMockInitialValues(
         appName: 'bambuddy',
-        packageName: 'page.codeberg.morganmlgman.bambuddy_mobile',
+        packageName: 'tech.printbuddy.mobile',
         version: '0.14.0',
         buildNumber: '2028000',
         buildSignature: '',
@@ -1575,74 +1572,6 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       expect(find.text(pl.signInRequiredTitle), findsOneWidget);
-    });
-  });
-
-  group('the usage statistics question', () {
-    late UsageReporter reporter;
-
-    setUp(() async {
-      reporter = UsageReporter(
-        storage: FakeUsageStorage(),
-        transport: FakeUsageTransport(),
-      );
-      await reporter.load();
-    });
-
-    const state = DashboardState(
-      printers: [PrinterWithStatus(printer: Printer(id: 1, name: 'X1C'))],
-    );
-
-    Widget app({bool available = true}) => _app(
-      state,
-      extra: [
-        usageReporterProvider.overrideWithValue(reporter),
-        usageAvailableProvider.overrideWithValue(available),
-      ],
-    );
-
-    testWidgets('is put once the first-run prompts are done, and is final', (
-      tester,
-    ) async {
-      await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
-
-      expect(find.text(pl.usagePromptTitle), findsOneWidget);
-      await tester.tap(find.text(pl.usagePromptDecline));
-      await tester.pumpAndSettle();
-
-      expect(find.text(pl.usagePromptTitle), findsNothing);
-      expect(reporter.consent, UsageConsent.denied);
-    });
-
-    testWidgets('is not put by a build with nowhere to send to', (
-      tester,
-    ) async {
-      await tester.pumpWidget(app(available: false));
-      await tester.pumpAndSettle();
-
-      expect(find.text(pl.usagePromptTitle), findsNothing);
-    });
-
-    testWidgets('is not put again once it has been answered', (tester) async {
-      await reporter.setConsent(UsageConsent.denied);
-
-      await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
-
-      expect(find.text(pl.usagePromptTitle), findsNothing);
-    });
-
-    testWidgets('does not stand in front of the sign-in warning', (
-      tester,
-    ) async {
-      await _prefs.setBool('sign_in_required', true);
-
-      await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
-
-      expect(find.text(pl.signInRequiredTitle), findsOneWidget);
-      expect(find.text(pl.usagePromptTitle), findsNothing);
     });
   });
 }

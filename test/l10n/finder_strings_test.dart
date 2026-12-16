@@ -24,7 +24,6 @@ void main() {
     'treść', // announcement body in a fixture
     'treść new', // announcement body in a fixture
     '1.23 zł', // currency formatted by intl, not an .arb string
-    'Jak to działa', // app_report_ui's own sheet, not an .arb string
     // Vendor and fixture names that happen to sit inside a message.
     'Bambu Lab',
     'Home Assistant',

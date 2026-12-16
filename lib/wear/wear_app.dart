@@ -188,7 +188,7 @@ class _WearAppState extends ConsumerState<WearApp> with WidgetsBindingObserver {
       serverProfileProvider.select((p) => p != null),
     );
     return MaterialApp(
-      title: 'Bambuddy Watch',
+      title: 'Printbuddy Watch',
       debugShowCheckedModeBanner: false,
       theme: wearTheme(ref.watch(wearColorSchemeProvider)),
       // Follow the watch's system language (same l10n set as the phone app).

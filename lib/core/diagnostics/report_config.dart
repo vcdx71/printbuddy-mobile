@@ -50,12 +50,7 @@ final RegExp _neverSampled = RegExp(r'(token|api-keys)(/|$)');
   );
 }
 
-/// No trailing slash — both relay endpoints hang off this, and the prefix is
-/// what picks the repository.
-const String relayBaseUrl = 'https://app-relay.morganmlg.com/bambuddy';
-
-/// Must equal the log's own `v`: the relay accepts a fixed window of schemas, so
-/// bumping it means registering the new one there first.
+/// Must equal the log's own `v`.
 const int reportLogSchema = LogHeader.formatVersion;
 
 LogRedactor bambuddyRedactor({int maxStringLength = 2000}) => LogRedactor(

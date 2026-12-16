@@ -189,7 +189,7 @@ String wearShortText(String text, {required int max}) =>
 
 /// The watch's own accent, drawn when neither the phone nor the face gives one.
 const AccentPreset wearGreen = (
-  seed: Colors.green,
+  seed: Color(0xFF00BCD4),
   variant: DynamicSchemeVariant.tonalSpot,
 );
 

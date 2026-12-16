@@ -72,7 +72,7 @@ void main() {
     // its label on Primary10, text on Neutral95, an outline on NeutralVariant60.
     final scheme = wearTheme().colorScheme;
     final palettes = SchemeTonalSpot(
-      sourceColorHct: Hct.fromInt(Colors.green.toARGB32()),
+      sourceColorHct: Hct.fromInt(const Color(0xFF00BCD4).toARGB32()),
       isDark: true,
       contrastLevel: 0,
     );

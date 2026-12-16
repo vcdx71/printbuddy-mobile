@@ -10,8 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// dies on start, on the user's phone, with nothing in the build to say so.
 void main() {
   const manifest = 'android/app/src/main/AndroidManifest.xml';
-  const metaName =
-      'page.codeberg.morganmlgman.bambuddy_mobile.NOTIFICATION_ICON';
+  const metaName = 'tech.printbuddy.mobile.NOTIFICATION_ICON';
 
   test('every density ships the glyph', () {
     for (final d in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {

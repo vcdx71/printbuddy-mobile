@@ -1,16 +1,8 @@
-import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:app_report_ui/app_report_ui.dart';
-import 'package:bambuddy_mobile/core/diagnostics/report_config.dart';
 import 'package:bambuddy_mobile/core/models/announcement.dart';
 import 'package:bambuddy_mobile/features/about/about_screen.dart';
 import 'package:bambuddy_mobile/features/announcements/announcements_providers.dart';
 import 'package:bambuddy_mobile/features/announcements/announcements_screen.dart';
-import 'package:bambuddy_mobile/features/bug_report/report_wiring.dart';
-import 'package:bambuddy_mobile/providers.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../helpers.dart';
@@ -31,7 +23,7 @@ void main() {
   setUpAll(
     () => PackageInfo.setMockInitialValues(
       appName: 'bambuddy',
-      packageName: 'page.codeberg.morganmlgman.bambuddy_mobile',
+      packageName: 'tech.printbuddy.mobile',
       version: '0.17.0',
       buildNumber: '2029000',
       buildSignature: '',
@@ -40,7 +32,6 @@ void main() {
 
   _about();
   _announcements();
-  _bugReport();
 }
 
 void _about() {
@@ -154,90 +145,3 @@ class _Inbox extends AnnouncementsNotifier {
   Future<AnnouncementFeed> build() async =>
       _feed ?? (throw StateError('inbox unavailable'));
 }
-
-final _rl = lookupReportLocalizations(const Locale('pl'));
-
-void _bugReport() {
-  a11ySurface(
-    'bug report',
-    demo: false,
-    overrides: _reportOverrides(),
-    home: () => const BugReportScreen(),
-    shows: find.text(pl.bugReportLogService),
-  );
-
-  for (final (name, kind) in [
-    ('change request', _rl.bugReportKindChange),
-    ('feature request', _rl.bugReportKindFeature),
-  ]) {
-    a11ySurface(
-      'bug report, $name',
-      demo: false,
-      overrides: _reportOverrides(),
-      home: () => const BugReportScreen(),
-      arrange: (tester) async {
-        await tester.tap(find.text(kind));
-        await settle(tester);
-      },
-      shows: find.text(pl.bugReportRequestNoData),
-    );
-  }
-
-  a11ySurface(
-    'bug report, recording',
-    demo: false,
-    // A fixed state: a real recording holds a semantics handle until it stops,
-    // which the harness's own end-of-test check would report as a leak.
-    overrides: [
-      ..._reportOverrides(),
-      bugReportProvider.overrideWith(_Recording.new),
-    ],
-    home: () => const BugReportScreen(),
-    shows: find.text(_rl.bugReportMark),
-  );
-
-  a11ySurface(
-    'bug report, review',
-    demo: false,
-    overrides: _reportOverrides(),
-    home: () => const BugReportScreen(),
-    arrange: (tester) async {
-      final controller = _controller(tester);
-      await controller.start();
-      controller.mark();
-      await controller.stop();
-      await settle(tester);
-    },
-    shows: find.text(_rl.bugReportReviewHeader),
-  );
-}
-
-class _Recording extends BugReportController {
-  @override
-  BugReportState build() => BugReportState.recording(DateTime(2026, 10, 26));
-}
-
-BugReportController _controller(WidgetTester tester) =>
-    ProviderScope.containerOf(
-      tester.element(find.byType(BugReportScreen)),
-    ).read(bugReportProvider.notifier);
-
-/// The app's own report wiring (consent lines included) over a recorder that
-/// writes no files and a fixed set of session facts.
-List<Override> _reportOverrides() => [
-  noServerProfileOverride,
-  diagnosticRecorderProvider.overrideWith(
-    (ref) => DiagnosticRecorder(
-      sessions: ref.watch(settingsRepositoryProvider).diagnosticsSessions,
-      redactor: bambuddyRedactor,
-      sessionDuration: recordingLimit,
-      sessionBytes: recordingSizeLimit,
-      loadFacts: () async => const SessionFacts(
-        app: '0.17.0+2029000',
-        extra: {'flavor': 'mobile'},
-      ),
-      resolveDirectory: () async => null,
-    ),
-  ),
-  reportBindingsOverride,
-];

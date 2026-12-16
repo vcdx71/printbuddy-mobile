@@ -24,7 +24,7 @@ void main() {
   setUpAll(
     () => PackageInfo.setMockInitialValues(
       appName: 'bambuddy',
-      packageName: 'page.codeberg.morganmlgman.bambuddy_mobile',
+      packageName: 'tech.printbuddy.mobile',
       version: '0.17.0',
       buildNumber: '2029000',
       buildSignature: '',

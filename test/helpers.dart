@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:bambuddy_mobile/core/theme/dash_theme.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';
 import 'package:app_test_kit/app_test_kit.dart';
-import 'package:app_report_ui/app_report_ui.dart';
 import 'package:bambuddy_mobile/core/models/ai_detection.dart';
 import 'package:bambuddy_mobile/core/models/announcement.dart';
 import 'package:bambuddy_mobile/core/models/panda_breath.dart';
@@ -199,7 +198,6 @@ Widget plRouterApp(
 
 final _plDelegates = [
   AppLocalizations.delegate,
-  ReportLocalizations.delegate,
   ...GlobalMaterialLocalizations.delegates,
 ];
 

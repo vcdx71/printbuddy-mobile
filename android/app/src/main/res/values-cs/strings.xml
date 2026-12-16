@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_name">Bambuddy</string>
+    <string name="widget_name">Printbuddy</string>
     <string name="widget_description">Stav tiskárny se zkratkou pro skenování filamentu</string>
     <string name="widget_scan">Naskenovat filament</string>
-    <string name="widget_multi_name">Bambuddy · Tiskárny</string>
+    <string name="widget_multi_name">Printbuddy · Tiskárny</string>
     <string name="widget_multi_description">Všechny tiskárny na první pohled</string>
 
     <!-- Original Czech idle quips, independent of the other locales. Keep PEGI 16. -->

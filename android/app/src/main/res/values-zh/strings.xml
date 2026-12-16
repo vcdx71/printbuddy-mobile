@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-      <string name="widget_name">Bambuddy</string>
+      <string name="widget_name">Printbuddy</string>
       <string name="widget_description">打印机状态，附耗材扫描快捷入口</string>
       <string name="widget_scan">扫描耗材</string>
-      <string name="widget_multi_name">Bambuddy · 打印机</string>
+      <string name="widget_multi_name">Printbuddy · 打印机</string>
       <string name="widget_multi_description">所有打印机一览</string>
 
       <!-- 空闲/离线时的玩笑话：中文语境下另起一套，不与英文或波兰语逐句对应。

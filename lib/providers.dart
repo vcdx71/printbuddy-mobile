@@ -3,7 +3,6 @@ import 'package:app_util/app_util.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:app_report_client/app_report_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -257,40 +256,11 @@ final diagnosticRecorderProvider = Provider<DiagnosticRecorder>(
     loadFacts: ref.watch(sessionFactsProvider),
     sessionDuration: recordingLimit,
     sessionBytes: recordingSizeLimit,
-    // bambuddy's own probes, which the recorder cannot know to open and flush;
+    // Printbuddy's own probes, which the recorder cannot know to open and flush;
     // they are handed over here instead.
-    listeners: const [WsSessionListener(), PlayCheckProbe()],
+    listeners: const [WsSessionListener()],
   ),
 );
-
-/// Sends bug reports to the relay.
-///
-/// On the bare Dio on purpose: the relay is not the bambuddy server, so it must
-/// see none of the auth interceptors, none of the credentials and none of the
-/// base URL the user configured.
-final relayClientProvider = Provider<RelayClient>(
-  (ref) => RelayClient(ref.watch(bareDioProvider), baseUrl: relayBaseUrl),
-);
-
-final reportOutboxProvider = Provider<ReportOutbox>(
-  (ref) => const ReportOutbox(),
-);
-
-/// One per app: it owns the single outbox slot and a timer, and two of them
-/// would race each other over both.
-final reportSenderProvider = Provider<ReportSender>((ref) {
-  final sender = ReportSender(
-    client: ref.watch(relayClientProvider),
-    outbox: ref.watch(reportOutboxProvider),
-    installId: () => installId(ref.read(sharedPreferencesProvider)),
-    // Read, not watched: rebuilding this provider on a profile change would
-    // hand out a second sender over the same outbox slot.
-    demoMode: () => ref.read(serverProfileProvider)?.isDemo ?? false,
-    formatVersion: reportLogSchema,
-  );
-  ref.onDispose(sender.dispose);
-  return sender;
-});
 
 /// What this app shows a server's TLS on top of the system: the CA it trusts
 /// (#62) and the certificate it presents (#65), and with them the Cloudflare

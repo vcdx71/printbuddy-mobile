@@ -117,8 +117,7 @@ void main() {
       r'<service\b[^>]*WearOngoingService[^>]*>',
     ).firstMatch(wearManifest)?.group(0);
     final kotlin = File(
-      'android/app/src/wear/kotlin/page/codeberg/morganmlgman/'
-      'bambuddy_mobile/WearOngoing.kt',
+      'android/app/src/wear/kotlin/tech/printbuddy/mobile/WearOngoing.kt',
     ).readAsStringSync();
 
     expect(

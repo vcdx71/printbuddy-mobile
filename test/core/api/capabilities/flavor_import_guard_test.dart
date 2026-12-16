@@ -19,7 +19,6 @@ void main() {
     'lib/core/auth/',
     'lib/core/settings/server_profile.dart',
     'lib/core/diagnostics/',
-    'lib/core/usage/',
     'lib/core/demo/',
     'lib/providers.dart',
   ];

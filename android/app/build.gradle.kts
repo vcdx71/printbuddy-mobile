@@ -8,7 +8,7 @@ plugins {
 
 // The maintainer's copy lives outside the repo; CI and contributors keep using
 // android/key.properties.
-val keyPropertiesFile = File(System.getProperty("user.home"), ".config/bambuddy/key.properties")
+val keyPropertiesFile = File(System.getProperty("user.home"), ".config/printbuddy/key.properties")
     .takeIf { it.exists() } ?: rootProject.file("key.properties")
 val keyProperties = Properties().apply {
     if (keyPropertiesFile.exists()) load(keyPropertiesFile.inputStream())
@@ -27,7 +27,7 @@ if (!hasReleaseKeystore) {
 }
 
 android {
-    namespace = "page.codeberg.morganmlgman.bambuddy_mobile"
+    namespace = "tech.printbuddy.mobile"
     // file_picker (via flutter_plugin_android_lifecycle) needs compileSdk >= 36;
     // pinned here because the default flutter.compileSdkVersion is lower.
     compileSdk = 36
@@ -55,7 +55,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "page.codeberg.morganmlgman.bambuddy_mobile"
+        applicationId = "tech.printbuddy.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Pinned rather than `flutter.minSdkVersion`: that value is the SDK's

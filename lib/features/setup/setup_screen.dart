@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_exceptions.dart';
 import '../../core/auth/two_factor.dart';
 import 'package:app_diagnostics/app_diagnostics.dart';
-import 'package:app_report_ui/app_report_ui.dart' show bugReportRoute;
 import '../../core/app_context.dart';
 import '../../providers.dart';
 import '../../core/theme/dash_theme.dart';
@@ -175,22 +173,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     return DashBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: dashAppBar(
-          context,
-          title: l10n.connectToServer,
-          // Reachable before there is a server at all — a setup that will not
-          // connect is one of the reports worth having.
-          actions: [
-            logTag(
-              'setup.bug_report',
-              IconButton(
-                onPressed: () => context.push(bugReportRoute),
-                tooltip: l10n.bugReportTitle,
-                icon: Icon(Icons.bug_report_outlined, color: t.textSecondary),
-              ),
-            ),
-          ],
-        ),
+        appBar: dashAppBar(context, title: l10n.connectToServer),
         body: SingleChildScrollView(
           padding: screenListPadding(context),
           child: Container(

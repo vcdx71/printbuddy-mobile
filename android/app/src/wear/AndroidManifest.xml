@@ -24,7 +24,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove" />
 
     <!-- Back to the stock Application class. The phone manifest points at
-         BambuddyApplication, whose only job is to register a listener on the
+         PrintbuddyApplication, whose only job is to register a listener on the
          foreground service's task lifecycle — and the service itself is stripped
          from this APK below. -->
     <application
@@ -76,8 +76,8 @@
              entry point never starts them — drop them from the watch APK. (The
              relay has no watch-side counterpart to declare: the watch app is
              the one that asks, and it is on screen while it waits.) -->
-        <receiver android:name=".BambuddyWidgetProvider" tools:node="remove" />
-        <receiver android:name=".BambuddyMultiWidgetProvider" tools:node="remove" />
+        <receiver android:name=".PrintbuddyWidgetProvider" tools:node="remove" />
+        <receiver android:name=".PrintbuddyMultiWidgetProvider" tools:node="remove" />
         <service android:name=".wear.WearRelayListenerService" tools:node="remove" />
         <activity android:name=".AlarmActivity" tools:node="remove" />
         <receiver android:name=".AlarmStopReceiver" tools:node="remove" />
@@ -158,13 +158,6 @@
             tools:node="remove" />
         <service
             android:name="androidx.camera.core.impl.MetadataHolderService"
-            tools:node="remove" />
-
-        <!-- Play Core's dialog host for in-app updates, which Wear OS does not
-             have. The library itself has to stay: the generated plugin
-             registrant names in_app_update in both flavors. -->
-        <activity
-            android:name="com.google.android.play.core.common.PlayCoreDialogWrapperActivity"
             tools:node="remove" />
 
         <!-- flutter_foreground_task's restart hooks. The watch strips the

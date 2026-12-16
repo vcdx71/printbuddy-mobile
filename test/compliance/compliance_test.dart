@@ -158,7 +158,7 @@ void main() {
     // release shrinker.
     expect(
       read('android/app/src/mobile/res/values/wear.xml'),
-      contains('<item>bambuddy_phone_app</item>'),
+      contains('<item>printbuddy_phone_app</item>'),
     );
     expect(
       read('android/app/src/mobile/res/raw/keep.xml'),

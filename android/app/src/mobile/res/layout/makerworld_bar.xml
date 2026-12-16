@@ -3,7 +3,7 @@
     android:id="@+id/makerworld_bar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="#10130E"
+    android:background="#0E141A"
     android:paddingHorizontal="16dp"
     android:paddingVertical="12dp">
 

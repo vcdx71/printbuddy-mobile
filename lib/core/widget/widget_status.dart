@@ -9,8 +9,7 @@ import '../printers/printer_bucket.dart';
 Future<void> refreshWidgetProvider(String androidProvider) async {
   await HomeWidget.updateWidget(
     androidName: androidProvider,
-    qualifiedAndroidName:
-        'page.codeberg.morganmlgman.bambuddy_mobile.$androidProvider',
+    qualifiedAndroidName: 'tech.printbuddy.mobile.$androidProvider',
   );
 }
 

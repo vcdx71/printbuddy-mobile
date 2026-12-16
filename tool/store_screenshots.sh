@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PKG=page.codeberg.morganmlgman.bambuddy_mobile
+PKG=tech.printbuddy.mobile
 OUT=docs/store-assets/screenshots
 WHICH=${1:-all}
 BUILD=yes

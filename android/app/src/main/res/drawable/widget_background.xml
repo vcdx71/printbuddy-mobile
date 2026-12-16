@@ -20,7 +20,7 @@
                 android:centerY="0.0"
                 android:gradientRadius="115%p"
                 android:startColor="@color/widget_bg_glow"
-                android:endColor="#00131A12" />
+                android:endColor="#00111B22" />
             <corners android:radius="24dp" />
         </shape>
     </item>
