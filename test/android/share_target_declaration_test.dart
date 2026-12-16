@@ -20,6 +20,9 @@ void main() {
     expect(activity, contains(send));
     expect(activity, contains('android:mimeType="text/plain"'));
     expect(manifest('main'), isNot(contains(send)));
-    expect(manifest('wear'), isNot(contains(send)));
+    expect(
+      File('android/wear/src/main/AndroidManifest.xml').readAsStringSync(),
+      isNot(contains(send)),
+    );
   });
 }
