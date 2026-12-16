@@ -288,7 +288,7 @@ internal suspend inline fun <T> runCatchingNonCancel(block: () -> T): T? = try {
 @Composable
 internal fun PrinterAvatar(
     printer: Printer,
-    session: Session,
+    session: Session?,
     size: Dp,
     cornerRadius: Dp = 12.dp,
     imageRevision: Int = 0,
@@ -296,7 +296,7 @@ internal fun PrinterAvatar(
 ) {
     val version = resolveImageVersion(printer.customImageFilename, imageRevision)
     val imageUrl = remember(session, printer.id, version, printer.hasCustomImage) {
-        if (printer.hasCustomImage) {
+        if (printer.hasCustomImage && session != null) {
             session.printers.imageUrl(printer.id, version).takeIf { it.isNotBlank() }
         } else {
             null
@@ -323,7 +323,7 @@ internal fun PrinterAvatar(
                     modifier = Modifier.size(size * 0.46f),
                 )
             }
-            if (imageUrl != null && !failed) {
+            if (imageUrl != null && !failed && session != null) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = printer.name,

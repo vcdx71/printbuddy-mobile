@@ -87,7 +87,7 @@ private const val ALL_TIME_FAILURE_ANCHOR = "2000-01-01"
 private const val MAX_BREAKDOWN_ROWS = 6
 private const val MAX_FAILURE_REASONS = 8
 
-private enum class StatsRange(val label: String, val days: Int?) {
+internal enum class StatsRange(val label: String, val days: Int?) {
     DAYS_7("7d", 7),
     DAYS_30("30d", 30),
     DAYS_90("90d", 90),
@@ -100,7 +100,7 @@ private data class StatsDateWindow(
     val todayIso: String,
 )
 
-private data class StatsSnapshot(
+internal data class StatsSnapshot(
     val serverStats: ServerStats,
     val slim: List<ArchiveSlim>,
     val printerNames: Map<Int, String>,
@@ -454,7 +454,7 @@ private suspend fun fetchOptionalFailureAnalysis(
 }
 
 @Composable
-private fun StatsContent(
+internal fun StatsContent(
     range: StatsRange,
     snapshot: StatsSnapshot,
 ) {

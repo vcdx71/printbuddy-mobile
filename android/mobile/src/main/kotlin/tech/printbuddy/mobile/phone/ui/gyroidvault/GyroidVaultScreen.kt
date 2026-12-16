@@ -681,7 +681,7 @@ private fun BrowseTabContent(
 }
 
 @Composable
-private fun ModelCard(
+internal fun ModelCard(
     model: GyroidVaultModel,
     thumbnailUrl: String?,
     imageLoader: ImageLoader,

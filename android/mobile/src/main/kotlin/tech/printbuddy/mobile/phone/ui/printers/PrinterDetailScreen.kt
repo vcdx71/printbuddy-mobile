@@ -142,7 +142,7 @@ private data class TempEditTarget(
     val apply: suspend (Int) -> Unit,
 )
 
-private data class TempSlot(
+internal data class TempSlot(
     val label: String,
     val current: Double?,
     val target: Double?,
@@ -152,7 +152,7 @@ private data class TempSlot(
     val apply: suspend (Int) -> Unit,
 )
 
-private data class FanSlot(
+internal data class FanSlot(
     val key: String,
     val label: String,
     val percent: Int?,
@@ -1097,10 +1097,10 @@ fun PrinterDetailScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailHeaderCard(
+internal fun DetailHeaderCard(
     printer: Printer,
     status: PrinterStatus?,
-    session: Session,
+    session: Session?,
     imageRevision: Int,
     hmsCatalog: HmsCatalog,
     is24Hour: Boolean,
@@ -1113,7 +1113,7 @@ private fun DetailHeaderCard(
     val printTitle = activePrintTitle(status)
     val coverKey = status?.coverUrl ?: printTitle.orEmpty()
     val coverUrl = remember(session, printer.id, coverKey, status?.isJobActive) {
-        if (status?.isJobActive == true) {
+        if (status?.isJobActive == true && session != null) {
             session.printers.coverUrl(printer.id).takeIf { it.isNotBlank() }
         } else {
             null
@@ -1138,7 +1138,7 @@ private fun DetailHeaderCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (coverUrl != null && !coverFailed) {
+                if (coverUrl != null && !coverFailed && session != null) {
                     Box(
                         modifier = Modifier
                             .size(72.dp)
@@ -1341,7 +1341,7 @@ private fun DetailHeaderCard(
 }
 
 @Composable
-private fun DetailSectionCard(
+internal fun DetailSectionCard(
     title: String,
     content: @Composable () -> Unit,
 ) {
@@ -1364,7 +1364,7 @@ private fun DetailSectionCard(
 }
 
 @Composable
-private fun TemperatureTile(
+internal fun TemperatureTile(
     slot: TempSlot,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -1513,7 +1513,7 @@ private fun TemperatureEditDialog(
 }
 
 @Composable
-private fun FanControlRow(
+internal fun FanControlRow(
     fan: FanSlot,
     enabled: Boolean,
     onCommit: (Int) -> Unit,
@@ -1562,7 +1562,7 @@ private fun FanControlRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AmsUnitCard(
+internal fun AmsUnitCard(
     unit: AmsUnit,
     position: Int,
     status: PrinterStatus,
@@ -1850,7 +1850,7 @@ private fun HmsFaultCard(
 }
 
 @Composable
-private fun SmartPlugCard(
+internal fun SmartPlugCard(
     reading: SmartPlugReading,
     busy: Boolean,
     enabled: Boolean,

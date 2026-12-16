@@ -498,7 +498,7 @@ fun PrintersDashboardScreen(
 }
 
 @Composable
-private fun WsConnectionBadge(state: WsConnectionState) {
+internal fun WsConnectionBadge(state: WsConnectionState) {
     val (label, color) = when (state) {
         WsConnectionState.CONNECTED -> "Connected" to StatusGreen
         WsConnectionState.CONNECTING,
@@ -534,11 +534,11 @@ private fun WsConnectionBadge(state: WsConnectionState) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PrinterDashboardCard(
+internal fun PrinterDashboardCard(
     printer: Printer,
     status: PrinterStatus?,
     plugReading: SmartPlugReading?,
-    session: Session,
+    session: Session?,
     imageRevision: Int,
     is24Hour: Boolean,
     canViewCamera: Boolean,
@@ -936,13 +936,13 @@ private fun PrinterDashboardCard(
 private fun ActivePrintStrip(
     printerId: Int,
     status: PrinterStatus,
-    session: Session,
+    session: Session?,
     is24Hour: Boolean,
 ) {
     val printTitle = activePrintTitle(status) ?: "Printing"
     val coverKey = status.coverUrl ?: printTitle
     val coverUrl = remember(session, printerId, coverKey) {
-        session.printers.coverUrl(printerId).takeIf { it.isNotBlank() }
+        session?.printers?.coverUrl(printerId)?.takeIf { it.isNotBlank() }
     }
     var coverFailed by remember(coverUrl, coverKey) { mutableStateOf(false) }
     val etaText = formatRemainingAndEta(status, is24Hour)
@@ -960,7 +960,7 @@ private fun ActivePrintStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (coverUrl != null && !coverFailed) {
+            if (coverUrl != null && !coverFailed && session != null) {
                 AsyncImage(
                     model = coverUrl,
                     contentDescription = printTitle,

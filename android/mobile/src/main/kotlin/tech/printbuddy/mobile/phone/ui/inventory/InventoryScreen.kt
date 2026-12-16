@@ -799,7 +799,7 @@ private fun SpoolsTabContent(
 }
 
 @Composable
-private fun SpoolCard(
+internal fun SpoolCard(
     spool: FilamentSpool,
     assignments: List<SpoolAssignment>,
     printerNameById: Map<Int, String>,

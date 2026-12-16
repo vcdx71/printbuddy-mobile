@@ -718,7 +718,7 @@ fun PrinterControlScreen(
 }
 
 @Composable
-private fun PrintProgressBlock(
+internal fun PrintProgressBlock(
     status: PrinterStatus,
     modifier: Modifier = Modifier,
 ) {

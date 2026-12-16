@@ -1055,7 +1055,7 @@ private fun ActiveQueueTab(
 }
 
 @Composable
-private fun GateResumeBanner(
+internal fun GateResumeBanner(
     message: String,
     busy: Boolean,
     onResume: () -> Unit,
@@ -1107,8 +1107,8 @@ private fun GateResumeBanner(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActiveQueueCard(
-    session: Session,
+internal fun ActiveQueueCard(
+    session: Session?,
     item: QueueItem,
     printerName: String?,
     printerBusy: Boolean,
@@ -1136,7 +1136,7 @@ private fun ActiveQueueCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val thumbUrl = remember(session, item.archiveId, item.archiveDeleted, item.archiveThumbnail, item.libraryFileId, item.libraryFileThumbnail) {
-        queueThumbnailUrl(session, item)
+        session?.let { queueThumbnailUrl(it, item) }
     }
     val swatches = remember(item.filamentColor) { parseSwatchList(item.filamentColor) }
     val timeLabel = remember(item.scheduledTime, item.createdAt, is24Hour) {
@@ -1782,7 +1782,7 @@ private fun HistoryQueueCard(
 
 @Composable
 private fun QueueThumbnail(
-    session: Session,
+    session: Session?,
     url: String?,
     contentDescription: String,
     sizeDp: Int = 64,
@@ -1800,7 +1800,7 @@ private fun QueueThumbnail(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.size((sizeDp * 0.42f).dp),
         )
-        if (!url.isNullOrBlank()) {
+        if (!url.isNullOrBlank() && session != null) {
             AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
