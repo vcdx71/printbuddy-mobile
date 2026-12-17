@@ -1,0 +1,3 @@
+• Added Home Assistant select / input_select controls to the phone and Wear OS camera viewers when configured with show_in_camera_view (matching Printbuddy PR #107), preserving exact option ordering and casing.
+• Phone shows dropdown chips above Fit/Refresh (holding HUD auto-hide while open); Wear OS adds a tune button with a Material 3 option picker.
+• Silently hides controls and stops polling on servers without the route or when lacking smart_plugs:read.
