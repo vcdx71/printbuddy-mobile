@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
@@ -74,6 +75,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -81,6 +83,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -115,6 +118,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -146,6 +150,11 @@ import tech.printbuddy.mobile.phone.ui.common.SearchField
 import tech.printbuddy.mobile.phone.ui.printers.hasPermission as userHasPermission
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private data class LibraryFilterKey(
+    val folderId: Int?,
+    val tagIds: Set<Int>,
+)
 
 private sealed interface MoveTarget {
     data class Folder(val folder: LibraryFolder) : MoveTarget
@@ -183,10 +192,10 @@ fun FilesScreen(
     var folderTree by remember(session) { mutableStateOf<List<LibraryFolder>>(emptyList()) }
     var files by remember(session) { mutableStateOf<List<LibraryFile>>(emptyList()) }
     var printers by remember(session) { mutableStateOf<List<Printer>>(emptyList()) }
-    var hasLoaded by remember(session) { mutableStateOf(false) }
+    var loadedFilterKey by remember(session) { mutableStateOf<LibraryFilterKey?>(null) }
     var loading by remember(session) { mutableStateOf(true) }
     var refreshing by remember(session) { mutableStateOf(false) }
-    var error by remember(session) { mutableStateOf<String?>(null) }
+    var loadError by remember(session) { mutableStateOf<Pair<LibraryFilterKey, String>?>(null) }
     var searchQuery by remember(session) { mutableStateOf("") }
     var refreshNonce by remember(session) { mutableIntStateOf(0) }
 
@@ -270,15 +279,31 @@ fun FilesScreen(
         }
     }
 
+    val activeFilterKey = remember(currentFolderId, selectedTagIds) {
+        LibraryFilterKey(folderId = currentFolderId, tagIds = selectedTagIds)
+    }
+    val isFilterStale = loadedFilterKey != activeFilterKey
+
     LaunchedEffect(session, currentFolderId, selectedTagIds, refreshNonce) {
         val targetFolder = currentFolderId
         val tagFilter = selectedTagIds
-        if (hasLoaded) {
+        val targetKey = LibraryFilterKey(folderId = targetFolder, tagIds = tagFilter)
+        val isSameKey = loadedFilterKey == targetKey
+        if (!isSameKey) {
+            selectionMode = false
+            selectedFileIds = emptySet()
+            showBulkTagsDialog = false
+            showBulkMoveDialog = false
+            showBulkQueueDialog = false
+            showCreateVariantDialog = false
+            confirmBulkDelete = false
+        }
+        if (isSameKey) {
             refreshing = true
         } else {
             loading = true
         }
-        error = null
+        loadError = null
         try {
             if (tagFilter.isNotEmpty()) {
                 if (folderTree.isEmpty()) {
@@ -296,17 +321,17 @@ fun FilesScreen(
                 folderTree = listing.folders
                 files = listing.files
             }
+            loadedFilterKey = targetKey
             val validFileIds = files.mapTo(HashSet()) { it.id }
             val prunedSelection = selectedFileIds.intersect(validFileIds)
             if (prunedSelection.size != selectedFileIds.size) {
                 selectedFileIds = prunedSelection
             }
-            hasLoaded = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val msg = formatFilesError(e, "Could not load library.")
-            if (hasLoaded) showSnack(msg) else error = msg
+            if (isSameKey) showSnack(msg) else loadError = targetKey to msg
         } finally {
             loading = false
             refreshing = false
@@ -398,13 +423,14 @@ fun FilesScreen(
             (hasPermission(Permissions.LIBRARY_DELETE_ALL) || hasPermission(Permissions.LIBRARY_DELETE_OWN))
     }
 
-    val selectedFiles = remember(files, selectedFileIds) {
-        files.filter { it.id in selectedFileIds }
+    val selectedFiles = remember(files, selectedFileIds, isFilterStale) {
+        if (isFilterStale) emptyList() else files.filter { it.id in selectedFileIds }
     }
     val movableSelectedIds = selectedFiles.filter(::canMoveFile).map { it.id }
     val deletableSelectedIds = selectedFiles.filter(::canDeleteFile).map { it.id }
 
     fun toggleFileSelection(fileId: Int) {
+        if (isFilterStale) return
         if (!selectionMode) selectionMode = true
         selectedFileIds = if (fileId in selectedFileIds) {
             selectedFileIds - fileId
@@ -413,7 +439,7 @@ fun FilesScreen(
         }
     }
 
-    BackHandler(enabled = selectionMode) {
+    BackHandler(enabled = selectionMode && !isFilterStale) {
         selectionMode = false
         selectedFileIds = emptySet()
     }
@@ -563,12 +589,13 @@ fun FilesScreen(
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Checklist, contentDescription = null)
                                 },
+                                enabled = selectionMode || !isFilterStale,
                                 onClick = {
                                     topOverflowExpanded = false
                                     if (selectionMode) {
                                         selectionMode = false
                                         selectedFileIds = emptySet()
-                                    } else {
+                                    } else if (!isFilterStale) {
                                         selectionMode = true
                                     }
                                 },
@@ -714,7 +741,7 @@ fun FilesScreen(
                 )
             }
 
-            if (selectionMode) {
+            if (selectionMode && !isFilterStale) {
                 val allVisibleSelected = filteredFiles.isNotEmpty() &&
                     filteredFiles.all { it.id in selectedFileIds }
                 FilesSelectionBar(
@@ -757,11 +784,47 @@ fun FilesScreen(
                 )
             }
 
+            val activeError = loadError?.takeIf { it.first == activeFilterKey }?.second
             when {
-                loading && !hasLoaded -> LoadingState(message = "Loading library…")
-                error != null && !hasLoaded -> ErrorState(
-                    message = error ?: "Could not load library.",
-                    onRetry = { refreshNonce++ },
+                isFilterStale && !loading && activeError != null -> {
+                    val restoreKey = remember(loadedFilterKey, availableTags, activeFilterKey) {
+                        val previous = loadedFilterKey ?: return@remember null
+                        val validTags = availableTags?.mapTo(HashSet()) { it.id }.orEmpty()
+                        previous.copy(tagIds = previous.tagIds.intersect(validTags))
+                            .takeIf { it != activeFilterKey }
+                    }
+                    val onRetry: () -> Unit = {
+                        loadError = null
+                        refreshNonce++
+                    }
+                    when {
+                        restoreKey != null -> LibraryFilterErrorState(
+                            message = activeError,
+                            onRetry = onRetry,
+                            secondaryLabel = "Restore previous filter",
+                            onSecondary = {
+                                loadError = null
+                                currentFolderId = restoreKey.folderId
+                                selectedTagIds = restoreKey.tagIds
+                            },
+                        )
+                        isTagFiltered -> LibraryFilterErrorState(
+                            message = activeError,
+                            onRetry = onRetry,
+                            secondaryLabel = "Clear tag filter",
+                            onSecondary = {
+                                loadError = null
+                                selectedTagIds = emptySet()
+                            },
+                        )
+                        else -> ErrorState(
+                            message = activeError,
+                            onRetry = onRetry,
+                        )
+                    }
+                }
+                isFilterStale || loading -> LoadingState(
+                    message = if (isTagFiltered) "Loading matching files…" else "Loading library…",
                 )
                 else -> {
                     PullToRefreshBox(
@@ -1114,7 +1177,7 @@ fun FilesScreen(
         )
     }
 
-    if (showBulkTagsDialog) {
+    if (showBulkTagsDialog && !isFilterStale) {
         BulkAssignTagsDialog(
             session = session,
             fileIds = selectedFileIds.toList(),
@@ -1131,7 +1194,7 @@ fun FilesScreen(
         )
     }
 
-    if (showBulkMoveDialog) {
+    if (showBulkMoveDialog && !isFilterStale) {
         BulkMoveDialog(
             folders = folderTree,
             onDismiss = { showBulkMoveDialog = false },
@@ -1170,7 +1233,7 @@ fun FilesScreen(
         )
     }
 
-    if (showBulkQueueDialog) {
+    if (showBulkQueueDialog && !isFilterStale) {
         BulkQueueDialog(
             session = session,
             fileIds = selectedFileIds.toList(),
@@ -1188,7 +1251,7 @@ fun FilesScreen(
         )
     }
 
-    if (showCreateVariantDialog) {
+    if (showCreateVariantDialog && !isFilterStale) {
         CreateVariantGroupDialog(
             session = session,
             fileIds = selectedFileIds.toList(),
@@ -1203,7 +1266,7 @@ fun FilesScreen(
         )
     }
 
-    if (confirmBulkDelete) {
+    if (confirmBulkDelete && !isFilterStale) {
         val idsToDelete = deletableSelectedIds
         val count = idsToDelete.size
         val body = if (count < selectedFiles.size) {
@@ -1223,13 +1286,18 @@ fun FilesScreen(
                 scope.launch {
                     bulkBusy = true
                     try {
-                        session.files.bulkDelete(fileIds = idsToDelete)
+                        val result = session.files.bulkDelete(fileIds = idsToDelete)
                         selectionMode = false
                         selectedFileIds = emptySet()
                         refreshNonce++
-                        showSnack(
-                            if (count == 1) "File moved to trash." else "$count files moved to trash.",
-                        )
+                        val deleted = result.deletedFiles
+                        val message = when {
+                            deleted <= 0 -> "No files were moved to trash."
+                            deleted < count -> "Moved $deleted of $count files to trash."
+                            deleted == 1 -> "Moved 1 file to trash."
+                            else -> "Moved $deleted files to trash."
+                        }
+                        showSnack(message)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1298,6 +1366,51 @@ fun FilesScreen(
             onChanged = { refreshNonce++ },
             onDismiss = { variantGroupTarget = null },
         )
+    }
+}
+
+@Composable
+private fun LibraryFilterErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    secondaryLabel: String,
+    onSecondary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        FilledTonalButton(onClick = onRetry) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize),
+            )
+            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+            Text(text = "Retry")
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(onClick = onSecondary) {
+            Text(text = secondaryLabel)
+        }
     }
 }
 

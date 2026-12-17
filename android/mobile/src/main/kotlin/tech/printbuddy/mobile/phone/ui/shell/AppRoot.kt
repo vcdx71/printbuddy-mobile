@@ -215,7 +215,7 @@ fun AppRoot(
                     needsReauth = needsReauth,
                 )
             } else {
-                key(activeSession.profile.baseUrl) {
+                key(activeSession.profile.baseUrl, activeSession.profile.authMode.name) {
                     SignedInShell(
                         container = container,
                         session = activeSession,

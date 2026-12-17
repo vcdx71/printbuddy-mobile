@@ -245,15 +245,18 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     dismissLabel: String? = null,
+    confirmEnabled: Boolean = true,
+    dismissEnabled: Boolean = true,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (dismissEnabled) onDismiss() },
         title = { Text(text = title) },
         text = { Text(text = body) },
         confirmButton = {
             if (destructive) {
                 Button(
                     onClick = onConfirm,
+                    enabled = confirmEnabled,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -262,13 +265,19 @@ fun ConfirmDialog(
                     Text(text = confirmLabel)
                 }
             } else {
-                TextButton(onClick = onConfirm) {
+                TextButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                ) {
                     Text(text = confirmLabel)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = dismissEnabled,
+            ) {
                 Text(text = dismissLabel ?: stringResource(R.string.action_cancel))
             }
         },

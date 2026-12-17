@@ -48,8 +48,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,7 +117,6 @@ import tech.printbuddy.mobile.phone.data.model.NotificationProvider
 import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.model.UserNotificationPreferences
 import tech.printbuddy.mobile.phone.data.model.asBoolOrNull
-import tech.printbuddy.mobile.phone.data.model.asList
 import tech.printbuddy.mobile.phone.data.model.asNonBlankString
 import tech.printbuddy.mobile.phone.data.model.asStringMap
 import tech.printbuddy.mobile.phone.data.model.asStringOrNull
@@ -146,6 +143,7 @@ import tech.printbuddy.mobile.phone.ui.setup.formatApiError
 private const val TAB_SETTINGS = 0
 private const val TAB_LOGS = 1
 private const val SECRET_PLACEHOLDER = "********"
+private const val REDACTED_PLACEHOLDER = "[REDACTED]"
 private const val DEFAULT_QUIET_START = "22:00"
 private const val DEFAULT_QUIET_END = "07:00"
 private const val DEFAULT_DIGEST_TIME = "08:00"
@@ -604,18 +602,15 @@ fun ServerNotificationsScreen(
         }
     }
 
-    fun clearLogs(olderThanDays: Int?) {
+    fun clearLogs(olderThanDays: Int = CLEAR_LOGS_DAYS) {
         if (!canDeleteProviders || isClearingLogs) return
+        val days = olderThanDays.coerceAtLeast(1)
         isClearingLogs = true
         scope.launch {
             var message: String? = null
             try {
-                session.integrations.clearNotificationLogs(olderThanDays)
-                message = if (olderThanDays != null) {
-                    "Cleared logs older than $olderThanDays days."
-                } else {
-                    "Cleared notification logs."
-                }
+                session.integrations.clearNotificationLogs(days)
+                message = "Cleared logs older than $days ${if (days == 1) "day" else "days"}."
                 logsRefreshNonce++
             } catch (e: CancellationException) {
                 throw e
@@ -815,10 +810,7 @@ fun ServerNotificationsScreen(
 
     if (showClearLogsDialog) {
         ClearLogsConfirmDialog(
-            onClearAll = {
-                showClearLogsDialog = false
-                clearLogs(null)
-            },
+            enabled = !isClearingLogs,
             onClearOlderThan30Days = {
                 showClearLogsDialog = false
                 clearLogs(CLEAR_LOGS_DAYS)
@@ -1668,43 +1660,19 @@ private fun NotificationLogCard(entry: NotificationLogEntry) {
 
 @Composable
 private fun ClearLogsConfirmDialog(
-    onClearAll: () -> Unit,
+    enabled: Boolean,
     onClearOlderThan30Days: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = "Clear notification logs?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Choose which notification delivery logs to remove from the server. On servers that require a retention cutoff, clearing all defaults to logs older than $CLEAR_LOGS_DAYS days.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(
-                    onClick = onClearOlderThan30Days,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = "Older than $CLEAR_LOGS_DAYS days")
-                }
-                Button(
-                    onClick = onClearAll,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = "Clear all")
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_cancel))
-            }
-        },
+    ConfirmDialog(
+        title = "Clear old notification logs?",
+        body = "Delete server notification delivery logs older than $CLEAR_LOGS_DAYS days? Newer logs will be kept.",
+        confirmLabel = "Clear older than $CLEAR_LOGS_DAYS days",
+        destructive = true,
+        confirmEnabled = enabled,
+        dismissEnabled = enabled,
+        onConfirm = onClearOlderThan30Days,
+        onDismiss = onDismiss,
     )
 }
 
@@ -1934,9 +1902,9 @@ private fun NotificationProviderEditorDialog(
                             }
                         }
                         normalizedType == "pushover" && (spec.key == "retry" || spec.key == "expire") -> {
-                            val seconds = trimmed.toIntOrNull()
-                            if (seconds == null || seconds < 1) {
-                                showError("${spec.label} must be a positive number of seconds.")
+                            val pushoverError = validatePushoverEmergencyField(spec.key, trimmed)
+                            if (pushoverError != null) {
+                                showError(pushoverError)
                                 return
                             }
                         }
@@ -1952,7 +1920,9 @@ private fun NotificationProviderEditorDialog(
                 }
             }
 
-            if (normalizedType == "notify") {
+            val recipientsChanged = normalizedType == "notify" &&
+                (!isEditing || notifyRecipients != initialNotifyRecipients)
+            if (recipientsChanged) {
                 if (notifyRecipients.isEmpty()) {
                     showError("Add at least one Notify recipient.")
                     return
@@ -1965,7 +1935,9 @@ private fun NotificationProviderEditorDialog(
                         showError("$label requires a Device ID.")
                         return
                     }
-                    if (token == SECRET_PLACEHOLDER) {
+                    if (token == SECRET_PLACEHOLDER ||
+                        token.equals(REDACTED_PLACEHOLDER, ignoreCase = true)
+                    ) {
                         showError("Enter a new Device Token for $label instead of the masked placeholder.")
                         return
                     }
@@ -1992,7 +1964,15 @@ private fun NotificationProviderEditorDialog(
                 }
                 created.toJsonObject()
             } else {
+                val hiddenPushoverKeys = if (normalizedType == "pushover" &&
+                    textValues["priority"]?.trim()?.toIntOrNull() != 2
+                ) {
+                    setOf("retry", "expire")
+                } else {
+                    emptySet()
+                }
                 val scalarChanged = allConfigFields.any { spec ->
+                    if (spec.key in hiddenPushoverKeys) return@any false
                     val current = textValues[spec.key].orEmpty()
                     if (spec.isSecret) {
                         val trimmed = current.trim()
@@ -2001,8 +1981,6 @@ private fun NotificationProviderEditorDialog(
                         current != initialTextValues[spec.key].orEmpty()
                     }
                 }
-                val recipientsChanged = normalizedType == "notify" &&
-                    notifyRecipients != initialNotifyRecipients
                 if (!scalarChanged && !recipientsChanged) {
                     null
                 } else {
@@ -2011,6 +1989,7 @@ private fun NotificationProviderEditorDialog(
                     // merge_config are never overwritten with blanks.
                     val merged = LinkedHashMap<String, Any?>(existing.config)
                     for (spec in allConfigFields) {
+                        if (spec.key in hiddenPushoverKeys) continue
                         val current = textValues[spec.key].orEmpty()
                         val initial = initialTextValues[spec.key].orEmpty()
                         if (spec.isSecret) {
@@ -2028,6 +2007,9 @@ private fun NotificationProviderEditorDialog(
                         }
                     }
                     if (recipientsChanged) {
+                        // Printbuddy's secret_fields.merge_config preserves the stored
+                        // legacy top-level device_token when an entry has id="legacy"
+                        // and device_token=SECRET_PLACEHOLDER ("********").
                         merged.remove("device_id")
                         merged.remove("device_token")
                         merged["recipients"] = serializeNotifyRecipients(notifyRecipients)
@@ -2262,7 +2244,14 @@ private fun NotificationProviderEditorDialog(
                                 onChange = { notifyRecipients = it },
                             )
                         }
+                        val isPushoverEmergency = providerType.equals("pushover", ignoreCase = true) &&
+                            textValues["priority"]?.trim()?.toIntOrNull() == 2
                         visibleConfigFields.forEach { spec ->
+                            val fieldError = if (isPushoverEmergency) {
+                                validatePushoverEmergencyField(spec.key, textValues[spec.key].orEmpty())
+                            } else {
+                                null
+                            }
                             ProviderConfigFieldInput(
                                 spec = spec,
                                 value = textValues[spec.key].orEmpty(),
@@ -2270,6 +2259,7 @@ private fun NotificationProviderEditorDialog(
                                 hasStoredSecret = isEditing && spec.key in hasStoredSecrets,
                                 isRevealed = spec.key in revealedSecrets,
                                 enabled = !isSaving,
+                                errorText = fieldError,
                                 onValueChange = { next ->
                                     textValues = textValues + (spec.key to next)
                                 },
@@ -2611,6 +2601,7 @@ private fun ProviderConfigFieldInput(
     hasStoredSecret: Boolean,
     isRevealed: Boolean,
     enabled: Boolean,
+    errorText: String? = null,
     onValueChange: (String) -> Unit,
     onToggleReveal: () -> Unit,
 ) {
@@ -2672,6 +2663,7 @@ private fun ProviderConfigFieldInput(
         spec.placeholder
     }
     val supporting = when {
+        !errorText.isNullOrBlank() -> errorText
         spec.isSecret && isEditing && hasStoredSecret && value.isEmpty() -> KEEP_EXISTING_HINT
         else -> spec.helperText
     }
@@ -2695,6 +2687,7 @@ private fun ProviderConfigFieldInput(
         } else {
             null
         },
+        isError = !errorText.isNullOrBlank(),
         supportingText = if (!supporting.isNullOrBlank()) {
             { Text(text = supporting) }
         } else {
@@ -3009,14 +3002,16 @@ private fun configFieldsFor(providerType: String): List<ProviderConfigFieldSpec>
                 label = "Retry interval (seconds)",
                 kind = ConfigFieldKind.NUMBER,
                 placeholder = "60",
-                showIf = { it["priority"]?.trim() == "2" },
+                helperText = "Optional; defaults to 60 s (min 30 s).",
+                showIf = { it["priority"]?.trim()?.toIntOrNull() == 2 },
             ),
             ProviderConfigFieldSpec(
                 key = "expire",
                 label = "Expire after (seconds)",
                 kind = ConfigFieldKind.NUMBER,
                 placeholder = "3600",
-                showIf = { it["priority"]?.trim() == "2" },
+                helperText = "Optional; defaults to 3600 s (1–10800 s).",
+                showIf = { it["priority"]?.trim()?.toIntOrNull() == 2 },
             ),
         )
         "discord" -> listOf(
@@ -3269,19 +3264,22 @@ private fun newNotifyRecipientDraft(): NotifyRecipientDraft = NotifyRecipientDra
 )
 
 private fun parseNotifyRecipients(config: Map<String, Any?>): List<NotifyRecipientDraft> {
-    val rawList = config["recipients"].asList().mapNotNull { it.asStringMap() }
-    if (rawList.isNotEmpty()) {
+    val rawRecipients = config["recipients"]
+    if (rawRecipients is List<*>) {
+        val rawList = rawRecipients.mapNotNull { it.asStringMap() }
+        if (rawList.isEmpty()) return listOf(newNotifyRecipientDraft())
         return rawList.map { entry ->
             val deviceId = entry["device_id"].asStringOrNull().orEmpty()
-            val storedToken = entry["device_token"].asStringOrNull()
+            val reusableToken = entry["device_token"].asStringOrNull()
+                ?.takeIf { !it.equals(REDACTED_PLACEHOLDER, ignoreCase = true) }
             NotifyRecipientDraft(
                 id = entry["id"].asNonBlankString() ?: "recipient-${UUID.randomUUID()}",
                 name = entry["name"].asStringOrNull().orEmpty(),
                 deviceId = deviceId,
                 initialDeviceId = deviceId,
                 tokenInput = "",
-                hasStoredToken = storedToken != null,
-                storedTokenRaw = storedToken,
+                hasStoredToken = reusableToken != null,
+                storedTokenRaw = reusableToken,
                 enabled = entry["enabled"].asBoolOrNull() != false,
                 liveActivitiesEnabled = entry["live_activities_enabled"].asBoolOrNull() == true,
             )
@@ -3290,6 +3288,8 @@ private fun parseNotifyRecipients(config: Map<String, Any?>): List<NotifyRecipie
     val legacyId = config["device_id"].asStringOrNull()
     val legacyToken = config["device_token"].asStringOrNull()
     if (legacyId != null || legacyToken != null) {
+        val reusableToken = legacyToken
+            ?.takeIf { !it.equals(REDACTED_PLACEHOLDER, ignoreCase = true) }
         return listOf(
             NotifyRecipientDraft(
                 id = "legacy",
@@ -3297,8 +3297,8 @@ private fun parseNotifyRecipients(config: Map<String, Any?>): List<NotifyRecipie
                 deviceId = legacyId.orEmpty(),
                 initialDeviceId = legacyId.orEmpty(),
                 tokenInput = "",
-                hasStoredToken = legacyToken != null,
-                storedTokenRaw = legacyToken,
+                hasStoredToken = reusableToken != null,
+                storedTokenRaw = reusableToken,
                 enabled = true,
                 liveActivitiesEnabled = config["live_activities_enabled"].asBoolOrNull() == true,
             ),
@@ -3311,7 +3311,11 @@ private fun serializeNotifyRecipients(
     recipients: List<NotifyRecipientDraft>,
 ): List<Map<String, Any?>> = recipients.map { recipient ->
     val entered = recipient.tokenInput.trim()
-    val resolvedToken = if (entered.isNotEmpty() && entered != SECRET_PLACEHOLDER) {
+    val resolvedToken = if (
+        entered.isNotEmpty() &&
+        entered != SECRET_PLACEHOLDER &&
+        !entered.equals(REDACTED_PLACEHOLDER, ignoreCase = true)
+    ) {
         entered
     } else {
         recipient.storedTokenRaw
@@ -3324,6 +3328,25 @@ private fun serializeNotifyRecipients(
         "enabled" to recipient.enabled,
         "live_activities_enabled" to recipient.liveActivitiesEnabled,
     )
+}
+
+private fun validatePushoverEmergencyField(key: String, raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val seconds = trimmed.toIntOrNull()
+    return when (key) {
+        "retry" -> if (seconds == null || seconds < 30) {
+            "Retry interval must be at least 30 seconds."
+        } else {
+            null
+        }
+        "expire" -> if (seconds == null || seconds !in 1..10800) {
+            "Expire after must be between 1 and 10800 seconds."
+        } else {
+            null
+        }
+        else -> null
+    }
 }
 
 private fun parseHourMinute(raw: String): Pair<Int, Int>? {

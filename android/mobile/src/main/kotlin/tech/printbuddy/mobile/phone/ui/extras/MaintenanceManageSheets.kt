@@ -311,8 +311,9 @@ internal fun MaintenanceTypesDialog(
                 }
             },
             onConfirm = { input ->
+                if (isMutating) return@MaintenanceTypeFormDialog
+                isMutating = true
                 scope.launch {
-                    isMutating = true
                     formError = null
                     actionError = null
                     statusMessage = null
@@ -353,10 +354,13 @@ internal fun MaintenanceTypesDialog(
             body = body,
             confirmLabel = if (toDelete.isSystem) "Hide" else "Delete",
             destructive = true,
+            confirmEnabled = !isMutating,
+            dismissEnabled = !isMutating,
             onDismiss = { if (!isMutating) deletingType = null },
             onConfirm = {
+                if (isMutating) return@ConfirmDialog
+                isMutating = true
                 scope.launch {
-                    isMutating = true
                     actionError = null
                     statusMessage = null
                     try {
@@ -386,10 +390,13 @@ internal fun MaintenanceTypesDialog(
             body = "Restore all built-in system maintenance types? Custom types will be kept.",
             confirmLabel = "Restore",
             destructive = false,
+            confirmEnabled = !isMutating,
+            dismissEnabled = !isMutating,
             onDismiss = { if (!isMutating) showRestoreConfirm = false },
             onConfirm = {
+                if (isMutating) return@ConfirmDialog
+                isMutating = true
                 scope.launch {
-                    isMutating = true
                     actionError = null
                     statusMessage = null
                     try {
@@ -436,6 +443,13 @@ private fun MaintenanceTypeFormDialog(
     var icon by remember(existing) { mutableStateOf(existing?.icon.orEmpty()) }
     var wikiUrl by remember(existing) { mutableStateOf(existing?.wikiUrl.orEmpty()) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    val parsedInterval = parseIntervalInput(intervalText)
+    val intervalError = when {
+        intervalText.trim().isEmpty() -> "Interval is required (at least 1)."
+        parsedInterval == null -> "Enter a positive number (e.g. 100 or 1.5)."
+        parsedInterval < 1.0 -> "Interval must be at least 1."
+        else -> null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -502,7 +516,7 @@ private fun MaintenanceTypeFormDialog(
                 OutlinedTextField(
                     value = intervalText,
                     onValueChange = {
-                        intervalText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                        intervalText = it
                         validationError = null
                     },
                     label = {
@@ -513,6 +527,12 @@ private fun MaintenanceTypeFormDialog(
                                 "Default interval (hours)"
                             },
                         )
+                    },
+                    isError = intervalError != null,
+                    supportingText = if (intervalError != null) {
+                        { Text(text = intervalError) }
+                    } else {
+                        null
                     },
                     singleLine = true,
                     enabled = !isSubmitting,
@@ -555,18 +575,15 @@ private fun MaintenanceTypeFormDialog(
         },
         confirmButton = {
             Button(
-                enabled = !isSubmitting,
+                enabled = !isSubmitting && intervalError == null,
                 onClick = {
+                    if (isSubmitting) return@Button
                     val cleanName = name.trim()
                     if (cleanName.isEmpty()) {
                         validationError = "Name is required."
                         return@Button
                     }
-                    val parsed = intervalText.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-                        ?: run {
-                            validationError = "Interval must be greater than 0."
-                            return@Button
-                        }
+                    val parsed = parsedInterval?.takeIf { it >= 1.0 } ?: return@Button
                     onConfirm(
                         MaintenanceTypeInput(
                             name = cleanName,
@@ -608,11 +625,24 @@ internal fun AssignMaintenanceDialog(
         types.sortedBy { it.name.lowercase(Locale.US) }
     }
 
-    var selectedPrinterId by remember(sortedPrinters, initialPrinterId) {
+    var selectedPrinterId by remember(initialPrinterId) {
         mutableStateOf(
             initialPrinterId?.takeIf { id -> sortedPrinters.any { it.id == id } }
                 ?: sortedPrinters.firstOrNull()?.id,
         )
+    }
+    var hasInitializedPrinter by remember(initialPrinterId) {
+        mutableStateOf(sortedPrinters.isNotEmpty())
+    }
+    LaunchedEffect(sortedPrinters, initialPrinterId) {
+        val current = selectedPrinterId
+        if (!hasInitializedPrinter && sortedPrinters.isNotEmpty()) {
+            selectedPrinterId = initialPrinterId?.takeIf { id -> sortedPrinters.any { it.id == id } }
+                ?: sortedPrinters.firstOrNull()?.id
+            hasInitializedPrinter = true
+        } else if (current != null && sortedPrinters.none { it.id == current }) {
+            selectedPrinterId = null
+        }
     }
     var selectedTypeId by remember(sortedTypes) {
         mutableStateOf(sortedTypes.firstOrNull()?.id)
@@ -756,25 +786,30 @@ internal fun AssignMaintenanceDialog(
         },
         confirmButton = {
             if (sortedPrinters.isNotEmpty() && sortedTypes.isNotEmpty()) {
+                val hasValidPrinter = selectedPrinterId != null &&
+                    sortedPrinters.any { it.id == selectedPrinterId }
                 Button(
-                    enabled = !isSubmitting && selectedPrinterId != null && selectedTypeId != null,
+                    enabled = !isSubmitting && hasValidPrinter && selectedTypeId != null,
                     onClick = {
-                        val pid = selectedPrinterId ?: return@Button
+                        if (isSubmitting) return@Button
+                        val pid = selectedPrinterId
+                            ?.takeIf { id -> sortedPrinters.any { it.id == id } }
+                            ?: return@Button
                         val tid = selectedTypeId ?: return@Button
+                        isSubmitting = true
                         scope.launch {
-                            isSubmitting = true
                             errorMessage = null
                             try {
                                 withContext(Dispatchers.IO) {
                                     session.extras.assignMaintenanceType(pid, tid)
                                 }
-                                isSubmitting = false
                                 onAssigned()
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                isSubmitting = false
                                 errorMessage = extrasErrorMessage(e, "Failed to assign maintenance type.")
+                            } finally {
+                                isSubmitting = false
                             }
                         }
                     },
@@ -819,6 +854,20 @@ internal fun EditMaintenanceItemDialog(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val titleName = item.maintenanceTypeName.ifBlank { "Task #${item.maintenanceTypeId}" }
+    val parsedCustomInterval = if (intervalMode == ItemIntervalMode.CUSTOM) {
+        parseIntervalInput(customValueText)
+    } else {
+        null
+    }
+    val customIntervalError = if (intervalMode == ItemIntervalMode.CUSTOM) {
+        when {
+            customValueText.trim().isEmpty() -> "Custom interval is required."
+            parsedCustomInterval == null -> "Enter a number greater than 0 (e.g. 50 or 1.5)."
+            else -> null
+        }
+    } else {
+        null
+    }
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -924,7 +973,7 @@ internal fun EditMaintenanceItemDialog(
                                 OutlinedTextField(
                                     value = customValueText,
                                     onValueChange = {
-                                        customValueText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                                        customValueText = it
                                         errorMessage = null
                                     },
                                     label = {
@@ -935,6 +984,12 @@ internal fun EditMaintenanceItemDialog(
                                                 "Custom interval (hours)"
                                             },
                                         )
+                                    },
+                                    isError = customIntervalError != null,
+                                    supportingText = if (customIntervalError != null) {
+                                        { Text(text = customIntervalError) }
+                                    } else {
+                                        null
                                     },
                                     singleLine = true,
                                     enabled = !isSubmitting,
@@ -981,16 +1036,12 @@ internal fun EditMaintenanceItemDialog(
         confirmButton = {
             if (canUpdate) {
                 Button(
-                    enabled = !isSubmitting,
+                    enabled = !isSubmitting && customIntervalError == null,
                     onClick = {
+                        if (isSubmitting) return@Button
                         val enabledChanged = enabled != item.enabled
                         val parsedCustom = if (intervalMode == ItemIntervalMode.CUSTOM) {
-                            customValueText.trim().toDoubleOrNull()
-                                ?.takeIf { it.isFinite() && it > 0.0 }
-                                ?: run {
-                                    errorMessage = "Custom interval must be greater than 0."
-                                    return@Button
-                                }
+                            parsedCustomInterval ?: return@Button
                         } else {
                             null
                         }
@@ -998,8 +1049,8 @@ internal fun EditMaintenanceItemDialog(
                             onDismiss()
                             return@Button
                         }
+                        isSubmitting = true
                         scope.launch {
-                            isSubmitting = true
                             errorMessage = null
                             try {
                                 withContext(Dispatchers.IO) {
@@ -1044,24 +1095,27 @@ internal fun EditMaintenanceItemDialog(
             body = "Remove \"$titleName\" from ${item.printerName ?: "this printer"}?",
             confirmLabel = "Remove",
             destructive = true,
+            confirmEnabled = !isSubmitting,
+            dismissEnabled = !isSubmitting,
             onDismiss = { if (!isSubmitting) showDeleteConfirm = false },
             onConfirm = {
+                if (isSubmitting) return@ConfirmDialog
+                isSubmitting = true
                 scope.launch {
-                    isSubmitting = true
                     errorMessage = null
                     try {
                         withContext(Dispatchers.IO) {
                             session.extras.deleteMaintenanceItem(item.id)
                         }
                         showDeleteConfirm = false
-                        isSubmitting = false
                         onChanged()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         showDeleteConfirm = false
-                        isSubmitting = false
                         errorMessage = extrasErrorMessage(e, "Failed to remove task.")
+                    } finally {
+                        isSubmitting = false
                     }
                 }
             },
@@ -1072,6 +1126,20 @@ internal fun EditMaintenanceItemDialog(
 private fun maintenanceUnitLabel(unit: MaintenanceInterval): String = when (unit) {
     MaintenanceInterval.HOURS -> "Hours"
     MaintenanceInterval.DAYS -> "Days"
+}
+
+private fun parseIntervalInput(raw: String): Double? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    if (!trimmed.all { it in '0'..'9' || it == '.' || it == ',' }) return null
+    val dots = trimmed.count { it == '.' }
+    val commas = trimmed.count { it == ',' }
+    if (dots + commas > 1) return null
+    if (trimmed.none { it in '0'..'9' } || trimmed.endsWith('.') || trimmed.endsWith(',')) {
+        return null
+    }
+    val normalized = if (commas == 1) trimmed.replace(',', '.') else trimmed
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 }
 
 private fun formatIntervalInput(value: Double): String {

@@ -19,12 +19,7 @@ data class PrinterHaSensorReading(
     val lastChanged: String? = null,
 ) {
     val displayValue: String
-        get() {
-            if (!reachable) return "Unavailable"
-            val raw = state?.trim()?.takeIf { it.isNotEmpty() } ?: return "—"
-            val u = unit?.trim()?.takeIf { it.isNotEmpty() }
-            return if (u != null && !raw.endsWith(u)) "$raw $u" else raw
-        }
+        get() = formatHaSensorDisplayValue(reachable, state, value, unit)
 
     companion object {
         fun fromMap(map: Map<String, Any?>): PrinterHaSensorReading? {
@@ -196,12 +191,7 @@ data class LocationHaSensorReading(
     val showOnCard: Boolean = true,
 ) {
     val displayValue: String
-        get() {
-            if (!reachable) return "Unavailable"
-            val raw = state?.trim()?.takeIf { it.isNotEmpty() } ?: return "—"
-            val u = unit?.trim()?.takeIf { it.isNotEmpty() }
-            return if (u != null && !raw.endsWith(u)) "$raw $u" else raw
-        }
+        get() = formatHaSensorDisplayValue(reachable, state, value, unit)
 
     companion object {
         fun fromMap(map: Map<String, Any?>): LocationHaSensorReading? {
@@ -571,6 +561,27 @@ data class NotificationTestResult(
         fun fromJson(obj: JSONObject): NotificationTestResult = fromMap(obj.toMap())
     }
 }
+
+private fun formatHaSensorDisplayValue(
+    reachable: Boolean,
+    state: String?,
+    value: Double?,
+    unit: String?,
+): String {
+    if (!reachable) return "Unavailable"
+    val raw = state?.trim()?.takeIf { it.isNotEmpty() }
+        ?: value?.takeIf { it.isFinite() }?.let(::formatHaSensorNumber)
+        ?: return "—"
+    val u = unit?.trim()?.takeIf { it.isNotEmpty() }
+    return if (u != null && !raw.endsWith(u)) "$raw $u" else raw
+}
+
+private fun formatHaSensorNumber(value: Double): String =
+    if (value % 1.0 == 0.0 && value in -1e15..1e15) {
+        value.toLong().toString()
+    } else {
+        value.toString()
+    }
 
 /** Helper to serialize a list of ints into a JSON array. */
 internal fun List<Int>.toJsonIntArray(): JSONArray = JSONArray().apply { forEach { put(it) } }

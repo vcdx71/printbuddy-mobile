@@ -263,6 +263,7 @@ fun PrinterDetailScreen(
         mutableStateOf<List<PrinterHaSelectState>>(emptyList())
     }
     var pendingHaSelectIds by remember(session.api, printerId) { mutableStateOf<Set<Int>>(emptySet()) }
+    val haSelectWriteTracker = remember(session.api, printerId) { HaSelectWriteTracker() }
     var haSensorsUnsupported by remember(session.api, printerId, canReadHa) { mutableStateOf(false) }
     var haSelectsUnsupported by remember(session.api, printerId, canReadHa) { mutableStateOf(false) }
     var haRefreshNonce by remember(session.api, printerId) { mutableIntStateOf(0) }
@@ -278,7 +279,6 @@ fun PrinterDetailScreen(
     var showManageHa by remember(session.api, printerId) { mutableStateOf(false) }
     var activeSlotTarget by remember(session.api, printerId) { mutableStateOf<AmsSlotTarget?>(null) }
 
-    val currentPendingHaSelectIds by rememberUpdatedState(pendingHaSelectIds)
     val activeApi by rememberUpdatedState(session.api)
     val activePrinterId by rememberUpdatedState(printerId)
 
@@ -378,8 +378,10 @@ fun PrinterDetailScreen(
                 }
                 if (!haSelectsUnsupported) {
                     try {
+                        val pollStartedEpoch = haSelectWriteTracker.currentEpoch()
                         val fetched = session.extras.getHaSelectStates(printerId)
-                        haSelects = mergeHaSelectStates(haSelects, fetched, currentPendingHaSelectIds)
+                        val protectedIds = pendingHaSelectIds + haSelectWriteTracker.staleIdsSince(pollStartedEpoch)
+                        haSelects = mergeHaSelectStates(haSelects, fetched, protectedIds)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {
@@ -431,11 +433,13 @@ fun PrinterDetailScreen(
         if (!canControlHa || option == item.activeOption || item.id in pendingHaSelectIds) return
         val reqApi = session.api
         val reqPrinterId = printerId
+        val reqTracker = haSelectWriteTracker
         pendingHaSelectIds = pendingHaSelectIds + item.id
         scope.launch {
             try {
                 val updated = session.extras.chooseHaSelectOption(item.id, option)
                 if (activeApi !== reqApi || activePrinterId != reqPrinterId) return@launch
+                reqTracker.recordWrite(updated.id)
                 haSelects = haSelects.map { if (it.id == updated.id) updated else it }
                 snackbarHostState.showSnackbar("${updated.name}: ${updated.state ?: option}")
             } catch (e: CancellationException) {
@@ -503,10 +507,13 @@ fun PrinterDetailScreen(
         canControl &&
         traits.canSkipObjects &&
         liveStatus?.isJobActive == true
+    val hasDryerAms = liveStatus?.ams.orEmpty().withIndex().any { (idx, unit) ->
+        unit.isDryerCapable(unit.id ?: idx)
+    }
     val canAmsDryingAction = currentPrinter != null &&
         traits != null &&
         traits.isBambu &&
-        (liveStatus?.ams.orEmpty().isNotEmpty() || liveStatus?.supportsDrying == true)
+        (liveStatus?.supportsDrying == true || hasDryerAms)
     val canMotionDialogAction = currentPrinter != null &&
         traits != null &&
         canControl &&

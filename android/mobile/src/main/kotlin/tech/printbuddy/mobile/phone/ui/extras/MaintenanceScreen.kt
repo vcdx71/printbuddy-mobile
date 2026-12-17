@@ -206,7 +206,9 @@ fun MaintenanceScreen(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: ApiException) {
-                                if (e.isAuthError || e.isEdgeAccessError) throw e
+                                if (e.isUnauthorized || e.isApiKeyOwnerDisabled || e.isEdgeAccessError) throw e
+                                null
+                            } catch (_: Exception) {
                                 null
                             }
                         }
@@ -374,7 +376,7 @@ fun MaintenanceScreen(
                                     showTypesDialog = true
                                 },
                             )
-                            if (canCreate || canUpdate) {
+                            if (canCreate) {
                                 DropdownMenuItem(
                                     text = { Text(text = "Assign to printer") },
                                     leadingIcon = {
@@ -399,7 +401,9 @@ fun MaintenanceScreen(
                                                             } catch (e: CancellationException) {
                                                                 throw e
                                                             } catch (e: ApiException) {
-                                                                if (e.isAuthError || e.isEdgeAccessError) throw e
+                                                                if (e.isUnauthorized || e.isApiKeyOwnerDisabled || e.isEdgeAccessError) throw e
+                                                                null
+                                                            } catch (_: Exception) {
                                                                 null
                                                             }
                                                         }

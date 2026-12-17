@@ -167,6 +167,7 @@ fun ProjectDetailScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var activeRequestId by remember { mutableIntStateOf(0) }
+    var coverVersion by remember(session, projectId) { mutableIntStateOf(0) }
     var busyBomIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var isMutating by remember { mutableStateOf(false) }
 
@@ -341,6 +342,7 @@ fun ProjectDetailScreen(
                 isMutating = false
             }
             if (uploaded) {
+                coverVersion += 1
                 loadDetail(refreshing = false, reset = false)
                 snackbarHostState.showSnackbar("Cover image updated.")
             } else if (errText != null) {
@@ -653,6 +655,7 @@ fun ProjectDetailScreen(
                             ProjectHeaderCard(
                                 project = currentProject,
                                 session = session,
+                                coverVersion = coverVersion,
                                 bomItems = bomItems,
                                 archiveCount = currentProject.stats?.totalArchives ?: archives.size,
                                 canEdit = canEdit && !isMutating,
@@ -1004,10 +1007,13 @@ fun ProjectDetailScreen(
             body = "Remove the cover image from this project?",
             confirmLabel = "Remove",
             destructive = true,
+            confirmEnabled = !isMutating,
+            dismissEnabled = !isMutating,
             onDismiss = { if (!isMutating) showDeleteCoverDialog = false },
             onConfirm = {
+                if (isMutating) return@ConfirmDialog
+                isMutating = true
                 scope.launch {
-                    isMutating = true
                     var errText: String? = null
                     var removed = false
                     try {
@@ -1024,6 +1030,7 @@ fun ProjectDetailScreen(
                         showDeleteCoverDialog = false
                     }
                     if (removed) {
+                        coverVersion += 1
                         loadDetail(refreshing = false, reset = false)
                         snackbarHostState.showSnackbar("Cover image removed.")
                     } else if (errText != null) {
@@ -1225,6 +1232,7 @@ private data class ProjectBundle(
 private fun ProjectHeaderCard(
     project: ProjectDetail,
     session: Session,
+    coverVersion: Int,
     bomItems: List<ProjectBomItem>,
     archiveCount: Int,
     canEdit: Boolean,
@@ -1256,10 +1264,14 @@ private fun ProjectHeaderCard(
                     .height(180.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
+                val coverVersionKey = listOfNotNull(
+                    project.coverImageFilename?.takeIf { it.isNotBlank() },
+                    coverVersion.takeIf { it > 0 }?.toString(),
+                ).joinToString("-").takeIf { it.isNotEmpty() }
                 AsyncImage(
                     model = session.extras.projectCoverUrl(
                         projectId = project.id,
-                        version = project.coverImageFilename,
+                        version = coverVersionKey,
                     ),
                     contentDescription = project.name,
                     imageLoader = session.imageLoader,

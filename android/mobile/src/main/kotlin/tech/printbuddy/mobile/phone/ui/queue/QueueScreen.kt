@@ -202,6 +202,9 @@ fun QueueScreen(
     var activeRefreshing by remember { mutableStateOf(false) }
     var activeError by remember { mutableStateOf<String?>(null) }
     var activeLoadedOnce by remember { mutableStateOf(false) }
+    var activeLoadGen by remember(session) { mutableIntStateOf(0) }
+    var activeLoadsInFlight by remember(session) { mutableIntStateOf(0) }
+    var wsTrailingRefreshPending by remember(session) { mutableStateOf(false) }
 
     // History tab state
     var historyItems by remember { mutableStateOf<List<QueueItem>>(emptyList()) }
@@ -326,13 +329,21 @@ fun QueueScreen(
         }
     }
 
-    suspend fun loadActive(isRefresh: Boolean = false, silent: Boolean = false) {
+    suspend fun loadActive(
+        isRefresh: Boolean = false,
+        silent: Boolean = false,
+        suppressError: Boolean = false,
+    ) {
+        val gen = ++activeLoadGen
+        activeLoadsInFlight++
+        wsTrailingRefreshPending = false
         when {
             silent -> Unit
             isRefresh -> activeRefreshing = true
             else -> activeLoading = true
         }
         val fallbackPrinters = printers
+        var cancelled = false
         try {
             val result = withContext(Dispatchers.IO) {
                 coroutineScope {
@@ -353,8 +364,8 @@ fun QueueScreen(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: ApiException) {
-                            if (e.isAuthError || e.isEdgeAccessError) throw e
-                            null
+                            if (e.isUnauthorized || e.isApiKeyOwnerDisabled || e.isEdgeAccessError) throw e
+                            if (e.isForbidden) emptyList() else null
                         }
                     }
                     val items = itemsDeferred.await()
@@ -372,6 +383,7 @@ fun QueueScreen(
                     ActiveQueueSnapshot(items, fetchedPrinters, gates, recentArchives)
                 }
             }
+            if (gen != activeLoadGen) return
             activeItems = result.items
             result.printers?.let { printers = it }
             resumeGates = result.gates
@@ -404,18 +416,38 @@ fun QueueScreen(
             activeError = null
             activeLoadedOnce = true
         } catch (e: CancellationException) {
+            cancelled = true
             throw e
         } catch (e: Exception) {
+            if (gen != activeLoadGen) return
             val message = queueFormatError(e, "Failed to load queue")
             if (activeLoadedOnce) {
-                if (!silent) showMessage(message)
+                if (!suppressError || activeLoading || activeRefreshing) showMessage(message)
             } else {
                 activeError = message
             }
         } finally {
-            if (!silent) {
+            activeLoadsInFlight = (activeLoadsInFlight - 1).coerceAtLeast(0)
+            if (gen == activeLoadGen) {
                 activeLoading = false
                 activeRefreshing = false
+            }
+            if (!cancelled && activeLoadsInFlight == 0 && wsTrailingRefreshPending) {
+                scope.launch {
+                    if (activeLoadsInFlight == 0 && wsTrailingRefreshPending) {
+                        loadActive(silent = true, suppressError = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun requestWsActiveRefresh() {
+        wsTrailingRefreshPending = true
+        if (activeLoadsInFlight > 0) return
+        scope.launch {
+            if (activeLoadsInFlight == 0 && wsTrailingRefreshPending) {
+                loadActive(silent = true, suppressError = true)
             }
         }
     }
@@ -516,10 +548,10 @@ fun QueueScreen(
         }
     }
 
-    LaunchedEffect(wsRefreshNonce) {
+    LaunchedEffect(session, wsRefreshNonce) {
         if (wsRefreshNonce > 0) {
             delay(WS_REFRESH_DEBOUNCE_MS)
-            loadActive(silent = true)
+            requestWsActiveRefresh()
         }
     }
 

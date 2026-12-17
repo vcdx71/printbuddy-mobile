@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tech.printbuddy.mobile.phone.data.model.FirmwareUpdateInfo
+import tech.printbuddy.mobile.phone.data.model.LocationHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.NotificationProvider
 import tech.printbuddy.mobile.phone.data.model.PlateCheckResult
 import tech.printbuddy.mobile.phone.data.model.PlateDetectionStatus
@@ -17,10 +18,14 @@ import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.model.PrinterHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.PrinterProvider
 import tech.printbuddy.mobile.phone.data.model.UserNotificationPreferences
+import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
+import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.PrintbuddyApiClient
 import tech.printbuddy.mobile.phone.data.repo.ServerIntegrationsRepository
 import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.ui.extras.buildMaintenanceSearchQuery
+import tech.printbuddy.mobile.phone.ui.printers.HaSelectWriteTracker
+import tech.printbuddy.mobile.phone.ui.printers.isIntegrationUnsupported
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.InputStream
@@ -285,6 +290,59 @@ class ServerIntegrationsTest {
             "how to Clean Nozzle",
             buildMaintenanceSearchQuery("Clean Nozzle", null, null),
         )
+    }
+
+    @Test
+    fun haSensorDisplayValue_fallsBackToFiniteValueWhenStateBlank() {
+        val printerWhole = PrinterHaSensorReading.fromMap(
+            mapOf("id" to 1, "entity_id" to "sensor.t", "name" to "T", "reachable" to true, "value" to 42.0, "unit" to "°C"),
+        )!!
+        assertEquals("42 °C", printerWhole.displayValue)
+
+        val locationFrac = LocationHaSensorReading.fromMap(
+            mapOf("id" to 2, "entity_id" to "sensor.h", "name" to "H", "reachable" to true, "state" to " ", "value" to 42.5, "unit" to "%"),
+        )!!
+        assertEquals("42.5 %", locationFrac.displayValue)
+
+        val empty = PrinterHaSensorReading.fromMap(
+            mapOf("id" to 3, "entity_id" to "sensor.x", "name" to "X", "reachable" to true),
+        )!!
+        assertEquals("—", empty.displayValue)
+    }
+
+    @Test
+    fun haSelectWriteTracker_andUnsupportedErrorClassification() {
+        assertFalse(ApiException(ApiErrorCode.MALFORMED_RESPONSE, detail = "bad json").isIntegrationUnsupported())
+        assertTrue(ApiException(ApiErrorCode.NOT_FOUND, statusCode = 404).isIntegrationUnsupported())
+        assertTrue(ApiException(ApiErrorCode.ROUTE_ABSENT, statusCode = 405).isIntegrationUnsupported())
+        assertTrue(ApiException(ApiErrorCode.BAD_RESPONSE, statusCode = 501).isIntegrationUnsupported())
+
+        val tracker = HaSelectWriteTracker()
+        val beforePoll = tracker.currentEpoch()
+        assertEquals(emptySet<Int>(), tracker.staleIdsSince(beforePoll))
+        tracker.recordWrite(7)
+        val afterWrite = tracker.currentEpoch()
+        assertEquals(setOf(7), tracker.staleIdsSince(beforePoll))
+        assertEquals(emptySet<Int>(), tracker.staleIdsSince(afterWrite))
+    }
+
+    @Test
+    fun plateDetectionStatus_rethrowsTransient503() = runTest {
+        LoopbackServer {
+            Resp(503, """{"detail":"camera starting"}""".toByteArray())
+        }.use { server ->
+            PrintbuddyApiClient.forProbe(baseUrl = server.baseUrl, jwt = "jwt-1").use { api ->
+                val repo = ServerIntegrationsRepository(api)
+                val caught = try {
+                    repo.getPlateDetectionStatus(1)
+                    null
+                } catch (e: ApiException) {
+                    e
+                }
+                assertNotNull(caught)
+                assertEquals(503, caught!!.statusCode)
+            }
+        }
     }
 
     private data class Req(val method: String, val path: String, val query: String?, val body: ByteArray)

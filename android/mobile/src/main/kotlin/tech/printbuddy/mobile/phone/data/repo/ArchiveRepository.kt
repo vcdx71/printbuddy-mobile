@@ -454,7 +454,11 @@ class ArchiveRepository(private val api: PrintbuddyApiClient) {
         )
     }
 
-    /** `POST /api/v1/archives/{id}/timelapse/process` (multipart, no timeout). */
+    /**
+     * `POST /api/v1/archives/{id}/timelapse/process` (multipart, no timeout).
+     * Newer servers reply `202` with a job payload (`status: "running"`); poll
+     * [getTimelapseJob] until a terminal status is reached.
+     */
     suspend fun processTimelapse(
         archiveId: Int,
         trimStart: Double? = null,
@@ -497,6 +501,12 @@ class ArchiveRepository(private val api: PrintbuddyApiClient) {
             ).body
         }
         return parseJsonObjectOrNull(raw)?.toMap().orEmpty()
+    }
+
+    /** `GET /api/v1/archives/{id}/timelapse/job` — running or last timelapse job status. */
+    suspend fun getTimelapseJob(archiveId: Int): Map<String, Any?> {
+        val raw = api.get("$ENDPOINT_ARCHIVE_BASE/$archiveId/timelapse/job")
+        return requireJsonObject(raw, "timelapse job").toMap()
     }
 
     // --- Token-free media URL helpers (never embed tokens in stored URLs) ---

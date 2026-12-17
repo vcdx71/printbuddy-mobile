@@ -91,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -120,6 +121,7 @@ import tech.printbuddy.mobile.phone.data.model.unitAmsType
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.WsEvent
 import tech.printbuddy.mobile.phone.data.repo.BulkSpoolOutcome
+import tech.printbuddy.mobile.phone.data.repo.SpoolBulkPatch
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.Permissions
@@ -179,7 +181,9 @@ fun InventoryScreen(
     var topMenuExpanded by remember { mutableStateOf(false) }
     var selectionMode by remember(session) { mutableStateOf(false) }
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var bulkBusy by remember { mutableStateOf(false) }
+    var selectionBackend by remember(session) { mutableStateOf(backend) }
+    var selectionGeneration by remember(session) { mutableIntStateOf(0) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
 
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingSpool by remember { mutableStateOf<FilamentSpool?>(null) }
@@ -195,9 +199,11 @@ fun InventoryScreen(
     var archiveTarget by remember { mutableStateOf<FilamentSpool?>(null) }
     var showFromSlotDialog by remember { mutableStateOf(false) }
     var showCatalogDialog by remember { mutableStateOf(false) }
-    var showBulkUpdateDialog by remember { mutableStateOf(false) }
-    var showBulkResetConfirm by remember { mutableStateOf(false) }
-    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+    var bulkUpdateTargets by remember(session) { mutableStateOf<BulkSpoolTargets?>(null) }
+    var bulkUpdateSubmitting by remember(session) { mutableStateOf(false) }
+    var bulkUpdateError by remember(session) { mutableStateOf<String?>(null) }
+    var bulkResetTargets by remember(session) { mutableStateOf<BulkSpoolTargets?>(null) }
+    var bulkDeleteTargets by remember(session) { mutableStateOf<BulkSpoolTargets?>(null) }
     var busySpoolId by remember { mutableStateOf<Int?>(null) }
 
     val wsStatuses by session.ws.statuses.collectAsState()
@@ -272,6 +278,7 @@ fun InventoryScreen(
                 )
             }
             if (gen == spoolsLoadGen) {
+                val backendChanged = backend != result.backend
                 backend = result.backend
                 spoolmanStatus = result.spoolmanStatus
                 spools = result.spools
@@ -280,11 +287,25 @@ fun InventoryScreen(
                 loadedIncludeArchived = includeArchived
                 hasLoadedSpools = true
                 spoolsError = null
+                if (backendChanged) {
+                    selectionBackend = result.backend
+                    selectionGeneration++
+                    selectedIds = emptySet()
+                    selectionMode = false
+                    adjustWeightTarget = null
+                    usageTarget = null
+                    linksTarget = null
+                    resetConsumedTarget = null
+                    deleteTarget = null
+                    archiveTarget = null
+                    assignTarget = null
+                    editingSpool = null
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!silent && gen == spoolsLoadGen) {
+            if ((!silent || loadingSpools || refreshingSpools) && gen == spoolsLoadGen) {
                 val msg = formatInventoryError(e, "Could not load filament inventory.")
                 if (hasLoadedSpools) {
                     showSnack(msg)
@@ -293,7 +314,7 @@ fun InventoryScreen(
                 }
             }
         } finally {
-            if (!silent && gen == spoolsLoadGen) {
+            if (gen == spoolsLoadGen) {
                 loadingSpools = false
                 refreshingSpools = false
             }
@@ -351,6 +372,7 @@ fun InventoryScreen(
 
     LaunchedEffect(session, selectedTab) {
         if (selectedTab != TAB_SPOOLS && selectionMode) {
+            selectionGeneration++
             selectionMode = false
             selectedIds = emptySet()
         }
@@ -363,14 +385,74 @@ fun InventoryScreen(
         spools.filter { if (showArchived) it.isArchived else !it.isArchived }
     }
 
-    LaunchedEffect(visibilitySpools) {
+    val visibleSpoolIds = remember(visibilitySpools) {
+        visibilitySpools.mapTo(HashSet()) { it.id }
+    }
+
+    var lastBackend by remember(session) { mutableStateOf(backend) }
+    LaunchedEffect(backend) {
+        if (lastBackend != backend) {
+            lastBackend = backend
+            selectionBackend = backend
+            selectionGeneration++
+            selectedIds = emptySet()
+            selectionMode = false
+            adjustWeightTarget = null
+            usageTarget = null
+            linksTarget = null
+            resetConsumedTarget = null
+            deleteTarget = null
+            archiveTarget = null
+            assignTarget = null
+            editingSpool = null
+        }
+    }
+
+    LaunchedEffect(visibleSpoolIds) {
         if (selectedIds.isNotEmpty()) {
-            val valid = visibilitySpools.mapTo(HashSet()) { it.id }
-            val pruned = selectedIds.filterTo(LinkedHashSet()) { it in valid }
+            val pruned = selectedIds.filterTo(LinkedHashSet()) { it in visibleSpoolIds }
             if (pruned.size != selectedIds.size) {
                 selectedIds = pruned
             }
         }
+    }
+
+    LaunchedEffect(
+        hasLoadedSpools,
+        visibleSpoolIds,
+        backend,
+        bulkUpdateSubmitting,
+        bulkUpdateTargets,
+        bulkResetTargets,
+        bulkDeleteTargets,
+    ) {
+        if (!hasLoadedSpools) return@LaunchedEffect
+        var clearedReason: String? = null
+        fun shouldClear(targets: BulkSpoolTargets?): Boolean {
+            if (targets == null) return false
+            return when {
+                targets.backend != backend -> {
+                    clearedReason = "Inventory backend changed. Review your selection and try again."
+                    true
+                }
+                targets.ids.none { it in visibleSpoolIds } -> {
+                    clearedReason = clearedReason ?: "Selected spools are no longer available."
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!bulkUpdateSubmitting && shouldClear(bulkUpdateTargets)) {
+            bulkUpdateTargets = null
+            bulkUpdateError = null
+        }
+        if (shouldClear(bulkResetTargets)) {
+            bulkResetTargets = null
+        }
+        if (shouldClear(bulkDeleteTargets)) {
+            bulkDeleteTargets = null
+        }
+        clearedReason?.let(::showSnack)
     }
 
     val materials = remember(visibilitySpools) {
@@ -427,9 +509,14 @@ fun InventoryScreen(
     fun finishBulkOutcome(
         verbPast: String,
         outcome: BulkSpoolOutcome,
+        targetBackend: InventoryBackend,
+        targetSelectionGeneration: Int,
         skippedLabel: String? = null,
     ) {
         showSnack(formatBulkOutcome(verbPast, outcome, skippedLabel))
+        if (selectionBackend != targetBackend || selectionGeneration != targetSelectionGeneration) {
+            return
+        }
         val remaining = (outcome.errorIds + outcome.notFound).toSet()
         if (outcome.isComplete || remaining.isEmpty()) {
             selectionMode = false
@@ -439,25 +526,111 @@ fun InventoryScreen(
         }
     }
 
+    fun bulkTargetWarning(
+        targets: BulkSpoolTargets,
+        submitting: Boolean = false,
+        live: Boolean = false,
+    ): String? {
+        if (submitting) return null
+        if (targets.backend != backend) {
+            return "Inventory backend changed. Dismiss to review your selection."
+        }
+        val activeIds = if (live) {
+            spools.mapNotNullTo(HashSet()) { spool ->
+                if ((if (showArchived) spool.isArchived else !spool.isArchived)) spool.id else null
+            }
+        } else {
+            visibleSpoolIds
+        }
+        val missing = targets.ids.count { it !in activeIds }
+        return when {
+            missing >= targets.ids.size -> "Selected spools are no longer available."
+            missing > 0 -> {
+                val verb = if (missing == 1) "is" else "are"
+                "$missing of ${targets.ids.size} selected spools $verb no longer available. Dismiss to review your selection."
+            }
+            else -> null
+        }
+    }
+
     fun runBulkAction(
         verbPast: String,
         fallbackError: String,
+        targetBackend: InventoryBackend = backend,
+        targetSelectionGeneration: Int = selectionGeneration,
+        ids: List<Int> = selectedIds.toList(),
         skippedLabel: String? = null,
         action: suspend (List<Int>) -> BulkSpoolOutcome,
     ) {
-        val ids = selectedIds.toList()
         if (ids.isEmpty() || bulkBusy) return
-        scope.launch {
-            bulkBusy = true
+        bulkBusy = true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 val outcome = action(ids)
-                finishBulkOutcome(verbPast, outcome, skippedLabel)
+                finishBulkOutcome(
+                    verbPast = verbPast,
+                    outcome = outcome,
+                    targetBackend = targetBackend,
+                    targetSelectionGeneration = targetSelectionGeneration,
+                    skippedLabel = skippedLabel,
+                )
                 loadSpools(silent = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 showSnack(formatInventoryError(e, fallbackError))
             } finally {
+                bulkBusy = false
+            }
+        }
+    }
+
+    fun submitBulkUpdate(targets: BulkSpoolTargets, patch: SpoolBulkPatch) {
+        if (targets.ids.isEmpty() || bulkBusy || bulkTargetWarning(targets, live = true) != null) return
+        bulkUpdateError = null
+        bulkBusy = true
+        bulkUpdateSubmitting = true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val outcome = session.inventory.bulkUpdate(
+                    spoolIds = targets.ids,
+                    patch = patch,
+                    backend = targets.backend,
+                )
+                if (bulkUpdateTargets == targets) {
+                    bulkUpdateTargets = null
+                    bulkUpdateError = null
+                }
+                finishBulkOutcome(
+                    verbPast = "Updated",
+                    outcome = outcome,
+                    targetBackend = targets.backend,
+                    targetSelectionGeneration = targets.selectionGeneration,
+                )
+                loadSpools(silent = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = formatInventoryError(e, "Could not update spools.")
+                val liveIds = spools.mapNotNullTo(HashSet()) { spool ->
+                    if ((if (showArchived) spool.isArchived else !spool.isArchived)) spool.id else null
+                }
+                val staleNote = when {
+                    targets.backend != backend -> "Inventory backend changed."
+                    targets.ids.none { it in liveIds } -> "Selected spools are no longer available."
+                    else -> null
+                }
+                if (bulkUpdateTargets == targets && staleNote == null) {
+                    bulkUpdateError = msg
+                } else {
+                    if (bulkUpdateTargets == targets) {
+                        bulkUpdateTargets = null
+                        bulkUpdateError = null
+                    }
+                    showSnack(if (staleNote != null) "$msg $staleNote" else msg)
+                }
+            } finally {
+                bulkUpdateSubmitting = false
                 bulkBusy = false
             }
         }
@@ -482,6 +655,7 @@ fun InventoryScreen(
                         IconButton(
                             enabled = !bulkBusy,
                             onClick = {
+                                selectionGeneration++
                                 selectionMode = false
                                 selectedIds = emptySet()
                             },
@@ -496,6 +670,7 @@ fun InventoryScreen(
                         IconButton(
                             enabled = !bulkBusy && filteredSpools.isNotEmpty(),
                             onClick = {
+                                selectionGeneration++
                                 selectedIds = if (allFilteredSelected) {
                                     emptySet()
                                 } else {
@@ -574,6 +749,8 @@ fun InventoryScreen(
                                         },
                                         onClick = {
                                             topMenuExpanded = false
+                                            selectionBackend = backend
+                                            selectionGeneration++
                                             selectionMode = true
                                             selectedIds = emptySet()
                                         },
@@ -669,6 +846,7 @@ fun InventoryScreen(
                     onToggleArchived = {
                         val next = !showArchived
                         showArchived = next
+                        selectionGeneration++
                         selectedIds = emptySet()
                         scope.launch { loadSpools(includeArchived = next) }
                     },
@@ -679,30 +857,73 @@ fun InventoryScreen(
                     onRefresh = { scope.launch { loadSpools(forceBackend = true) } },
                     onOpenOfdBrowser = onOpenOfdBrowser,
                     onToggleSelectSpool = { spool ->
+                        selectionGeneration++
                         selectedIds = if (spool.id in selectedIds) {
                             selectedIds - spool.id
                         } else {
                             selectedIds + spool.id
                         }
                     },
-                    onBulkUpdate = { showBulkUpdateDialog = true },
+                    onBulkUpdate = {
+                        if (selectionBackend != backend) return@SpoolsTabContent
+                        val ids = selectedIds.toList()
+                        if (ids.isNotEmpty() && !bulkBusy) {
+                            bulkUpdateError = null
+                            bulkUpdateTargets = BulkSpoolTargets(
+                                ids = ids,
+                                backend = backend,
+                                selectionGeneration = selectionGeneration,
+                            )
+                        }
+                    },
                     onBulkArchive = {
+                        if (selectionBackend != backend) return@SpoolsTabContent
+                        val targetBackend = backend
                         runBulkAction(
                             verbPast = "Archived",
                             fallbackError = "Could not archive spools.",
+                            targetBackend = targetBackend,
+                            targetSelectionGeneration = selectionGeneration,
                             skippedLabel = "already archived",
-                        ) { ids -> session.inventory.bulkArchive(ids, backend = backend) }
+                        ) { ids -> session.inventory.bulkArchive(ids, backend = targetBackend) }
                     },
                     onBulkRestore = {
+                        if (selectionBackend != backend) return@SpoolsTabContent
+                        val targetBackend = backend
                         runBulkAction(
                             verbPast = "Restored",
                             fallbackError = "Could not restore spools.",
+                            targetBackend = targetBackend,
+                            targetSelectionGeneration = selectionGeneration,
                             skippedLabel = "already active",
-                        ) { ids -> session.inventory.bulkRestore(ids, backend = backend) }
+                        ) { ids -> session.inventory.bulkRestore(ids, backend = targetBackend) }
                     },
-                    onBulkReset = { showBulkResetConfirm = true },
-                    onBulkDelete = { showBulkDeleteConfirm = true },
-                    onClearSelection = { selectedIds = emptySet() },
+                    onBulkReset = {
+                        if (selectionBackend != backend) return@SpoolsTabContent
+                        val ids = selectedIds.toList()
+                        if (ids.isNotEmpty() && !bulkBusy) {
+                            bulkResetTargets = BulkSpoolTargets(
+                                ids = ids,
+                                backend = backend,
+                                selectionGeneration = selectionGeneration,
+                            )
+                        }
+                    },
+                    onBulkDelete = {
+                        if (selectionBackend != backend) return@SpoolsTabContent
+                        val ids = selectedIds.toList()
+                        if (ids.isNotEmpty() && !bulkBusy) {
+                            bulkDeleteTargets = BulkSpoolTargets(
+                                ids = ids,
+                                backend = backend,
+                                selectionGeneration = selectionGeneration,
+                            )
+                        }
+                    },
+                    onClearSelection = {
+                        selectionGeneration++
+                        selectedIds = emptySet()
+                    },
                     onEditSpool = { spool ->
                         sheetError = null
                         editingSpool = spool
@@ -1000,54 +1221,132 @@ fun InventoryScreen(
         )
     }
 
-    if (showBulkUpdateDialog && selectedIds.isNotEmpty()) {
+    val updateTargets = bulkUpdateTargets
+    if (updateTargets != null) {
+        val warning = bulkTargetWarning(updateTargets, submitting = bulkUpdateSubmitting)
         BulkUpdateSpoolsDialog(
             session = session,
-            spoolIds = selectedIds.toList(),
-            backend = backend,
-            onDismiss = { showBulkUpdateDialog = false },
-            onUpdated = { outcome ->
-                showBulkUpdateDialog = false
-                finishBulkOutcome("Updated", outcome)
-                scope.launch { loadSpools(silent = true) }
+            spoolIds = updateTargets.ids,
+            backend = updateTargets.backend,
+            submitting = bulkUpdateSubmitting,
+            submitError = bulkUpdateError,
+            onClearSubmitError = { bulkUpdateError = null },
+            warningMessage = warning,
+            confirmEnabled = !bulkBusy && warning == null,
+            onDismiss = {
+                if (!bulkUpdateSubmitting) {
+                    bulkUpdateTargets = null
+                    bulkUpdateError = null
+                }
             },
+            onSubmit = { patch -> submitBulkUpdate(updateTargets, patch) },
         )
     }
 
-    if (showBulkResetConfirm && selectedIds.isNotEmpty()) {
-        val count = selectedIds.size
-        ConfirmDialog(
+    val resetTargets = bulkResetTargets
+    if (resetTargets != null) {
+        val count = resetTargets.ids.size
+        val warning = bulkTargetWarning(resetTargets)
+        BulkConfirmDialog(
             title = "Reset consumed counters?",
             body = "Reset the consumed counter baseline for $count selected ${if (count == 1) "spool" else "spools"}? Remaining weights are preserved.",
             confirmLabel = "Reset",
-            onDismiss = { showBulkResetConfirm = false },
+            warningMessage = warning,
+            confirmEnabled = !bulkBusy && warning == null,
+            onDismiss = { bulkResetTargets = null },
             onConfirm = {
-                showBulkResetConfirm = false
+                if (bulkBusy || bulkTargetWarning(resetTargets, live = true) != null) return@BulkConfirmDialog
+                bulkResetTargets = null
                 runBulkAction(
                     verbPast = "Reset",
                     fallbackError = "Could not reset consumed counters.",
-                ) { ids -> session.inventory.bulkReset(ids, backend = backend) }
+                    targetBackend = resetTargets.backend,
+                    targetSelectionGeneration = resetTargets.selectionGeneration,
+                    ids = resetTargets.ids,
+                ) { ids -> session.inventory.bulkReset(ids, backend = resetTargets.backend) }
             },
         )
     }
 
-    if (showBulkDeleteConfirm && selectedIds.isNotEmpty()) {
-        val count = selectedIds.size
-        ConfirmDialog(
+    val deleteTargets = bulkDeleteTargets
+    if (deleteTargets != null) {
+        val count = deleteTargets.ids.size
+        val warning = bulkTargetWarning(deleteTargets)
+        BulkConfirmDialog(
             title = "Delete spools?",
             body = "Remove $count selected ${if (count == 1) "spool" else "spools"} from your inventory? This cannot be undone.",
             confirmLabel = "Delete",
             destructive = true,
-            onDismiss = { showBulkDeleteConfirm = false },
+            warningMessage = warning,
+            confirmEnabled = !bulkBusy && warning == null,
+            onDismiss = { bulkDeleteTargets = null },
             onConfirm = {
-                showBulkDeleteConfirm = false
+                if (bulkBusy || bulkTargetWarning(deleteTargets, live = true) != null) return@BulkConfirmDialog
+                bulkDeleteTargets = null
                 runBulkAction(
                     verbPast = "Deleted",
                     fallbackError = "Could not delete spools.",
-                ) { ids -> session.inventory.bulkDelete(ids, backend = backend) }
+                    targetBackend = deleteTargets.backend,
+                    targetSelectionGeneration = deleteTargets.selectionGeneration,
+                    ids = deleteTargets.ids,
+                ) { ids -> session.inventory.bulkDelete(ids, backend = deleteTargets.backend) }
             },
         )
     }
+}
+
+private data class BulkSpoolTargets(
+    val ids: List<Int>,
+    val backend: InventoryBackend,
+    val selectionGeneration: Int,
+)
+
+@Composable
+private fun BulkConfirmDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    destructive: Boolean = false,
+    warningMessage: String? = null,
+    confirmEnabled: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = body)
+                if (!warningMessage.isNullOrBlank()) {
+                    DialogBanner(text = warningMessage, isError = false)
+                }
+            }
+        },
+        confirmButton = {
+            if (destructive) {
+                Button(
+                    enabled = confirmEnabled,
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(text = confirmLabel)
+                }
+            } else {
+                TextButton(enabled = confirmEnabled, onClick = onConfirm) {
+                    Text(text = confirmLabel)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = if (!warningMessage.isNullOrBlank()) "Review" else "Cancel")
+            }
+        },
+    )
 }
 
 private data class InventorySnapshot(
@@ -2267,7 +2566,8 @@ internal fun buildExternalSlotChoices(
     if (vtTrays.isEmpty()) return base
     return base.map { choice ->
         val globalId = externalTrayId(choice.trayId)
-        val matched = vtTrays.firstOrNull { it.id == globalId || it.id == choice.trayId }
+        val matched = vtTrays.firstOrNull { it.id == globalId }
+            ?: vtTrays.firstOrNull { it.id == choice.trayId }
             ?: if (vtTrays.size == 1 && base.size == 1) vtTrays.first() else null
         if (matched == null) {
             choice

@@ -1662,6 +1662,11 @@ fun PrinterPickerDialog(
     )
 }
 
+private sealed interface MoveDestination {
+    data object Root : MoveDestination
+    data class Folder(val id: Int) : MoveDestination
+}
+
 @Composable
 fun BulkMoveDialog(
     folders: List<LibraryFolder>,
@@ -1673,7 +1678,27 @@ fun BulkMoveDialog(
             !folder.isExternal && !folder.externalReadonly && folder.canWrite
         }
     }
-    var selectedId by remember(folders) { mutableStateOf<Int?>(null) }
+    val writableFolderIds = remember(destinations) {
+        destinations.mapTo(HashSet()) { it.first.id }
+    }
+    var selected by remember { mutableStateOf<MoveDestination?>(MoveDestination.Root) }
+    var selectionInvalidated by remember { mutableStateOf(false) }
+
+    LaunchedEffect(writableFolderIds) {
+        val current = selected
+        if (current is MoveDestination.Folder && current.id !in writableFolderIds) {
+            selected = null
+            selectionInvalidated = true
+        }
+    }
+
+    val validSelection = when (val current = selected) {
+        null -> null
+        MoveDestination.Root -> MoveDestination.Root
+        is MoveDestination.Folder -> current.takeIf { it.id in writableFolderIds }
+    }
+    val showInvalidatedNote = selectionInvalidated ||
+        (selected is MoveDestination.Folder && validSelection == null)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1686,28 +1711,53 @@ fun BulkMoveDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (showInvalidatedNote) {
+                    Text(
+                        text = "The previously selected folder is no longer available. Pick another destination.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
                 DestinationRow(
                     label = "Root",
                     depth = 0,
                     isCurrent = false,
-                    selected = selectedId == null,
+                    selected = validSelection == MoveDestination.Root,
                     enabled = true,
-                    onClick = { selectedId = null },
+                    onClick = {
+                        selected = MoveDestination.Root
+                        selectionInvalidated = false
+                    },
                 )
                 destinations.forEach { (folder, depth) ->
                     DestinationRow(
                         label = folder.name,
                         depth = depth + 1,
                         isCurrent = false,
-                        selected = selectedId == folder.id,
+                        selected = (validSelection as? MoveDestination.Folder)?.id == folder.id,
                         enabled = true,
-                        onClick = { selectedId = folder.id },
+                        onClick = {
+                            selected = MoveDestination.Folder(folder.id)
+                            selectionInvalidated = false
+                        },
                     )
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onPickFolder(selectedId) }) {
+            Button(
+                enabled = validSelection != null,
+                onClick = {
+                    val target = validSelection ?: return@Button
+                    onPickFolder(
+                        when (target) {
+                            MoveDestination.Root -> null
+                            is MoveDestination.Folder -> target.id
+                        },
+                    )
+                },
+            ) {
                 Text("Move")
             }
         },

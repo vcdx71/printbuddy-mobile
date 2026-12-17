@@ -1,9 +1,10 @@
 package tech.printbuddy.mobile.phone.ui.files
 
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.DocumentsContract
+import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,6 +84,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,15 +97,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.model.PrinterFileEntry
@@ -121,13 +127,21 @@ import tech.printbuddy.mobile.phone.ui.common.ErrorState
 import tech.printbuddy.mobile.phone.ui.common.LoadingState
 import tech.printbuddy.mobile.phone.ui.common.SearchField
 import tech.printbuddy.mobile.phone.ui.printers.hasPermission
+import java.io.File
 import java.io.OutputStream
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 private const val DOWNLOAD_POLL_INTERVAL_MS = 1_000L
 private const val DOWNLOAD_MAX_WAIT_MS = 10L * 60_000L
+private const val PENDING_DOWNLOAD_DIR_NAME = "pending_printer_downloads"
+private const val PENDING_DOWNLOAD_FILE_PREFIX = "pb_pending_dl_"
+private const val PENDING_DOWNLOAD_FILE_SUFFIX = ".json"
+private const val PENDING_DOWNLOAD_TTL_MS = 24L * 60L * 60_000L
+private val PENDING_DOWNLOAD_ID_REGEX = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 private data class PendingPrinterUpload(
     val uri: Uri,
@@ -141,7 +155,163 @@ private data class PendingPrinterDownload(
     val entries: List<PrinterFileEntry>,
     val suggestedName: String,
     val asZip: Boolean,
+    val directory: String = "/",
+    val createdAtElapsedMs: Long = SystemClock.elapsedRealtime(),
+    val bootCount: Int = -1,
 )
+
+private fun currentBootCount(context: Context): Int = runCatching {
+    Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+}.getOrDefault(-1)
+
+private fun isPendingDownloadExpired(
+    createdAtElapsedMs: Long,
+    bootCount: Int,
+    currentBootCount: Int,
+    nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+): Boolean {
+    if (createdAtElapsedMs <= 0L) return true
+    if (bootCount != currentBootCount) return true
+    if (nowElapsedMs < createdAtElapsedMs) return true
+    return nowElapsedMs - createdAtElapsedMs > PENDING_DOWNLOAD_TTL_MS
+}
+
+private fun pendingDownloadDir(context: Context): File =
+    File(context.applicationContext.noBackupFilesDir, PENDING_DOWNLOAD_DIR_NAME)
+
+private fun pendingDownloadFile(dir: File, id: String): File? {
+    if (!PENDING_DOWNLOAD_ID_REGEX.matches(id)) return null
+    return File(dir, "$PENDING_DOWNLOAD_FILE_PREFIX$id$PENDING_DOWNLOAD_FILE_SUFFIX")
+}
+
+private fun savePendingDownloadManifest(
+    dir: File,
+    id: String,
+    baseUrl: String,
+    printerId: Int,
+    request: PendingPrinterDownload,
+): Boolean = runCatching {
+    if (!dir.isDirectory && !dir.mkdirs()) return false
+    val nowWallMs = System.currentTimeMillis()
+    val cutoff = nowWallMs - PENDING_DOWNLOAD_TTL_MS
+    dir.listFiles { file ->
+        val modified = file.lastModified()
+        file.isFile &&
+            file.name.startsWith(PENDING_DOWNLOAD_FILE_PREFIX) &&
+            (
+                file.name.endsWith(PENDING_DOWNLOAD_FILE_SUFFIX) ||
+                    file.name.endsWith("$PENDING_DOWNLOAD_FILE_SUFFIX.tmp")
+                ) &&
+            (modified < cutoff || modified > nowWallMs + PENDING_DOWNLOAD_TTL_MS)
+    }?.forEach { runCatching { it.delete() } }
+    val target = pendingDownloadFile(dir, id) ?: return false
+    val json = JSONObject().apply {
+        put("baseUrl", baseUrl)
+        put("printerId", printerId)
+        put("createdAtElapsedMs", request.createdAtElapsedMs)
+        put("bootCount", request.bootCount)
+        put("suggestedName", request.suggestedName)
+        put("asZip", request.asZip)
+        put("directory", request.directory)
+        put(
+            "entries",
+            JSONArray().apply {
+                request.entries.forEach { entry ->
+                    put(
+                        JSONObject().apply {
+                            put("name", entry.name)
+                            put("path", entry.path)
+                            put("isDirectory", entry.isDirectory)
+                            put("size", entry.size)
+                        },
+                    )
+                }
+            },
+        )
+    }.toString()
+    val tmp = File(dir, "${target.name}.tmp")
+    try {
+        tmp.writeText(json, Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            target.writeText(json, Charsets.UTF_8)
+        }
+    } finally {
+        if (tmp.exists()) runCatching { tmp.delete() }
+    }
+    true
+}.getOrDefault(false)
+
+private fun readPendingDownloadManifest(
+    dir: File,
+    id: String,
+    expectedBaseUrl: String,
+    expectedPrinterId: Int,
+    currentBootCount: Int,
+    consume: Boolean,
+): PendingPrinterDownload? {
+    val file = pendingDownloadFile(dir, id) ?: return null
+    var result: PendingPrinterDownload? = null
+    try {
+        if (!file.isFile) return null
+        val obj = JSONObject(file.readText(Charsets.UTF_8))
+        val createdAtElapsedMs = obj.optLong("createdAtElapsedMs", -1L)
+        val bootCount = obj.optInt("bootCount", Int.MIN_VALUE)
+        if (isPendingDownloadExpired(createdAtElapsedMs, bootCount, currentBootCount)) {
+            return null
+        }
+        if (obj.optString("baseUrl", "") != expectedBaseUrl ||
+            obj.optInt("printerId", Int.MIN_VALUE) != expectedPrinterId
+        ) {
+            return null
+        }
+        val suggestedName = obj.optString("suggestedName", "")
+        if (suggestedName.isBlank()) return null
+        val directory = obj.optString("directory", "/")
+        val arr = obj.getJSONArray("entries")
+        val entries = ArrayList<PrinterFileEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.getJSONObject(i)
+            val name = item.optString("name", "")
+            val path = item.optString("path", "")
+            val isDirectory = item.optBoolean("isDirectory", false)
+            val entry = PrinterFileEntry(
+                name = name,
+                path = path,
+                isDirectory = isDirectory,
+                size = item.optLong("size", 0L),
+            )
+            if (isDirectory ||
+                (path.isBlank() && name.isBlank()) ||
+                resolvedEntryPath(entry, directory).endsWith('/')
+            ) {
+                return null
+            }
+            entries.add(entry)
+        }
+        if (entries.isEmpty()) return null
+        result = PendingPrinterDownload(
+            entries = entries,
+            suggestedName = suggestedName,
+            asZip = obj.getBoolean("asZip"),
+            directory = directory,
+            createdAtElapsedMs = createdAtElapsedMs,
+            bootCount = bootCount,
+        )
+        return result
+    } catch (_: Exception) {
+        return null
+    } finally {
+        if (consume || result == null) {
+            runCatching { file.delete() }
+        }
+    }
+}
+
+private fun deletePendingDownloadManifest(dir: File, id: String) {
+    pendingDownloadFile(dir, id)?.let { file ->
+        runCatching { file.delete() }
+    }
+}
 
 private data class ActivePrinterTransfer(
     val title: String,
@@ -189,7 +359,15 @@ fun PrinterFilesScreen(
     val activeDownloadJobId = remember(session, printerId) { AtomicReference<String?>(null) }
 
     var pendingUploadConflict by remember { mutableStateOf<PendingPrinterUpload?>(null) }
-    var pendingDownload by remember { mutableStateOf<PendingPrinterDownload?>(null) }
+    var pendingDownloadId by rememberSaveable(
+        session.profile.baseUrl,
+        printerId,
+    ) { mutableStateOf<String?>(null) }
+    var pendingDownloadCache by remember(
+        session.profile.baseUrl,
+        printerId,
+    ) { mutableStateOf<PendingPrinterDownload?>(null) }
+    var preparingDownload by remember(session, printerId) { mutableStateOf(false) }
     var startingEntry by remember { mutableStateOf<PrinterFileEntry?>(null) }
     var deletingEntries by remember { mutableStateOf<List<PrinterFileEntry>?>(null) }
     var mutating by remember(session, printerId) { mutableStateOf(false) }
@@ -242,7 +420,21 @@ fun PrinterFilesScreen(
         try {
             val (fetchedListing, fetchedStorage) = coroutineScope {
                 val filesDeferred = async { session.files.listPrinterFiles(printerId, targetPath) }
-                val storageDeferred = async { session.files.getPrinterStorage(printerId) }
+                val storageDeferred = async {
+                    try {
+                        session.files.getPrinterStorage(printerId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        // GET /printers/{id}/storage requires printers:read while /files requires
+                        // printers:files; treat endpoint-scoped 403 as absent storage metadata.
+                        if (e.isForbidden && !e.isApiKeyOwnerDisabled && !e.isEdgeAccessError) {
+                            PrinterStorage()
+                        } else {
+                            throw e
+                        }
+                    }
+                }
                 filesDeferred.await() to storageDeferred.await()
             }
             listing = fetchedListing
@@ -315,7 +507,12 @@ fun PrinterFilesScreen(
     }
 
     fun launchUpload(pending: PendingPrinterUpload, conflictStrategy: String? = null) {
-        transferJob?.cancel()
+        if (activeTransfer != null || preparingDownload) {
+            showSnack("Another transfer is already in progress.")
+            return
+        }
+        val uploadBanner = ActivePrinterTransfer(title = "Uploading ${pending.fileName}")
+        activeTransfer = uploadBanner
         transferJob = scope.launch {
             try {
                 executeUpload(pending, conflictStrategy)
@@ -343,7 +540,7 @@ fun PrinterFilesScreen(
     val uploadLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri == null || activeTransfer != null) return@rememberLauncherForActivityResult
+        if (uri == null || activeTransfer != null || preparingDownload) return@rememberLauncherForActivityResult
         val targetDir = currentPath
         transferJob?.cancel()
         activeTransfer = ActivePrinterTransfer(title = "Preparing upload…")
@@ -394,13 +591,8 @@ fun PrinterFilesScreen(
         }
     }
 
-    val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("*/*"),
-    ) { uri: Uri? ->
-        val request = pendingDownload
-        pendingDownload = null
-        if (uri == null || request == null) return@rememberLauncherForActivityResult
-        val targetDir = currentPath
+    fun startDownloadToUri(uri: Uri, request: PendingPrinterDownload) {
+        val targetDir = request.directory
         transferJob?.cancel()
         activeDownloadJobId.set(null)
         activeTransfer = ActivePrinterTransfer(
@@ -416,13 +608,19 @@ fun PrinterFilesScreen(
             )
         transferJob = scope.launch {
             var completed = false
+            val outputOpened = AtomicBoolean(false)
             try {
                 val finishedJob: PrinterDownloadJob? = if (request.entries.size == 1 && !request.asZip) {
                     val entry = request.entries.first()
                     val entryPath = resolvedEntryPath(entry, targetDir)
                     val directError = try {
                         withContext(Dispatchers.IO) {
-                            openTruncatedOutputStream(context.contentResolver, uri).use { out ->
+                            val transferContext = coroutineContext
+                            DeferredOutputStream {
+                                transferContext.ensureActive()
+                                outputOpened.set(true)
+                                openTruncatedOutputStream(context.contentResolver, uri)
+                            }.use { out ->
                                 session.files.downloadPrinterFileTo(
                                     printerId = printerId,
                                     path = entryPath,
@@ -432,6 +630,9 @@ fun PrinterFilesScreen(
                                         transferProgressFlow.value = read to effectiveTotal
                                     },
                                 )
+                                // Truncate/create cleanly for a legitimate 0-byte 2xx response.
+                                transferContext.ensureActive()
+                                out.ensureOpened()
                             }
                         }
                         null
@@ -461,6 +662,7 @@ fun PrinterFilesScreen(
                             uri = uri,
                             contentResolver = context.contentResolver,
                             activeDownloadJobId = activeDownloadJobId,
+                            onOutputOpened = { outputOpened.set(true) },
                             onStatus = { status, fraction ->
                                 activeTransfer = activeTransfer?.copy(
                                     statusText = status,
@@ -489,6 +691,7 @@ fun PrinterFilesScreen(
                         uri = uri,
                         contentResolver = context.contentResolver,
                         activeDownloadJobId = activeDownloadJobId,
+                        onOutputOpened = { outputOpened.set(true) },
                         onStatus = { status, fraction ->
                             activeTransfer = activeTransfer?.copy(
                                 statusText = status,
@@ -526,12 +729,14 @@ fun PrinterFilesScreen(
                         runCatching { session.files.cancelPrinterDownloadJob(printerId, jobId) }
                     }
                 }
-                if (!completed) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                    }
+                // Do not call DocumentsContract.deleteDocument: SAF CreateDocument can return an
+                // existing document chosen for replacement without distinguishing it from a new one.
+                val fileNote = when {
+                    completed -> ""
+                    outputOpened.get() -> " The destination file may contain incomplete data and was not deleted."
+                    else -> " The selected file was left unchanged."
                 }
-                showSnack("Download cancelled.")
+                showSnack("Download cancelled.$fileNote")
                 throw e
             } catch (e: Exception) {
                 val jobId = activeDownloadJobId.getAndSet(null)
@@ -540,17 +745,17 @@ fun PrinterFilesScreen(
                         runCatching { session.files.cancelPrinterDownloadJob(printerId, jobId) }
                     }
                 }
-                if (!completed) {
-                    withContext(NonCancellable + Dispatchers.IO) {
-                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                    }
-                }
                 val fallback = if (e is IllegalStateException && !e.message.isNullOrBlank()) {
                     e.message ?: "Could not download file."
                 } else {
                     "Could not download ${request.suggestedName}."
                 }
-                showSnack(formatFilesError(e, fallback))
+                val fileNote = when {
+                    completed -> ""
+                    outputOpened.get() -> " The destination file may contain incomplete data and was not deleted."
+                    else -> " The selected file was left unchanged."
+                }
+                showSnack("${formatFilesError(e, fallback)}$fileNote")
             } finally {
                 activeTransfer = null
                 transferProgressFlow.value = null
@@ -559,8 +764,131 @@ fun PrinterFilesScreen(
         }
     }
 
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri: Uri? ->
+        val requestId = pendingDownloadId
+        val cached = pendingDownloadCache
+        pendingDownloadId = null
+        pendingDownloadCache = null
+        val manifestDir = pendingDownloadDir(context)
+        val bootCount = currentBootCount(context)
+        if (uri == null) {
+            if (requestId != null) {
+                scope.launch(NonCancellable + Dispatchers.IO) {
+                    deletePendingDownloadManifest(manifestDir, requestId)
+                }
+            }
+            return@rememberLauncherForActivityResult
+        }
+        // Leave the returned URI untouched whenever a download does not start: SAF CreateDocument
+        // can return an existing document chosen for replacement without reporting ownership.
+        if (activeTransfer != null || preparingDownload) {
+            if (requestId != null) {
+                scope.launch(NonCancellable + Dispatchers.IO) {
+                    deletePendingDownloadManifest(manifestDir, requestId)
+                }
+            }
+            showSnack("Another transfer is already in progress. The selected file was left unchanged.")
+            return@rememberLauncherForActivityResult
+        }
+        if (cached != null) {
+            if (requestId != null) {
+                scope.launch(NonCancellable + Dispatchers.IO) {
+                    deletePendingDownloadManifest(manifestDir, requestId)
+                }
+            }
+            if (isPendingDownloadExpired(cached.createdAtElapsedMs, cached.bootCount, bootCount)) {
+                showSnack("Download request expired. The selected file was left unchanged.")
+                return@rememberLauncherForActivityResult
+            }
+            startDownloadToUri(uri, cached)
+            return@rememberLauncherForActivityResult
+        }
+        if (requestId == null) {
+            showSnack("Download request was lost. The selected file was left unchanged.")
+            return@rememberLauncherForActivityResult
+        }
+        val reservation = ActivePrinterTransfer(title = "Restoring download…")
+        activeTransfer = reservation
+        preparingDownload = true
+        var restoreFinished = false
+        val restoreJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var transferStarted = false
+            try {
+                val restored = withContext(Dispatchers.IO) {
+                    readPendingDownloadManifest(
+                        dir = manifestDir,
+                        id = requestId,
+                        expectedBaseUrl = session.profile.baseUrl,
+                        expectedPrinterId = printerId,
+                        currentBootCount = bootCount,
+                        consume = true,
+                    )
+                }
+                val restoredExpired = restored != null &&
+                    isPendingDownloadExpired(restored.createdAtElapsedMs, restored.bootCount, bootCount)
+                if (restored == null || restoredExpired || activeTransfer !== reservation) {
+                    val message = when {
+                        restoredExpired -> "Download request expired. The selected file was left unchanged."
+                        restored == null -> "Download request was lost. The selected file was left unchanged."
+                        else -> "Another transfer is already in progress. The selected file was left unchanged."
+                    }
+                    showSnack(message)
+                } else {
+                    transferStarted = true
+                    restoreFinished = true
+                    preparingDownload = false
+                    transferJob = null
+                    startDownloadToUri(uri, restored)
+                }
+            } catch (e: CancellationException) {
+                if (!transferStarted) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        deletePendingDownloadManifest(manifestDir, requestId)
+                    }
+                }
+                throw e
+            } finally {
+                restoreFinished = true
+                if (!transferStarted) {
+                    preparingDownload = false
+                    if (activeTransfer === reservation) {
+                        activeTransfer = null
+                        transferJob = null
+                    }
+                }
+            }
+        }
+        if (!restoreFinished && activeTransfer === reservation) {
+            transferJob = restoreJob
+        }
+    }
+
     fun requestDownload(entries: List<PrinterFileEntry>) {
-        if (entries.isEmpty() || activeTransfer != null) return
+        val manifestDir = pendingDownloadDir(context)
+        val bootCount = currentBootCount(context)
+        val staleCache = pendingDownloadCache
+        if (staleCache != null &&
+            isPendingDownloadExpired(staleCache.createdAtElapsedMs, staleCache.bootCount, bootCount)
+        ) {
+            pendingDownloadCache = null
+            val expiredId = pendingDownloadId
+            pendingDownloadId = null
+            if (expiredId != null) {
+                scope.launch(NonCancellable + Dispatchers.IO) {
+                    deletePendingDownloadManifest(manifestDir, expiredId)
+                }
+            }
+        }
+        if (entries.isEmpty() ||
+            activeTransfer != null ||
+            preparingDownload ||
+            pendingDownloadCache != null
+        ) {
+            return
+        }
+        val existingId = pendingDownloadId
         val asZip = entries.size > 1
         val suggested = if (asZip) {
             val base = printerName.trim()
@@ -571,12 +899,98 @@ fun PrinterFilesScreen(
         } else {
             entries.first().name.ifBlank { "download.gcode" }
         }
-        pendingDownload = PendingPrinterDownload(
+        val request = PendingPrinterDownload(
             entries = entries,
             suggestedName = suggested,
             asZip = asZip,
+            directory = currentPath,
+            createdAtElapsedMs = SystemClock.elapsedRealtime(),
+            bootCount = bootCount,
         )
-        createDocumentLauncher.launch(suggested)
+        val newId = UUID.randomUUID().toString().lowercase(Locale.US)
+        val reservation = ActivePrinterTransfer(title = "Preparing download…")
+        activeTransfer = reservation
+        preparingDownload = true
+        transferJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var launched = false
+            try {
+                if (existingId != null) {
+                    val stillPending = withContext(Dispatchers.IO) {
+                        readPendingDownloadManifest(
+                            dir = manifestDir,
+                            id = existingId,
+                            expectedBaseUrl = session.profile.baseUrl,
+                            expectedPrinterId = printerId,
+                            currentBootCount = bootCount,
+                            consume = false,
+                        ) != null
+                    }
+                    if (stillPending && pendingDownloadId == existingId) {
+                        return@launch
+                    }
+                    if (pendingDownloadId == existingId) {
+                        pendingDownloadId = null
+                    }
+                }
+                val saved = withContext(Dispatchers.IO) {
+                    savePendingDownloadManifest(
+                        dir = manifestDir,
+                        id = newId,
+                        baseUrl = session.profile.baseUrl,
+                        printerId = printerId,
+                        request = request,
+                    )
+                }
+                if (!saved) {
+                    showSnack("Could not prepare download. Please try again.")
+                    return@launch
+                }
+                if (activeTransfer !== reservation) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        deletePendingDownloadManifest(manifestDir, newId)
+                    }
+                    return@launch
+                }
+                preparingDownload = false
+                activeTransfer = null
+                transferJob = null
+                pendingDownloadId = newId
+                pendingDownloadCache = request
+                try {
+                    createDocumentLauncher.launch(suggested)
+                    launched = true
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (pendingDownloadId == newId) {
+                        pendingDownloadId = null
+                        pendingDownloadCache = null
+                    }
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        deletePendingDownloadManifest(manifestDir, newId)
+                    }
+                    showSnack("Could not open the file picker. Please try again.")
+                }
+            } catch (e: CancellationException) {
+                if (!launched) {
+                    if (pendingDownloadId == newId) {
+                        pendingDownloadId = null
+                        pendingDownloadCache = null
+                    }
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        deletePendingDownloadManifest(manifestDir, newId)
+                    }
+                }
+                throw e
+            } finally {
+                if (!launched) {
+                    preparingDownload = false
+                    if (activeTransfer === reservation) {
+                        activeTransfer = null
+                        transferJob = null
+                    }
+                }
+            }
+        }
     }
 
     val currentListing = listing
@@ -677,7 +1091,7 @@ fun PrinterFilesScreen(
             if (canBrowse && canUpload && !selectionMode) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        if (activeTransfer == null && !mutating) {
+                        if (activeTransfer == null && !preparingDownload && !mutating) {
                             uploadLauncher.launch(arrayOf("*/*"))
                         }
                     },
@@ -1047,6 +1461,7 @@ private suspend fun runAsyncPrinterDownloadJob(
     activeDownloadJobId: AtomicReference<String?>,
     onStatus: (String, Float?) -> Unit,
     onProgress: (Long, Long) -> Unit,
+    onOutputOpened: () -> Unit = {},
 ): PrinterDownloadJob? {
     val paths = entries.map { resolvedEntryPath(it, directory) }
     val sizes = if (entries.all { it.size > 0L }) {
@@ -1110,7 +1525,12 @@ private suspend fun runAsyncPrinterDownloadJob(
     val downloadFilename = job.filename ?: suggestedFilename
     onStatus("Downloading $downloadFilename…", null)
     withContext(Dispatchers.IO) {
-        openTruncatedOutputStream(contentResolver, uri).use { out ->
+        val transferContext = coroutineContext
+        DeferredOutputStream {
+            transferContext.ensureActive()
+            onOutputOpened()
+            openTruncatedOutputStream(contentResolver, uri)
+        }.use { out ->
             session.files.downloadPreparedPrinterFileTo(
                 printerId = printerId,
                 token = token,
@@ -1118,10 +1538,42 @@ private suspend fun runAsyncPrinterDownloadJob(
                 output = out,
                 onProgress = onProgress,
             )
+            // Truncate/create cleanly for a legitimate 0-byte 2xx response.
+            transferContext.ensureActive()
+            out.ensureOpened()
         }
     }
     activeDownloadJobId.set(null)
     return job
+}
+
+/**
+ * Defers opening and truncating the SAF destination until the first response byte arrives
+ * (or [ensureOpened] is called after a successful 0-byte response), so failed requests leave
+ * an existing file chosen for replacement untouched.
+ */
+private class DeferredOutputStream(
+    private val open: () -> OutputStream,
+) : OutputStream() {
+    private var delegate: OutputStream? = null
+
+    fun ensureOpened(): OutputStream = delegate ?: open().also { delegate = it }
+
+    override fun write(b: Int) {
+        ensureOpened().write(b)
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len > 0) ensureOpened().write(b, off, len)
+    }
+
+    override fun flush() {
+        delegate?.flush()
+    }
+
+    override fun close() {
+        delegate?.close()
+    }
 }
 
 private fun openTruncatedOutputStream(resolver: ContentResolver, uri: Uri): OutputStream {

@@ -46,13 +46,37 @@ import tech.printbuddy.mobile.phone.data.model.FirmwareUpdateInfo
 import tech.printbuddy.mobile.phone.data.model.LocationHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.PrinterHaSelectState
 import tech.printbuddy.mobile.phone.data.model.PrinterHaSensorReading
-import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
 
 internal const val HA_POLL_INTERVAL_MS: Long = 15_000L
 
 internal fun ApiException.isIntegrationUnsupported(): Boolean =
-    isRouteAbsent || statusCode == 501 || code == ApiErrorCode.MALFORMED_RESPONSE
+    isRouteAbsent || statusCode == 501
+
+/** Tracks per-select write generations so delayed HA select polls cannot overwrite newer writes. */
+internal class HaSelectWriteTracker {
+    private var epoch: Long = 0L
+    private val writeGenById = HashMap<Int, Long>()
+
+    @Synchronized
+    fun currentEpoch(): Long = epoch
+
+    @Synchronized
+    fun recordWrite(selectId: Int) {
+        epoch += 1L
+        writeGenById[selectId] = epoch
+    }
+
+    @Synchronized
+    fun staleIdsSince(pollStartedEpoch: Long): Set<Int> {
+        if (epoch <= pollStartedEpoch || writeGenById.isEmpty()) return emptySet()
+        return writeGenById.entries
+            .asSequence()
+            .filter { it.value > pollStartedEpoch }
+            .map { it.key }
+            .toSet()
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

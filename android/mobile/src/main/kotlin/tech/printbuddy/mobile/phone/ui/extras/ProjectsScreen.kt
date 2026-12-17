@@ -1,5 +1,6 @@
 package tech.printbuddy.mobile.phone.ui.extras
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -128,8 +129,7 @@ fun ProjectsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val canCreate = remember(session.profile.authMode, currentUser) {
-        allowsProjectUpdate(session, currentUser) ||
-            allowsProjectCreate(session, currentUser)
+        allowsProjectCreate(session, currentUser)
     }
 
     var selectedFilter by remember { mutableStateOf(ProjectFilter.ALL) }
@@ -194,11 +194,13 @@ fun ProjectsScreen(
         scope.launch {
             isImporting = true
             try {
-                val (fileName, fileSize) = withContext(Dispatchers.IO) {
-                    resolveDocumentMeta(context, uri, fallbackName = "project.zip")
-                }
-                val contentType = withContext(Dispatchers.IO) {
-                    context.contentResolver.getType(uri)
+                val (fileName, fileSize, contentType) = withContext(Dispatchers.IO) {
+                    val mime = context.contentResolver.getType(uri)
+                    val (resolvedName, size) = resolveDocumentMeta(context, uri, fallbackName = "")
+                    val finalName = resolvedName.ifEmpty {
+                        resolveProjectImportFallbackName(context, uri, mime)
+                    }
+                    Triple(finalName, size, mime)
                 }
                 val imported = withContext(Dispatchers.IO) {
                     session.extras.importProjectFile(
@@ -873,6 +875,67 @@ internal fun allowsProjectCreate(session: Session, currentUser: CurrentUser?): B
     val mode = session.profile.authMode
     if (mode == AuthMode.NONE || currentUser == null || !currentUser.permissionsKnown) return true
     return currentUser.can(Permissions.PROJECTS_CREATE, mode)
+}
+
+private fun resolveProjectImportFallbackName(
+    context: Context,
+    uri: Uri,
+    contentType: String?,
+): String {
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.US)
+    if (mime == "application/json" || mime == "text/json" || mime?.endsWith("+json") == true) {
+        return "project.json"
+    }
+    if (mime == "application/zip" || mime == "application/x-zip-compressed") {
+        return "project.zip"
+    }
+    val detected = try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val maxProbeBytes = 65_536
+            val prefix = ByteArray(4)
+            var prefixLen = 0
+            while (prefixLen < 4) {
+                val read = stream.read(prefix, prefixLen, 4 - prefixLen)
+                if (read <= 0) break
+                prefixLen += read
+            }
+            if (prefixLen == 4 &&
+                prefix[0] == 0x50.toByte() && prefix[1] == 0x4B.toByte() &&
+                ((prefix[2] == 0x03.toByte() && prefix[3] == 0x04.toByte()) ||
+                    (prefix[2] == 0x05.toByte() && prefix[3] == 0x06.toByte()))
+            ) {
+                return@use "project.zip"
+            }
+            fun isAsciiWs(b: Int): Boolean =
+                b == ' '.code || b == '\t'.code || b == '\r'.code || b == '\n'.code
+            val startIdx = if (prefixLen >= 3 &&
+                prefix[0] == 0xEF.toByte() && prefix[1] == 0xBB.toByte() && prefix[2] == 0xBF.toByte()
+            ) {
+                3
+            } else {
+                0
+            }
+            for (i in startIdx until prefixLen) {
+                val b = prefix[i].toInt() and 0xFF
+                if (!isAsciiWs(b)) return@use if (b == '{'.code) "project.json" else null
+            }
+            val buf = ByteArray(4_096)
+            var probed = prefixLen
+            while (probed < maxProbeBytes) {
+                val read = stream.read(buf, 0, minOf(buf.size, maxProbeBytes - probed))
+                if (read <= 0) break
+                for (i in 0 until read) {
+                    val b = buf[i].toInt() and 0xFF
+                    if (!isAsciiWs(b)) return@use if (b == '{'.code) "project.json" else null
+                }
+                probed += read
+            }
+            null
+        }
+    } catch (_: Exception) {
+        null
+    }
+    return detected ?: "project"
 }
 
 internal fun extrasErrorMessage(error: Throwable, fallback: String): String = when (error) {

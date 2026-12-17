@@ -331,16 +331,25 @@ internal fun PlateDetectionDialog(
     var errorMessage by remember(session.api, printer.id) { mutableStateOf<String?>(null) }
     var infoMessage by remember(session.api, printer.id) { mutableStateOf<String?>(null) }
     var thumbVersion by remember(session.api, printer.id) { mutableIntStateOf(0) }
+    var referencesStale by remember(session.api, printer.id) { mutableStateOf(true) }
+    var plateLoadGen by remember(session.api, printer.id) { mutableIntStateOf(0) }
+
+    fun isRefMutationBusy(): Boolean = calibrating || busyRefIndex != null
+    val refMutationBusy = isRefMutationBusy()
 
     suspend fun loadPlateState() {
+        val gen = ++plateLoadGen
         loading = true
+        referencesStale = true
         errorMessage = null
         try {
             val fetchedStatus = session.integrations.getPlateDetectionStatus(printer.id)
+            if (gen != plateLoadGen) return
             if (fetchedStatus == null) {
                 status = null
                 unavailable = true
                 references = emptyList()
+                referencesStale = false
                 return
             }
             status = fetchedStatus
@@ -349,26 +358,32 @@ internal fun PlateDetectionDialog(
             if (fetchedStatus.available) {
                 try {
                     val (refs, max) = session.integrations.listPlateReferences(printer.id)
+                    if (gen != plateLoadGen) return
                     references = refs
                     maxReferences = max
+                    referencesStale = false
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiException) {
-                    if (e.isIntegrationUnsupported() || e.statusCode == 503) {
+                    if (gen != plateLoadGen) return
+                    if (e.isIntegrationUnsupported()) {
                         references = emptyList()
+                        referencesStale = false
                     } else {
                         errorMessage = apiErrorMessage(e, "Could not load calibration references")
                     }
                 }
             } else {
                 references = emptyList()
+                referencesStale = false
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (gen != plateLoadGen) return
             errorMessage = apiErrorMessage(e, "Could not load plate detection status")
         } finally {
-            loading = false
+            if (gen == plateLoadGen) loading = false
         }
     }
 
@@ -407,7 +422,7 @@ internal fun PlateDetectionDialog(
                 }
                 IconButton(
                     onClick = { scope.launch { loadPlateState() } },
-                    enabled = !loading && !checking && !calibrating,
+                    enabled = !loading && !checking && !refMutationBusy,
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh plate detection")
                 }
@@ -428,11 +443,20 @@ internal fun PlateDetectionDialog(
                         CircularProgressIndicator()
                     }
                 }
-                unavailable || currentStatus == null -> {
+                unavailable -> {
                     SheetInlineBanner(
                         message = "Plate detection is not available on this server.",
                         tone = BannerTone.INFO,
                     )
+                }
+                currentStatus == null -> {
+                    OutlinedButton(
+                        onClick = { scope.launch { loadPlateState() } },
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Retry")
+                    }
                 }
                 else -> {
                     Surface(
@@ -485,11 +509,12 @@ internal fun PlateDetectionDialog(
                     if (currentStatus.available) {
                         Button(
                             onClick = {
-                                if (checking || calibrating) return@Button
+                                if (checking || isRefMutationBusy()) return@Button
+                                checking = true
+                                checkResult = null
+                                errorMessage = null
+                                infoMessage = null
                                 scope.launch {
-                                    checking = true
-                                    errorMessage = null
-                                    infoMessage = null
                                     try {
                                         val res = session.integrations.checkPlate(printer.id)
                                         checkResult = res
@@ -503,7 +528,7 @@ internal fun PlateDetectionDialog(
                                     }
                                 }
                             },
-                            enabled = !checking && !calibrating,
+                            enabled = !checking && !refMutationBusy,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             if (checking) {
@@ -539,16 +564,19 @@ internal fun PlateDetectionDialog(
                                 label = { Text("Reference label (optional)") },
                                 placeholder = { Text("e.g. Textured PEI") },
                                 singleLine = true,
-                                enabled = !calibrating && !checking,
+                                enabled = !refMutationBusy && !checking && !loading && !referencesStale,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             FilledTonalButton(
                                 onClick = {
-                                    if (calibrating || checking) return@FilledTonalButton
+                                    if (isRefMutationBusy() || checking || loading || referencesStale) {
+                                        return@FilledTonalButton
+                                    }
+                                    calibrating = true
+                                    referencesStale = true
+                                    errorMessage = null
+                                    infoMessage = null
                                     scope.launch {
-                                        calibrating = true
-                                        errorMessage = null
-                                        infoMessage = null
                                         try {
                                             val label = calibrateLabel.trim().takeIf { it.isNotEmpty() }
                                             val res = session.integrations.calibratePlate(
@@ -572,7 +600,7 @@ internal fun PlateDetectionDialog(
                                         }
                                     }
                                 },
-                                enabled = !calibrating && !checking,
+                                enabled = !refMutationBusy && !checking && !loading && !referencesStale,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 if (calibrating) {
@@ -590,6 +618,12 @@ internal fun PlateDetectionDialog(
 
                         HorizontalDivider()
                         SectionHeader(title = "Saved references (${references.size}/$maxReferences)")
+                        if (referencesStale && !loading && !refMutationBusy) {
+                            SheetInlineBanner(
+                                message = "Saved references may be out of date. Refresh before calibrating, editing, or deleting.",
+                                tone = BannerTone.WARNING,
+                            )
+                        }
                         if (references.isEmpty()) {
                             Text(
                                 text = "No calibration references saved yet. Ensure the build plate is empty before calibrating.",
@@ -606,8 +640,9 @@ internal fun PlateDetectionDialog(
                                     is24Hour = is24Hour,
                                     canUpdate = canUpdate,
                                     busy = busyRefIndex == ref.index,
-                                    onRename = { renameTarget = ref },
-                                    onDelete = { deleteTarget = ref },
+                                    actionsEnabled = !refMutationBusy && !loading && !referencesStale,
+                                    onRename = { if (!isRefMutationBusy() && !loading && !referencesStale) renameTarget = ref },
+                                    onDelete = { if (!isRefMutationBusy() && !loading && !referencesStale) deleteTarget = ref },
                                 )
                             }
                         }
@@ -636,12 +671,15 @@ internal fun PlateDetectionDialog(
             },
             confirmButton = {
                 Button(
+                    enabled = !refMutationBusy && !referencesStale,
                     onClick = {
+                        if (isRefMutationBusy() || referencesStale) return@Button
                         renameTarget = null
                         val idx = activeRename.index
+                        busyRefIndex = idx
+                        referencesStale = true
+                        errorMessage = null
                         scope.launch {
-                            busyRefIndex = idx
-                            errorMessage = null
                             try {
                                 session.integrations.updatePlateReferenceLabel(printer.id, idx, draft)
                                 loadPlateState()
@@ -673,22 +711,26 @@ internal fun PlateDetectionDialog(
             body = "Remove \"${activeDelete.label ?: "Reference #${activeDelete.index + 1}"}\" from plate detection?",
             confirmLabel = "Delete",
             destructive = true,
+            confirmEnabled = !refMutationBusy && !referencesStale,
             onConfirm = {
                 deleteTarget = null
-                val idx = activeDelete.index
-                scope.launch {
+                if (!isRefMutationBusy() && !referencesStale) {
+                    val idx = activeDelete.index
                     busyRefIndex = idx
+                    referencesStale = true
                     errorMessage = null
-                    try {
-                        session.integrations.deletePlateReference(printer.id, idx)
-                        thumbVersion++
-                        loadPlateState()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        errorMessage = apiErrorMessage(e, "Could not delete reference")
-                    } finally {
-                        if (busyRefIndex == idx) busyRefIndex = null
+                    scope.launch {
+                        try {
+                            session.integrations.deletePlateReference(printer.id, idx)
+                            thumbVersion++
+                            loadPlateState()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            errorMessage = apiErrorMessage(e, "Could not delete reference")
+                        } finally {
+                            if (busyRefIndex == idx) busyRefIndex = null
+                        }
                     }
                 }
             },
@@ -760,6 +802,7 @@ private fun PlateReferenceRow(
     is24Hour: Boolean,
     canUpdate: Boolean,
     busy: Boolean,
+    actionsEnabled: Boolean,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -813,18 +856,26 @@ private fun PlateReferenceRow(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                    IconButton(
+                        onClick = onRename,
+                        enabled = actionsEnabled,
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = "Rename reference",
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    IconButton(
+                        onClick = onDelete,
+                        enabled = actionsEnabled,
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = "Delete reference",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = if (actionsEnabled) 1f else 0.38f),
                             modifier = Modifier.size(18.dp),
                         )
                     }

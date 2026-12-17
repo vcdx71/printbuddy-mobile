@@ -81,13 +81,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.BuiltinFilamentPreset
 import tech.printbuddy.mobile.phone.data.model.CoreWeightEntry
-import tech.printbuddy.mobile.phone.data.model.EXTERNAL_HOLDER_UNIT
 import tech.printbuddy.mobile.phone.data.model.FilamentCatalogEntry
 import tech.printbuddy.mobile.phone.data.model.FilamentSpool
 import tech.printbuddy.mobile.phone.data.model.InventoryBackend
@@ -107,6 +107,7 @@ import tech.printbuddy.mobile.phone.data.model.asStringOrNull
 import tech.printbuddy.mobile.phone.data.model.parseJsonArrayOrNull
 import tech.printbuddy.mobile.phone.data.model.parseJsonObjectOrNull
 import tech.printbuddy.mobile.phone.data.model.toList
+import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.repo.BulkSpoolOutcome
@@ -134,6 +135,26 @@ private const val TAB_LINKS_SUPPLIERS = 2
 private const val TAB_CATALOG_FILAMENTS = 0
 private const val TAB_CATALOG_CORES = 1
 
+private fun isDefinitePreCommitFailure(e: Exception): Boolean = when (e) {
+    is ApiException -> e.code == ApiErrorCode.UNAUTHORIZED ||
+        e.code == ApiErrorCode.FORBIDDEN ||
+        e.code == ApiErrorCode.NOT_FOUND ||
+        e.code == ApiErrorCode.ROUTE_ABSENT ||
+        e.code == ApiErrorCode.TOO_MANY_ATTEMPTS ||
+        e.code == ApiErrorCode.BAD_REQUEST ||
+        e.code == ApiErrorCode.CONFLICT ||
+        e.code == ApiErrorCode.EDGE_ACCESS_REQUIRED ||
+        e.code == ApiErrorCode.EDGE_ACCESS_REJECTED ||
+        e.code == ApiErrorCode.BAD_CERTIFICATE ||
+        e.code == ApiErrorCode.CLIENT_CERT_REFUSED ||
+        e.code == ApiErrorCode.NOT_PRINTBUDDY ||
+        (e.statusCode != null && e.statusCode in 400..499 && e.statusCode != 408)
+    else -> false
+}
+
+private fun replayQuickSteps(base: Double, taps: List<Double>, max: Double): Double =
+    taps.fold(base) { acc, step -> (acc + step).coerceIn(0.0, max) }
+
 @Composable
 internal fun AdjustWeightDialog(
     session: Session,
@@ -143,32 +164,47 @@ internal fun AdjustWeightDialog(
     backend: InventoryBackend? = null,
 ) {
     val scope = rememberCoroutineScope()
-    var activeSpool by remember(spool.id) { mutableStateOf(spool) }
-    var resolvedBackend by remember(spool.id, backend) { mutableStateOf(backend) }
-    var deltaMode by remember(spool.id) { mutableStateOf(false) }
-    var remainingText by remember(spool.id) {
+    var activeSpool by remember(session, spool.id, backend) { mutableStateOf(spool) }
+    var resolvedBackend by remember(session, spool.id, backend) { mutableStateOf(backend) }
+    var freshLoading by remember(session, spool.id, backend) { mutableStateOf(true) }
+    var freshLoaded by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var freshError by remember(session, spool.id, backend) { mutableStateOf<String?>(null) }
+    var refreshNonce by remember(session, spool.id, backend) { mutableIntStateOf(0) }
+    var deltaMode by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var remainingText by remember(session, spool.id, backend) {
         mutableStateOf(formatDoubleCompact(spool.remainingWeight))
     }
-    var deltaText by remember(spool.id) { mutableStateOf("") }
-    var coreWeightText by remember(spool.id) {
+    var deltaText by remember(session, spool.id, backend) { mutableStateOf("") }
+    var coreWeightText by remember(session, spool.id, backend) {
         mutableStateOf(spool.coreWeight.takeIf { it > 0 }?.toString().orEmpty())
     }
-    var scaleWeightText by remember(spool.id) { mutableStateOf("") }
-    var userEditedWeight by remember(spool.id) { mutableStateOf(false) }
-    var userEditedCore by remember(spool.id) { mutableStateOf(false) }
-    var submitting by remember(spool.id) { mutableStateOf(false) }
-    var errorMessage by remember(spool.id) { mutableStateOf<String?>(null) }
+    var scaleWeightText by remember(session, spool.id, backend) { mutableStateOf("") }
+    var userEditedWeight by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var quickStepBaseRemaining by remember(session, spool.id, backend) { mutableStateOf<Double?>(null) }
+    var quickStepTaps by remember(session, spool.id, backend) { mutableStateOf<List<Double>>(emptyList()) }
+    var uncertainRelativeSaveTarget by remember(session, spool.id, backend) { mutableStateOf<Double?>(null) }
+    var requireNewAdjustment by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var userEditedCore by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var submitting by remember(session, spool.id, backend) { mutableStateOf(false) }
+    var errorMessage by remember(session, spool.id, backend) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(session, spool.id, backend) {
-        val detected = try {
-            backend ?: session.inventory.detectBackend()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            InventoryBackend.LOCAL
-        }
-        resolvedBackend = detected
+    LaunchedEffect(session, spool.id, backend, refreshNonce) {
+        freshLoading = true
+        freshLoaded = false
+        freshError = null
+        uncertainRelativeSaveTarget = null
+        requireNewAdjustment = false
+        resolvedBackend = backend
         try {
+            val detected = try {
+                backend ?: session.inventory.detectBackend(forceRefresh = refreshNonce > 0)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                freshError = formatInventoryError(e, "Could not determine inventory backend.")
+                return@LaunchedEffect
+            }
+            resolvedBackend = detected
             val fresh = session.inventory.getSpool(spool.id, backend = detected)
             activeSpool = fresh
             if (!userEditedWeight) {
@@ -177,10 +213,14 @@ internal fun AdjustWeightDialog(
             if (!userEditedCore) {
                 coreWeightText = fresh.coreWeight.takeIf { it > 0 }?.toString().orEmpty()
             }
+            freshLoaded = true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // Keep the list snapshot passed in if single-spool refresh fails.
+        } catch (e: Exception) {
+            // Keep the list snapshot for manual absolute entry; relative edits stay disabled.
+            freshError = formatInventoryError(e, "Could not refresh current weight.")
+        } finally {
+            freshLoading = false
         }
     }
 
@@ -193,7 +233,13 @@ internal fun AdjustWeightDialog(
     val targetRemaining: Double? = if (!hasValidLabel) {
         null
     } else if (deltaMode) {
-        parsedDelta?.let { (activeSpool.remainingWeight + it).coerceIn(0.0, labelWeight.toDouble()) }
+        if (!freshLoaded) {
+            null
+        } else {
+            parsedDelta?.let {
+                (activeSpool.remainingWeight + it).coerceIn(0.0, labelWeight.toDouble())
+            }
+        }
     } else {
         parsedRemaining?.coerceIn(0.0, labelWeight.toDouble())
     }
@@ -222,6 +268,50 @@ internal fun AdjustWeightDialog(
                 if (!errorMessage.isNullOrBlank()) {
                     DialogBanner(text = errorMessage!!, isError = true)
                 }
+                if (freshLoading && !hasValidLabel) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.5.dp,
+                        )
+                        Text(
+                            text = "Refreshing spool weight…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                val loadErr = freshError
+                if (loadErr != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (resolvedBackend == null) {
+                                loadErr
+                            } else if (hasValidLabel) {
+                                "${loadErr.trimEnd('.')}. Retry to refresh, or enter a new remaining weight manually."
+                            } else {
+                                loadErr
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            enabled = !submitting && !freshLoading,
+                            onClick = { refreshNonce++ },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                }
 
                 if (!hasValidLabel) {
                     DialogBanner(
@@ -239,11 +329,33 @@ internal fun AdjustWeightDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Text(
-                                text = "Current remaining",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = if (freshLoaded) "Current remaining" else "Last known remaining",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (freshLoading) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 1.5.dp,
+                                        )
+                                        Text(
+                                            text = "Refreshing…",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = "${formatDoubleCompact(activeSpool.remainingWeight)} / $labelWeight g",
                                 style = MaterialTheme.typography.titleMedium,
@@ -259,9 +371,11 @@ internal fun AdjustWeightDialog(
                         }
                     }
 
+                    val awaitingWeightCheck = uncertainRelativeSaveTarget != null
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = !deltaMode,
+                            enabled = !submitting && !awaitingWeightCheck,
                             onClick = {
                                 if (!submitting && deltaMode) {
                                     deltaMode = false
@@ -272,8 +386,9 @@ internal fun AdjustWeightDialog(
                         )
                         FilterChip(
                             selected = deltaMode,
+                            enabled = !submitting && !awaitingWeightCheck && freshLoaded,
                             onClick = {
-                                if (!submitting && !deltaMode) {
+                                if (!submitting && freshLoaded && !deltaMode) {
                                     deltaMode = true
                                     errorMessage = null
                                 }
@@ -287,13 +402,13 @@ internal fun AdjustWeightDialog(
                             value = deltaText,
                             onValueChange = {
                                 deltaText = it
-                                userEditedWeight = true
+                                requireNewAdjustment = false
                                 errorMessage = null
                             },
                             label = { Text("Change in remaining (g)") },
                             placeholder = { Text("e.g. -25 or +50") },
                             singleLine = true,
-                            enabled = !submitting,
+                            enabled = !submitting && !awaitingWeightCheck && freshLoaded,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Text,
                                 imeAction = ImeAction.Next,
@@ -316,11 +431,14 @@ internal fun AdjustWeightDialog(
                             onValueChange = {
                                 remainingText = it
                                 userEditedWeight = true
+                                requireNewAdjustment = false
+                                quickStepBaseRemaining = null
+                                quickStepTaps = emptyList()
                                 errorMessage = null
                             },
                             label = { Text("New remaining (g)") },
                             singleLine = true,
-                            enabled = !submitting,
+                            enabled = !submitting && !awaitingWeightCheck && resolvedBackend != null,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Decimal,
                                 imeAction = ImeAction.Next,
@@ -341,18 +459,29 @@ internal fun AdjustWeightDialog(
                         items(QUICK_WEIGHT_DELTAS, key = { it }) { step ->
                             val label = if (step > 0) "+${step}g" else "${step}g"
                             AssistChip(
-                                enabled = !submitting,
+                                enabled = !submitting && !awaitingWeightCheck && freshLoaded,
                                 onClick = {
-                                    userEditedWeight = true
+                                    if (!freshLoaded) return@AssistChip
+                                    requireNewAdjustment = false
                                     errorMessage = null
                                     if (deltaMode) {
                                         val cur = deltaText.trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
                                         deltaText = formatDoubleCompact(cur + step)
                                     } else {
-                                        val cur = remainingText.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
-                                            ?: activeSpool.remainingWeight
-                                        val next = (cur + step).coerceIn(0.0, labelWeight.toDouble())
-                                        remainingText = formatDoubleCompact(next)
+                                        val existingBase = quickStepBaseRemaining
+                                        val parsedCurrent = remainingText.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                                        if (!userEditedWeight || existingBase != null || parsedCurrent == null) {
+                                            val base = existingBase ?: activeSpool.remainingWeight
+                                            val nextTaps = (if (existingBase != null) quickStepTaps else emptyList()) + step.toDouble()
+                                            quickStepBaseRemaining = base
+                                            quickStepTaps = nextTaps
+                                            val next = replayQuickSteps(base, nextTaps, labelWeight.toDouble())
+                                            remainingText = formatDoubleCompact(next)
+                                        } else {
+                                            val next = (parsedCurrent + step).coerceIn(0.0, labelWeight.toDouble())
+                                            remainingText = formatDoubleCompact(next)
+                                        }
+                                        userEditedWeight = true
                                     }
                                 },
                                 label = { Text(label) },
@@ -370,7 +499,7 @@ internal fun AdjustWeightDialog(
                         label = { Text("Empty spool weight (g)") },
                         placeholder = { Text("250") },
                         singleLine = true,
-                        enabled = !submitting,
+                        enabled = !submitting && resolvedBackend != null,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
                             imeAction = if (isLocal) ImeAction.Next else ImeAction.Done,
@@ -387,6 +516,7 @@ internal fun AdjustWeightDialog(
                             },
                             label = { Text("Gross scale weight (g, optional)") },
                             placeholder = { Text("Spool + filament") },
+                            supportingText = { Text("Used to calculate net weight; not saved to the server.") },
                             singleLine = true,
                             enabled = !submitting,
                             keyboardOptions = KeyboardOptions(
@@ -400,11 +530,14 @@ internal fun AdjustWeightDialog(
                         if (gross != null && core != null && gross >= 0 && core >= 0) {
                             val net = (gross - core).coerceIn(0, labelWeight)
                             TextButton(
-                                enabled = !submitting,
+                                enabled = !submitting && !awaitingWeightCheck && !freshLoading && resolvedBackend != null,
                                 onClick = {
                                     deltaMode = false
                                     remainingText = net.toString()
                                     userEditedWeight = true
+                                    requireNewAdjustment = false
+                                    quickStepBaseRemaining = null
+                                    quickStepTaps = emptyList()
                                     errorMessage = null
                                 },
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -423,10 +556,71 @@ internal fun AdjustWeightDialog(
             }
         },
         confirmButton = {
+            val needsWeightCheck = uncertainRelativeSaveTarget != null
             Button(
-                enabled = !submitting && hasValidLabel && targetRemaining != null &&
-                    (!deltaMode || (parsedDelta != null && abs(parsedDelta) > 0.0)),
+                enabled = !submitting &&
+                    !freshLoading &&
+                    resolvedBackend != null &&
+                    (
+                        needsWeightCheck || (
+                            !requireNewAdjustment &&
+                                hasValidLabel &&
+                                targetRemaining != null &&
+                                (freshLoaded || userEditedWeight) &&
+                                (!deltaMode || (freshLoaded && parsedDelta != null && abs(parsedDelta) > 0.0))
+                            )
+                        ),
                 onClick = {
+                    if (submitting || freshLoading) return@Button
+                    val capturedBackend = resolvedBackend ?: return@Button
+                    val capturedSpoolId = activeSpool.id
+                    val priorUncertainTarget = uncertainRelativeSaveTarget
+                    if (priorUncertainTarget != null) {
+                        submitting = true
+                        errorMessage = null
+                        scope.launch {
+                            try {
+                                // Printbuddy has no server operation ID; always check and show the
+                                // latest weight instead of writing after an unconfirmed relative save.
+                                val latest = session.inventory.getSpool(capturedSpoolId, backend = capturedBackend)
+                                activeSpool = latest
+                                freshLoaded = true
+                                freshError = null
+                                uncertainRelativeSaveTarget = null
+                                requireNewAdjustment = true
+                                if (!userEditedCore) {
+                                    coreWeightText = latest.coreWeight.takeIf { it > 0 }?.toString().orEmpty()
+                                }
+                                deltaText = ""
+                                quickStepBaseRemaining = null
+                                quickStepTaps = emptyList()
+                                remainingText = formatDoubleCompact(latest.remainingWeight)
+                                userEditedWeight = false
+                                errorMessage = "Previous save to " +
+                                    "${formatDoubleCompact(priorUncertainTarget)} g " +
+                                    "could not be confirmed; the server now reports " +
+                                    "${formatDoubleCompact(latest.remainingWeight)} g. " +
+                                    "Enter a new adjustment if still needed."
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                errorMessage = "${formatInventoryError(e, "Could not check spool weight.")} " +
+                                    "Tap Check weight to retry before saving."
+                            } finally {
+                                submitting = false
+                            }
+                        }
+                        return@Button
+                    }
+                    if (requireNewAdjustment) return@Button
+                    if (deltaMode && !freshLoaded) {
+                        errorMessage = "Refresh the current weight before applying a delta."
+                        return@Button
+                    }
+                    if (!freshLoaded && !userEditedWeight) {
+                        errorMessage = "Refresh the current weight or enter a new remaining weight before saving."
+                        return@Button
+                    }
                     val rem = targetRemaining
                     if (!hasValidLabel || rem == null) {
                         errorMessage = "Enter a valid weight."
@@ -446,36 +640,84 @@ internal fun AdjustWeightDialog(
                     } else {
                         null
                     }
-                    val scaleArg = if (isLocal) {
-                        val s = scaleWeightText.trim()
-                        if (s.isEmpty()) {
-                            null
-                        } else {
-                            s.toIntOrNull()?.takeIf { it >= 0 } ?: run {
-                                errorMessage = "Scale weight must be 0 or greater."
-                                return@Button
-                            }
-                        }
+                    val isRelative = deltaMode || quickStepBaseRemaining != null
+                    val expectedRemaining = if (deltaMode) {
+                        activeSpool.remainingWeight
                     } else {
-                        null
+                        quickStepBaseRemaining ?: activeSpool.remainingWeight
                     }
+                    val expectedLabel = labelWeight
+                    val capturedTaps = if (deltaMode) emptyList() else quickStepTaps
+                    val capturedDeltaMode = deltaMode
+                    submitting = true
+                    errorMessage = null
                     scope.launch {
-                        submitting = true
-                        errorMessage = null
+                        var patchStarted = false
                         try {
+                            if (isRelative) {
+                                // Best-effort preflight: Printbuddy's PATCH /inventory/spools/{id}
+                                // has no ETag/If-Match precondition or atomic delta endpoint.
+                                val latest = session.inventory.getSpool(capturedSpoolId, backend = capturedBackend)
+                                if (kotlin.math.abs(latest.remainingWeight - expectedRemaining) > 0.001 ||
+                                    latest.labelWeight != expectedLabel
+                                ) {
+                                    activeSpool = latest
+                                    freshLoaded = true
+                                    freshError = null
+                                    if (!userEditedCore) {
+                                        coreWeightText = latest.coreWeight.takeIf { it > 0 }?.toString().orEmpty()
+                                    }
+                                    val tapsToReplay = if (capturedDeltaMode) {
+                                        if (quickStepBaseRemaining != null) quickStepTaps else emptyList()
+                                    } else {
+                                        capturedTaps
+                                    }
+                                    if (tapsToReplay.isNotEmpty() && latest.labelWeight > 0) {
+                                        quickStepBaseRemaining = latest.remainingWeight
+                                        quickStepTaps = tapsToReplay
+                                        remainingText = formatDoubleCompact(
+                                            replayQuickSteps(
+                                                latest.remainingWeight,
+                                                tapsToReplay,
+                                                latest.labelWeight.toDouble(),
+                                            ),
+                                        )
+                                    } else if (!capturedDeltaMode || quickStepBaseRemaining != null || !userEditedWeight) {
+                                        quickStepBaseRemaining = null
+                                        quickStepTaps = emptyList()
+                                        remainingText = formatDoubleCompact(latest.remainingWeight)
+                                    }
+                                    errorMessage = "Spool weight changed on the server " +
+                                        "(now ${formatDoubleCompact(latest.remainingWeight)} g). " +
+                                        "Review the updated target and tap Save again."
+                                    return@launch
+                                }
+                            }
+                            if (isRelative) uncertainRelativeSaveTarget = rem
+                            patchStarted = true
                             val updated = session.inventory.adjustSpoolWeight(
-                                spoolId = activeSpool.id,
+                                spoolId = capturedSpoolId,
                                 remainingGrams = rem,
-                                labelWeight = labelWeight,
+                                labelWeight = expectedLabel,
                                 coreWeight = coreArg,
-                                lastScaleWeight = scaleArg,
-                                backend = resolvedBackend,
+                                backend = capturedBackend,
                             )
+                            uncertainRelativeSaveTarget = null
                             onUpdated(updated)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            errorMessage = formatInventoryError(e, "Could not adjust spool weight.")
+                            val baseMsg = formatInventoryError(e, "Could not adjust spool weight.")
+                            errorMessage = if (patchStarted && isRelative) {
+                                if (isDefinitePreCommitFailure(e)) {
+                                    uncertainRelativeSaveTarget = null
+                                    baseMsg
+                                } else {
+                                    "$baseMsg Tap Check weight to read the current server weight before retrying."
+                                }
+                            } else {
+                                baseMsg
+                            }
                         } finally {
                             submitting = false
                         }
@@ -485,7 +727,7 @@ internal fun AdjustWeightDialog(
                 if (submitting) {
                     SmallButtonSpinner()
                 }
-                Text("Save")
+                Text(if (needsWeightCheck) "Check weight" else "Save")
             }
         },
         dismissButton = {
@@ -984,23 +1226,41 @@ internal fun CreateSpoolFromSlotDialog(
 
                     if (selectedChoice != null) {
                         DetectedSlotSummary(choice = selectedChoice, isExternal = useExternal)
+                    } else if (useExternal) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Printbuddy only creates spools from AMS slots with an RFID tag.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
             Button(
-                enabled = !loading && !submitting && selectedEntry != null && !apiKeyBlocked,
+                enabled = !loading && !submitting && selectedEntry != null &&
+                    !apiKeyBlocked && !useExternal && selectedChoice?.hasRfid != false,
                 onClick = {
                     val entry = selectedEntry ?: return@Button
-                    val targetAms = if (useExternal) EXTERNAL_HOLDER_UNIT else selectedAmsId
+                    if (useExternal || selectedChoice?.hasRfid == false) return@Button
                     scope.launch {
                         submitting = true
                         submitError = null
                         try {
                             val newId = session.inventory.createSpoolFromSlot(
                                 printerId = entry.printer.id,
-                                amsId = targetAms,
+                                amsId = selectedAmsId,
                                 trayId = selectedTrayId,
                                 backend = resolvedBackend,
                             )
@@ -1242,7 +1502,11 @@ internal fun SpoolLinksDialog(
     val scope = rememberCoroutineScope()
     var activeTab by remember(session, spool.id) { mutableIntStateOf(TAB_LINKS_PRESETS) }
     var resolvedBackend by remember(session, spool.id, backend) { mutableStateOf(backend) }
+    var backendError by remember(session, spool.id, backend) { mutableStateOf<String?>(null) }
+    var backendReloadNonce by remember(session, spool.id, backend) { mutableIntStateOf(0) }
     var printers by remember(session, spool.id) { mutableStateOf<List<PrinterWithStatus>>(emptyList()) }
+    var printersLoading by remember(session, spool.id) { mutableStateOf(true) }
+    var printersError by remember(session, spool.id) { mutableStateOf<String?>(null) }
 
     // Presets state
     var presetsLoading by remember(session, spool.id) { mutableStateOf(true) }
@@ -1251,6 +1515,9 @@ internal fun SpoolLinksDialog(
     var presetsDirty by remember(session, spool.id) { mutableStateOf(false) }
     var localPresets by remember(session, spool.id) { mutableStateOf<List<LocalPreset>>(emptyList()) }
     var builtinPresets by remember(session, spool.id) { mutableStateOf<List<BuiltinFilamentPreset>>(emptyList()) }
+    var presetCatalogLoading by remember(session, spool.id) { mutableStateOf(false) }
+    var presetCatalogError by remember(session, spool.id) { mutableStateOf<String?>(null) }
+    var presetCatalogReloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
 
     // K-profiles state (native inventory only in InventoryRepository)
     var kLoading by remember(session, spool.id) { mutableStateOf(true) }
@@ -1268,160 +1535,190 @@ internal fun SpoolLinksDialog(
     var saving by remember(session, spool.id) { mutableStateOf(false) }
     var feedbackMessage by remember(session, spool.id) { mutableStateOf<String?>(null) }
     var feedbackIsError by remember(session, spool.id) { mutableStateOf(false) }
-    var reloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
+    var presetsReloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
+    var kProfilesReloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
+    var suppliersReloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
+    var printersReloadNonce by remember(session, spool.id) { mutableIntStateOf(0) }
 
-    LaunchedEffect(session, spool.id, backend, reloadNonce) {
+    LaunchedEffect(session, spool.id, backend, backendReloadNonce) {
+        backendError = null
+        if (backend != null) {
+            resolvedBackend = backend
+        } else {
+            resolvedBackend = null
+            try {
+                resolvedBackend = session.inventory.detectBackend(
+                    forceRefresh = backendReloadNonce > 0,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                backendError = formatInventoryError(e, "Could not determine inventory backend.")
+            }
+        }
+    }
+
+    LaunchedEffect(session, spool.id, printersReloadNonce) {
+        printersLoading = true
+        printersError = null
+        try {
+            printers = session.printers.listWithStatus()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            printersError = formatInventoryError(e, "Failed to load printers.")
+        } finally {
+            printersLoading = false
+        }
+    }
+
+    LaunchedEffect(session, spool.id, presetCatalogReloadNonce) {
+        presetCatalogLoading = true
+        presetCatalogError = null
+        try {
+            val (localRes, builtinRes) = coroutineScope {
+                val localDeferred = async {
+                    try {
+                        session.inventory.listLocalPresets() to null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null to e
+                    }
+                }
+                val builtinDeferred = async {
+                    try {
+                        session.inventory.listBuiltinFilaments() to null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null to e
+                    }
+                }
+                localDeferred.await() to builtinDeferred.await()
+            }
+            localRes.first?.let { localPresets = it }
+            builtinRes.first?.let { builtinPresets = it }
+            val catalogErr = localRes.second ?: builtinRes.second
+            if (catalogErr != null) {
+                presetCatalogError = formatInventoryError(
+                    catalogErr,
+                    "Could not load server preset catalog.",
+                )
+            }
+        } finally {
+            presetCatalogLoading = false
+        }
+    }
+
+    LaunchedEffect(session, spool.id, resolvedBackend, presetsReloadNonce) {
         presetsLoading = true
         presetsError = null
+        val detected = resolvedBackend ?: return@LaunchedEffect
+        try {
+            presetsList = session.inventory.getSpoolFilamentPresets(spool.id, backend = detected)
+            presetsDirty = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            presetsError = formatInventoryError(e, "Could not load filament presets.")
+        } finally {
+            presetsLoading = false
+        }
+    }
+
+    LaunchedEffect(session, spool.id, resolvedBackend, kProfilesReloadNonce) {
         kLoading = true
         kError = null
         kUnsupported = false
-        suppliersLoad = SupplierLinksLoad.Loading
+        val detected = resolvedBackend ?: return@LaunchedEffect
+        if (detected == InventoryBackend.SPOOLMAN) {
+            kUnsupported = true
+            kList = emptyList()
+            kDirty = false
+            kLoading = false
+        } else {
+            try {
+                val raw = session.inventory.getSpoolKProfiles(spool.id)
+                kList = raw.mapNotNull(SpoolKProfileDraft::fromMap)
+                kDirty = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.isRouteAbsent) {
+                    kUnsupported = true
+                } else {
+                    kError = formatInventoryError(e, "Could not load K-profiles.")
+                }
+            } catch (e: Exception) {
+                kError = formatInventoryError(e, "Could not load K-profiles.")
+            } finally {
+                kLoading = false
+            }
+        }
+    }
 
-        val detected = try {
-            backend ?: session.inventory.detectBackend()
+    LaunchedEffect(session, spool.id, resolvedBackend, suppliersReloadNonce) {
+        suppliersLoad = SupplierLinksLoad.Loading
+        val detected = resolvedBackend ?: return@LaunchedEffect
+        try {
+            val (masterRaw, current) = coroutineScope {
+                val masterDeferred = async { session.inventory.listSuppliers() }
+                val currentDeferred = async {
+                    fetchSpoolSupplierLinks(session, spool.id, detected)
+                }
+                masterDeferred.await() to currentDeferred.await()
+            }
+            val options = masterRaw.mapNotNull { m ->
+                val id = m["id"].asIntOrNull() ?: return@mapNotNull null
+                val name = m["name"].asNonBlankString() ?: return@mapNotNull null
+                SupplierOption(
+                    id = id,
+                    name = name,
+                    website = m["website"].asNonBlankString(),
+                    spoolCount = m["spool_count"].asIntOrNull() ?: 0,
+                )
+            }
+            val optionById = options.associateBy { it.id }
+            when (current) {
+                FetchedSupplierLinks.Unsupported -> {
+                    supplierOptions = options
+                    suppliersLoad = SupplierLinksLoad.Unsupported
+                }
+                is FetchedSupplierLinks.Ok -> {
+                    val mergedOptions = LinkedHashMap<Int, SupplierOption>()
+                    options.forEach { mergedOptions[it.id] = it }
+                    val draftMap = LinkedHashMap<Int, SpoolSupplierDraft>()
+                    for (link in current.links) {
+                        val resolvedName = link.supplierName.ifBlank {
+                            optionById[link.supplierId]?.name ?: "Supplier #${link.supplierId}"
+                        }
+                        if (!mergedOptions.containsKey(link.supplierId)) {
+                            mergedOptions[link.supplierId] = SupplierOption(
+                                id = link.supplierId,
+                                name = resolvedName,
+                            )
+                        }
+                        draftMap[link.supplierId] = link.copy(supplierName = resolvedName)
+                    }
+                    supplierOptions = mergedOptions.values.sortedBy { it.name.lowercase(Locale.US) }
+                    supplierDrafts = draftMap
+                    suppliersDirty = false
+                    suppliersLoad = SupplierLinksLoad.Ready
+                }
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            InventoryBackend.LOCAL
-        }
-        resolvedBackend = detected
-
-        coroutineScope {
-            launch {
-                printers = try {
-                    session.printers.listWithStatus()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
-                }
+        } catch (e: ApiException) {
+            suppliersLoad = if (e.isRouteAbsent) {
+                SupplierLinksLoad.Unsupported
+            } else {
+                SupplierLinksLoad.Error(formatInventoryError(e, "Could not load suppliers."))
             }
-            launch {
-                try {
-                    val (loadedOverrides, loadedLocal, loadedBuiltin) = coroutineScope {
-                        val overridesDeferred = async {
-                            session.inventory.getSpoolFilamentPresets(spool.id, backend = detected)
-                        }
-                        val localDeferred = async {
-                            try {
-                                session.inventory.listLocalPresets()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        }
-                        val builtinDeferred = async {
-                            try {
-                                session.inventory.listBuiltinFilaments()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        }
-                        Triple(overridesDeferred.await(), localDeferred.await(), builtinDeferred.await())
-                    }
-                    presetsList = loadedOverrides
-                    localPresets = loadedLocal
-                    builtinPresets = loadedBuiltin
-                    presetsDirty = false
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    presetsError = formatInventoryError(e, "Could not load filament presets.")
-                } finally {
-                    presetsLoading = false
-                }
-            }
-            launch {
-                if (detected == InventoryBackend.SPOOLMAN) {
-                    kUnsupported = true
-                    kList = emptyList()
-                    kDirty = false
-                    kLoading = false
-                } else {
-                    try {
-                        val raw = session.inventory.getSpoolKProfiles(spool.id)
-                        kList = raw.mapNotNull(SpoolKProfileDraft::fromMap)
-                        kDirty = false
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: ApiException) {
-                        if (e.isRouteAbsent) {
-                            kUnsupported = true
-                        } else {
-                            kError = formatInventoryError(e, "Could not load K-profiles.")
-                        }
-                    } catch (e: Exception) {
-                        kError = formatInventoryError(e, "Could not load K-profiles.")
-                    } finally {
-                        kLoading = false
-                    }
-                }
-            }
-            launch {
-                try {
-                    val (masterRaw, current) = coroutineScope {
-                        val masterDeferred = async { session.inventory.listSuppliers() }
-                        val currentDeferred = async {
-                            fetchSpoolSupplierLinks(session, spool.id, detected)
-                        }
-                        masterDeferred.await() to currentDeferred.await()
-                    }
-                    val options = masterRaw.mapNotNull { m ->
-                        val id = m["id"].asIntOrNull() ?: return@mapNotNull null
-                        val name = m["name"].asNonBlankString() ?: return@mapNotNull null
-                        SupplierOption(
-                            id = id,
-                            name = name,
-                            website = m["website"].asNonBlankString(),
-                            spoolCount = m["spool_count"].asIntOrNull() ?: 0,
-                        )
-                    }
-                    val optionById = options.associateBy { it.id }
-                    when (current) {
-                        FetchedSupplierLinks.Unsupported -> {
-                            supplierOptions = options
-                            suppliersLoad = SupplierLinksLoad.Unsupported
-                        }
-                        is FetchedSupplierLinks.Ok -> {
-                            val mergedOptions = LinkedHashMap<Int, SupplierOption>()
-                            options.forEach { mergedOptions[it.id] = it }
-                            val draftMap = LinkedHashMap<Int, SpoolSupplierDraft>()
-                            for (link in current.links) {
-                                val resolvedName = link.supplierName.ifBlank {
-                                    optionById[link.supplierId]?.name ?: "Supplier #${link.supplierId}"
-                                }
-                                if (!mergedOptions.containsKey(link.supplierId)) {
-                                    mergedOptions[link.supplierId] = SupplierOption(
-                                        id = link.supplierId,
-                                        name = resolvedName,
-                                    )
-                                }
-                                draftMap[link.supplierId] = link.copy(supplierName = resolvedName)
-                            }
-                            supplierOptions = mergedOptions.values.sortedBy { it.name.lowercase(Locale.US) }
-                            supplierDrafts = draftMap
-                            suppliersDirty = false
-                            suppliersLoad = SupplierLinksLoad.Ready
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: ApiException) {
-                    suppliersLoad = if (e.isRouteAbsent) {
-                        SupplierLinksLoad.Unsupported
-                    } else {
-                        SupplierLinksLoad.Error(formatInventoryError(e, "Could not load suppliers."))
-                    }
-                } catch (e: Exception) {
-                    suppliersLoad = SupplierLinksLoad.Error(
-                        formatInventoryError(e, "Could not load suppliers."),
-                    )
-                }
-            }
+        } catch (e: Exception) {
+            suppliersLoad = SupplierLinksLoad.Error(
+                formatInventoryError(e, "Could not load suppliers."),
+            )
         }
     }
 
@@ -1429,7 +1726,7 @@ internal fun SpoolLinksDialog(
         printers.associate { it.printer.id to it.printer.name }
     }
 
-    val canSaveActiveTab = canEdit && !saving && when (activeTab) {
+    val canSaveActiveTab = canEdit && !saving && resolvedBackend != null && when (activeTab) {
         TAB_LINKS_PRESETS -> !presetsLoading && presetsError == null
         TAB_LINKS_KPROFILES -> !kLoading && !kUnsupported && kError == null &&
             resolvedBackend == InventoryBackend.LOCAL
@@ -1631,18 +1928,36 @@ internal fun SpoolLinksDialog(
                 .weight(1f, fill = false)
                 .heightIn(min = 240.dp, max = 440.dp),
         ) {
-            when (activeTab) {
+            when {
+                resolvedBackend == null && backendError != null -> ErrorState(
+                    message = backendError!!,
+                    onRetry = {
+                        backendReloadNonce++
+                        if (printersError != null) printersReloadNonce++
+                    },
+                )
+                resolvedBackend == null -> LoadingState(message = "Checking inventory backend…")
+                else -> when (activeTab) {
                 TAB_LINKS_PRESETS -> when {
                     presetsLoading -> LoadingState(message = "Loading presets…")
                     presetsError != null -> ErrorState(
                         message = presetsError!!,
-                        onRetry = { reloadNonce++ },
+                        onRetry = {
+                            presetsReloadNonce++
+                            if (printersError != null) printersReloadNonce++
+                        },
                     )
                     else -> SpoolPresetsLinksTab(
                         overrides = presetsList,
                         printers = printers,
+                        printersLoading = printersLoading,
+                        printersError = printersError,
+                        onRetryPrinters = { printersReloadNonce++ },
                         localPresets = localPresets,
                         builtinPresets = builtinPresets,
+                        catalogLoading = presetCatalogLoading,
+                        catalogError = presetCatalogError,
+                        onRetryCatalog = { presetCatalogReloadNonce++ },
                         canEdit = canEdit && !saving,
                         onChange = { next ->
                             presetsList = next
@@ -1664,12 +1979,18 @@ internal fun SpoolLinksDialog(
                     )
                     kError != null -> ErrorState(
                         message = kError!!,
-                        onRetry = { reloadNonce++ },
+                        onRetry = {
+                            kProfilesReloadNonce++
+                            if (printersError != null) printersReloadNonce++
+                        },
                     )
                     else -> SpoolKProfilesLinksTab(
                         session = session,
                         profiles = kList,
                         printers = printers,
+                        printersLoading = printersLoading,
+                        printersError = printersError,
+                        onRetryPrinters = { printersReloadNonce++ },
                         printerNameById = printerNameById,
                         canEdit = canEdit && !saving,
                         onChange = { next ->
@@ -1688,7 +2009,7 @@ internal fun SpoolLinksDialog(
                     )
                     is SupplierLinksLoad.Error -> ErrorState(
                         message = state.message,
-                        onRetry = { reloadNonce++ },
+                        onRetry = { suppliersReloadNonce++ },
                     )
                     SupplierLinksLoad.Ready -> SpoolSuppliersLinksTab(
                         options = supplierOptions,
@@ -1701,6 +2022,7 @@ internal fun SpoolLinksDialog(
                         },
                     )
                 }
+            }
             }
         }
     }
@@ -1760,8 +2082,14 @@ private suspend fun fetchSpoolSupplierLinks(
 private fun SpoolPresetsLinksTab(
     overrides: List<SpoolPresetOverride>,
     printers: List<PrinterWithStatus>,
+    printersLoading: Boolean,
+    printersError: String?,
+    onRetryPrinters: () -> Unit,
     localPresets: List<LocalPreset>,
     builtinPresets: List<BuiltinFilamentPreset>,
+    catalogLoading: Boolean,
+    catalogError: String?,
+    onRetryCatalog: () -> Unit,
     canEdit: Boolean,
     onChange: (List<SpoolPresetOverride>) -> Unit,
 ) {
@@ -1877,6 +2205,27 @@ private fun SpoolPresetsLinksTab(
             if (!addError.isNullOrBlank()) {
                 DialogBanner(text = addError!!, isError = true)
             }
+            if (printers.isEmpty() && printersError != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${printersError.trimEnd('.')}. Model suggestions may be incomplete.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = !printersLoading,
+                        onClick = onRetryPrinters,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
             OutlinedTextField(
                 value = printerModel,
                 onValueChange = {
@@ -1949,6 +2298,27 @@ private fun SpoolPresetsLinksTab(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (catalogError != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${catalogError.trimEnd('.')}. You can still enter a preset ID manually.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = !catalogLoading,
+                        onClick = onRetryCatalog,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
             if (allCatalogPresets.isNotEmpty()) {
                 TextButton(
                     onClick = { showPicker = !showPicker },
@@ -2053,11 +2423,19 @@ private fun SpoolPresetsLinksTab(
     }
 }
 
+private data class KProfileTarget(
+    val printerId: Int,
+    val nozzleDiameter: String,
+)
+
 @Composable
 private fun SpoolKProfilesLinksTab(
     session: Session,
     profiles: List<SpoolKProfileDraft>,
     printers: List<PrinterWithStatus>,
+    printersLoading: Boolean,
+    printersError: String?,
+    onRetryPrinters: () -> Unit,
     printerNameById: Map<Int, String>,
     canEdit: Boolean,
     onChange: (List<SpoolKProfileDraft>) -> Unit,
@@ -2073,18 +2451,43 @@ private fun SpoolKProfilesLinksTab(
     var labelText by remember { mutableStateOf("") }
     var caliIdxText by remember { mutableStateOf("") }
     var settingId by remember { mutableStateOf<String?>(null) }
+    var importedTarget by remember { mutableStateOf<KProfileTarget?>(null) }
+    var importedFields by remember { mutableStateOf<Set<String>>(emptySet()) }
     var addError by remember { mutableStateOf<String?>(null) }
 
     var loadingFromPrinter by remember { mutableStateOf(false) }
     var printerKProfiles by remember { mutableStateOf<List<KProfile>?>(null) }
+    var printerKProfilesTarget by remember { mutableStateOf<KProfileTarget?>(null) }
     var printerKError by remember { mutableStateOf<String?>(null) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
+    var importRequestId by remember { mutableIntStateOf(0) }
 
     val selectedPrinter = printers.firstOrNull { it.printer.id == selectedPrinterId }?.printer
     val isDualNozzle = hasDualNozzle(selectedPrinter?.model) || (selectedPrinter?.nozzleCount ?: 1) >= 2
+    val selectedTarget = KProfileTarget(selectedPrinterId, nozzleDiameter)
+
+    fun clearImportedFields() {
+        if ("k" in importedFields) kValueText = ""
+        if ("label" in importedFields) labelText = ""
+        if ("caliIdx" in importedFields) caliIdxText = ""
+        if ("extruder" in importedFields) extruder = 0
+        settingId = null
+        importedTarget = null
+        importedFields = emptySet()
+    }
 
     LaunchedEffect(selectedPrinterId, nozzleDiameter) {
+        importRequestId++
+        importJob?.cancel()
+        importJob = null
+        loadingFromPrinter = false
         printerKProfiles = null
+        printerKProfilesTarget = null
         printerKError = null
+        val activeImported = importedTarget
+        if (activeImported != null && activeImported != selectedTarget) {
+            clearImportedFields()
+        }
         if (!isDualNozzle && extruder != 0) extruder = 0
     }
 
@@ -2168,11 +2571,31 @@ private fun SpoolKProfilesLinksTab(
                 fontWeight = FontWeight.SemiBold,
             )
             if (printers.isEmpty()) {
-                Text(
-                    text = "Configure a printer first to link K-profiles.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                when {
+                    printersLoading -> {
+                        Text(
+                            text = "Loading printers…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    printersError != null -> {
+                        DialogBanner(text = printersError, isError = true)
+                        OutlinedButton(
+                            onClick = onRetryPrinters,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Retry loading printers")
+                        }
+                    }
+                    else -> {
+                        Text(
+                            text = "Configure a printer first to link K-profiles.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             } else {
                 if (!addError.isNullOrBlank()) {
                     DialogBanner(text = addError!!, isError = true)
@@ -2206,7 +2629,14 @@ private fun SpoolKProfilesLinksTab(
                         listOf(0 to "Extruder 0", 1 to "Extruder 1").forEach { (idx, lbl) ->
                             FilterChip(
                                 selected = extruder == idx,
-                                onClick = { extruder = idx },
+                                onClick = {
+                                    if (idx == extruder) return@FilterChip
+                                    extruder = idx
+                                    if ("caliIdx" in importedFields) caliIdxText = ""
+                                    settingId = null
+                                    importedFields = importedFields - "extruder" - "caliIdx"
+                                    if (importedFields.isEmpty()) importedTarget = null
+                                },
                                 label = { Text(lbl) },
                             )
                         }
@@ -2215,23 +2645,40 @@ private fun SpoolKProfilesLinksTab(
                 TextButton(
                     enabled = !loadingFromPrinter && selectedPrinterId > 0,
                     onClick = {
-                        scope.launch {
-                            loadingFromPrinter = true
-                            printerKError = null
+                        val requestTarget = KProfileTarget(selectedPrinterId, nozzleDiameter)
+                        if (requestTarget.printerId <= 0) return@TextButton
+                        val requestId = ++importRequestId
+                        importJob?.cancel()
+                        loadingFromPrinter = true
+                        printerKError = null
+                        fun isCurrentRequest(): Boolean =
+                            requestId == importRequestId &&
+                                selectedPrinterId == requestTarget.printerId &&
+                                nozzleDiameter == requestTarget.nozzleDiameter
+                        importJob = scope.launch {
                             try {
-                                printerKProfiles = session.printers.getKProfiles(
-                                    printerId = selectedPrinterId,
-                                    nozzleDiameter = nozzleDiameter,
+                                val loaded = session.printers.getKProfiles(
+                                    printerId = requestTarget.printerId,
+                                    nozzleDiameter = requestTarget.nozzleDiameter,
                                 )
+                                if (isCurrentRequest()) {
+                                    printerKProfiles = loaded
+                                    printerKProfilesTarget = requestTarget
+                                }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                printerKError = formatInventoryError(
-                                    e,
-                                    "Could not load printer K-profiles.",
-                                )
+                                if (isCurrentRequest()) {
+                                    printerKError = formatInventoryError(
+                                        e,
+                                        "Could not load printer K-profiles.",
+                                    )
+                                }
                             } finally {
-                                loadingFromPrinter = false
+                                if (isCurrentRequest()) {
+                                    loadingFromPrinter = false
+                                    importJob = null
+                                }
                             }
                         }
                     },
@@ -2259,7 +2706,7 @@ private fun SpoolKProfilesLinksTab(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                val fetched = printerKProfiles
+                val fetched = printerKProfiles?.takeIf { printerKProfilesTarget == selectedTarget }
                 if (fetched != null) {
                     if (fetched.isEmpty()) {
                         Text(
@@ -2277,12 +2724,22 @@ private fun SpoolKProfilesLinksTab(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
+                                            val current = KProfileTarget(selectedPrinterId, nozzleDiameter)
+                                            val sourceTarget = printerKProfilesTarget
+                                            if (sourceTarget == null || sourceTarget != current) {
+                                                printerKProfiles = null
+                                                printerKProfilesTarget = null
+                                                return@clickable
+                                            }
                                             kValueText = formatKValue(kp.k)
                                             labelText = kp.name
                                             caliIdxText = kp.slotId.toString()
                                             extruder = kp.extruderId
                                             settingId = kp.settingId
+                                            importedTarget = sourceTarget
+                                            importedFields = setOf("k", "label", "caliIdx", "extruder")
                                             printerKProfiles = null
+                                            printerKProfilesTarget = null
                                             addError = null
                                         },
                                 ) {
@@ -2318,6 +2775,8 @@ private fun SpoolKProfilesLinksTab(
                         onValueChange = {
                             kValueText = it
                             settingId = null
+                            importedFields = importedFields - "k"
+                            if (importedFields.isEmpty()) importedTarget = null
                             addError = null
                         },
                         label = { Text("K-value *") },
@@ -2330,6 +2789,9 @@ private fun SpoolKProfilesLinksTab(
                         value = caliIdxText,
                         onValueChange = {
                             caliIdxText = it
+                            settingId = null
+                            importedFields = importedFields - "caliIdx"
+                            if (importedFields.isEmpty()) importedTarget = null
                             addError = null
                         },
                         label = { Text("Cali slot") },
@@ -2344,7 +2806,11 @@ private fun SpoolKProfilesLinksTab(
                 ) {
                     OutlinedTextField(
                         value = labelText,
-                        onValueChange = { labelText = it },
+                        onValueChange = {
+                            labelText = it
+                            importedFields = importedFields - "label"
+                            if (importedFields.isEmpty()) importedTarget = null
+                        },
                         label = { Text("Name") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -2362,6 +2828,13 @@ private fun SpoolKProfilesLinksTab(
                     onClick = {
                         if (selectedPrinterId <= 0) {
                             addError = "Select a printer."
+                            return@OutlinedButton
+                        }
+                        val currentTarget = KProfileTarget(selectedPrinterId, nozzleDiameter)
+                        val activeImported = importedTarget
+                        if (activeImported != null && activeImported != currentTarget) {
+                            clearImportedFields()
+                            addError = "Imported K-profile belonged to another printer or nozzle and was cleared."
                             return@OutlinedButton
                         }
                         val kVal = kValueText.trim().toDoubleOrNull()
@@ -2399,14 +2872,17 @@ private fun SpoolKProfilesLinksTab(
                                 kValue = kVal,
                                 name = labelText.trim().takeIf { it.isNotEmpty() },
                                 caliIdx = cali,
-                                settingId = settingId,
+                                settingId = settingId.takeIf { activeImported == currentTarget },
                             ),
                         )
                         kValueText = ""
                         labelText = ""
                         caliIdxText = ""
                         nozzleType = ""
+                        if ("extruder" in importedFields) extruder = 0
                         settingId = null
+                        importedTarget = null
+                        importedFields = emptySet()
                         addError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -2884,11 +3360,15 @@ private fun FilamentCatalogRow(entry: FilamentCatalogEntry) {
 internal fun BulkUpdateSpoolsDialog(
     session: Session,
     spoolIds: List<Int>,
-    onUpdated: (BulkSpoolOutcome) -> Unit,
+    submitting: Boolean,
+    submitError: String?,
+    onClearSubmitError: () -> Unit,
+    onSubmit: (SpoolBulkPatch) -> Unit,
     onDismiss: () -> Unit,
     backend: InventoryBackend? = null,
+    warningMessage: String? = null,
+    confirmEnabled: Boolean = true,
 ) {
-    val scope = rememberCoroutineScope()
     var resolvedBackend by remember(session, backend) { mutableStateOf(backend) }
     var locations by remember(session) { mutableStateOf<List<StorageLocation>>(emptyList()) }
 
@@ -2911,8 +3391,12 @@ internal fun BulkUpdateSpoolsDialog(
     var setNote by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
 
-    var submitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun clearErrors() {
+        errorMessage = null
+        onClearSubmitError()
+    }
 
     LaunchedEffect(session, backend) {
         val detected = try {
@@ -2932,7 +3416,7 @@ internal fun BulkUpdateSpoolsDialog(
         }
     }
 
-    val isLocal = resolvedBackend != InventoryBackend.SPOOLMAN
+    val isLocal = resolvedBackend == InventoryBackend.LOCAL
     val anySelected = setLocation || setBrand || setMaterial || setSubtype || setCost ||
         setNote || (isLocal && (setCategory || setThreshold || setMaterialNumber))
 
@@ -2961,22 +3445,26 @@ internal fun BulkUpdateSpoolsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (!errorMessage.isNullOrBlank()) {
-                    DialogBanner(text = errorMessage!!, isError = true)
+                if (!warningMessage.isNullOrBlank()) {
+                    DialogBanner(text = warningMessage, isError = false)
+                }
+                val activeError = errorMessage ?: submitError
+                if (!activeError.isNullOrBlank()) {
+                    DialogBanner(text = activeError, isError = true)
                 }
 
                 BulkToggleField(
                     checked = setLocation,
                     onCheckedChange = {
                         setLocation = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Storage location",
                     value = locationText,
                     onValueChange = {
                         locationText = it
                         if (!setLocation && it.isNotEmpty()) setLocation = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     placeholder = "e.g. Dry box A",
                     enabled = !submitting,
@@ -2994,7 +3482,7 @@ internal fun BulkUpdateSpoolsDialog(
                                     if (!submitting) {
                                         locationText = loc.name
                                         setLocation = true
-                                        errorMessage = null
+                                        clearErrors()
                                     }
                                 },
                                 label = {
@@ -3011,14 +3499,14 @@ internal fun BulkUpdateSpoolsDialog(
                     checked = setBrand,
                     onCheckedChange = {
                         setBrand = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Brand",
                     value = brandText,
                     onValueChange = {
                         brandText = it
                         if (!setBrand && it.isNotEmpty()) setBrand = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     enabled = !submitting,
                     capitalization = KeyboardCapitalization.Words,
@@ -3028,14 +3516,14 @@ internal fun BulkUpdateSpoolsDialog(
                     checked = setMaterial,
                     onCheckedChange = {
                         setMaterial = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Material",
                     value = materialText,
                     onValueChange = {
                         materialText = it
                         if (!setMaterial && it.isNotEmpty()) setMaterial = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     placeholder = "e.g. PLA, PETG",
                     enabled = !submitting,
@@ -3046,14 +3534,14 @@ internal fun BulkUpdateSpoolsDialog(
                     checked = setSubtype,
                     onCheckedChange = {
                         setSubtype = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Subtype / finish",
                     value = subtypeText,
                     onValueChange = {
                         subtypeText = it
                         if (!setSubtype && it.isNotEmpty()) setSubtype = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     placeholder = "e.g. Basic, Matte",
                     enabled = !submitting,
@@ -3064,14 +3552,14 @@ internal fun BulkUpdateSpoolsDialog(
                     checked = setCost,
                     onCheckedChange = {
                         setCost = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Cost per kg",
                     value = costText,
                     onValueChange = {
                         costText = it
                         if (!setCost && it.isNotEmpty()) setCost = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     enabled = !submitting,
                     keyboardType = KeyboardType.Decimal,
@@ -3082,14 +3570,14 @@ internal fun BulkUpdateSpoolsDialog(
                         checked = setCategory,
                         onCheckedChange = {
                             setCategory = it
-                            errorMessage = null
+                            clearErrors()
                         },
                         label = "Category",
                         value = categoryText,
                         onValueChange = {
                             categoryText = it
                             if (!setCategory && it.isNotEmpty()) setCategory = true
-                            errorMessage = null
+                            clearErrors()
                         },
                         enabled = !submitting,
                         capitalization = KeyboardCapitalization.Sentences,
@@ -3099,14 +3587,14 @@ internal fun BulkUpdateSpoolsDialog(
                         checked = setThreshold,
                         onCheckedChange = {
                             setThreshold = it
-                            errorMessage = null
+                            clearErrors()
                         },
                         label = "Low-stock threshold (%)",
                         value = thresholdText,
                         onValueChange = {
                             thresholdText = it
                             if (!setThreshold && it.isNotEmpty()) setThreshold = true
-                            errorMessage = null
+                            clearErrors()
                         },
                         placeholder = "1–99",
                         enabled = !submitting,
@@ -3117,14 +3605,14 @@ internal fun BulkUpdateSpoolsDialog(
                         checked = setMaterialNumber,
                         onCheckedChange = {
                             setMaterialNumber = it
-                            errorMessage = null
+                            clearErrors()
                         },
                         label = "Lot / material number",
                         value = materialNumberText,
                         onValueChange = {
                             materialNumberText = it
                             if (!setMaterialNumber && it.isNotEmpty()) setMaterialNumber = true
-                            errorMessage = null
+                            clearErrors()
                         },
                         enabled = !submitting,
                     )
@@ -3134,14 +3622,14 @@ internal fun BulkUpdateSpoolsDialog(
                     checked = setNote,
                     onCheckedChange = {
                         setNote = it
-                        errorMessage = null
+                        clearErrors()
                     },
                     label = "Notes",
                     value = noteText,
                     onValueChange = {
                         noteText = it
                         if (!setNote && it.isNotEmpty()) setNote = true
-                        errorMessage = null
+                        clearErrors()
                     },
                     enabled = !submitting,
                     singleLine = false,
@@ -3151,9 +3639,10 @@ internal fun BulkUpdateSpoolsDialog(
         },
         confirmButton = {
             Button(
-                enabled = !submitting && anySelected && spoolIds.isNotEmpty(),
+                enabled = !submitting && confirmEnabled && anySelected && spoolIds.isNotEmpty(),
                 onClick = {
-                    errorMessage = null
+                    if (submitting || !confirmEnabled || spoolIds.isEmpty()) return@Button
+                    clearErrors()
                     val costVal = if (setCost) {
                         costText.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: run {
                             errorMessage = "Cost per kg must be 0 or greater."
@@ -3204,25 +3693,7 @@ internal fun BulkUpdateSpoolsDialog(
                         lowStockThresholdPct = thresholdVal,
                         materialNumber = matNumVal,
                     )
-                    scope.launch {
-                        submitting = true
-                        errorMessage = null
-                        try {
-                            val detected = resolvedBackend ?: session.inventory.detectBackend()
-                            val outcome = session.inventory.bulkUpdate(
-                                spoolIds = spoolIds,
-                                patch = patch,
-                                backend = detected,
-                            )
-                            onUpdated(outcome)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            errorMessage = formatInventoryError(e, "Could not update spools.")
-                        } finally {
-                            submitting = false
-                        }
-                    }
+                    onSubmit(patch)
                 },
             ) {
                 if (submitting) SmallButtonSpinner()
@@ -3231,7 +3702,7 @@ internal fun BulkUpdateSpoolsDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !submitting) {
-                Text("Cancel")
+                Text(if (!warningMessage.isNullOrBlank()) "Review" else "Cancel")
             }
         },
     )
@@ -3356,7 +3827,7 @@ private fun WideDialogScaffold(
 }
 
 @Composable
-private fun DialogBanner(text: String, isError: Boolean) {
+internal fun DialogBanner(text: String, isError: Boolean) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (isError) {

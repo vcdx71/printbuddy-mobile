@@ -639,10 +639,13 @@ internal fun ProjectAttachmentsDialog(
             body = "Permanently delete \"$display\" from this project?",
             confirmLabel = "Delete",
             destructive = true,
+            confirmEnabled = !isDeleting,
+            dismissEnabled = !isDeleting,
             onDismiss = { if (!isDeleting) deletingFilename = null },
             onConfirm = {
+                if (isDeleting) return@ConfirmDialog
+                isDeleting = true
                 scope.launch {
-                    isDeleting = true
                     errorMessage = null
                     statusMessage = null
                     try {
@@ -1157,10 +1160,13 @@ internal fun ProjectFilesAndFoldersDialog(
             body = "Unlink \"${toUnlink.name}\" from this project? The folder and its files will remain in the library.",
             confirmLabel = "Unlink",
             destructive = false,
+            confirmEnabled = !isMutating,
+            dismissEnabled = !isMutating,
             onDismiss = { if (!isMutating) unlinkingFolder = null },
             onConfirm = {
+                if (isMutating) return@ConfirmDialog
+                isMutating = true
                 scope.launch {
-                    isMutating = true
                     actionError = null
                     try {
                         withContext(Dispatchers.IO) {

@@ -201,7 +201,7 @@ class ServerIntegrationsRepository(private val api: PrintbuddyApiClient) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: ApiException) {
-        if (e.isRouteAbsent || e.statusCode in setOf(501, 503) || e.isForbidden) null else throw e
+        if (e.isRouteAbsent || e.statusCode == 501 || e.isForbidden) null else throw e
     }
 
     /** `GET /api/v1/printers/{printerId}/camera/check-plate`. */

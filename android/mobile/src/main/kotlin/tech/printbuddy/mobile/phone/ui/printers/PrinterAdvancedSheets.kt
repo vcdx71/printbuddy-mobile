@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.AmsTray
 import tech.printbuddy.mobile.phone.data.model.AmsType
+import tech.printbuddy.mobile.phone.data.model.AmsUnit
 import tech.printbuddy.mobile.phone.data.model.FilamentMapping
 import tech.printbuddy.mobile.phone.data.model.KProfile
 import tech.printbuddy.mobile.phone.data.model.Printer
@@ -112,6 +113,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+internal fun AmsUnit.isDryerCapable(resolvedId: Int): Boolean =
+    hasDryer || isAmsHt == true || isDrying ||
+        unitAmsType(resolvedId, amsType) in setOf(AmsType.N3F, AmsType.N3S)
 
 private data class DryingPreset(
     val label: String,
@@ -178,8 +183,15 @@ internal fun SkipObjectsDialog(
         try {
             val res = session.printers.getPrintObjects(printerId, reload = reload)
             response = res
-            val skippedNow = res.objects.filter { it.skipped }.map { it.id }.toSet()
-            selectedIds = selectedIds - skippedNow
+            val selectableIds = if (res.isPrinting) {
+                res.objects.asSequence()
+                    .filterNot { it.skipped }
+                    .map { it.id }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            selectedIds = selectedIds.intersect(selectableIds)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -384,18 +396,33 @@ internal fun AmsDryingDialog(
     val scope = rememberCoroutineScope()
     val is24Hour = rememberIs24Hour()
     val units = status?.ams.orEmpty()
-    val defaultAmsId = remember(units) {
-        val indexed = units.mapIndexed { idx, unit -> (unit.id ?: idx) to unit }
-        indexed.firstOrNull { it.second.isDrying }?.first
-            ?: indexed.firstOrNull { (_, u) ->
-                u.hasDryer || u.isAmsHt == true ||
-                    unitAmsType(u.id ?: -1, u.amsType) in setOf(AmsType.N3F, AmsType.N3S)
-            }?.first
-            ?: indexed.firstOrNull()?.first
+    val indexedUnits = remember(units) {
+        units.mapIndexed { idx, unit -> Triple(unit.id ?: idx, unit.nameAt(idx), unit) }
+    }
+    val eligibleUnits = remember(indexedUnits, status?.supportsDrying) {
+        val dryerUnits = indexedUnits.filter { (id, _, unit) -> unit.isDryerCapable(id) }
+        if (dryerUnits.isNotEmpty() || status?.supportsDrying == false) dryerUnits else indexedUnits
+    }
+    val defaultAmsId = remember(eligibleUnits) {
+        eligibleUnits.firstOrNull { it.third.isDrying }?.first
+            ?: eligibleUnits.firstOrNull()?.first
             ?: 0
     }
 
-    var selectedAmsId by remember(printerId, defaultAmsId) { mutableIntStateOf(defaultAmsId) }
+    var selectedAmsId by remember(printerId) {
+        mutableStateOf(if (eligibleUnits.isNotEmpty()) defaultAmsId else null)
+    }
+    LaunchedEffect(printerId, eligibleUnits) {
+        if (eligibleUnits.isNotEmpty() && eligibleUnits.none { it.first == selectedAmsId }) {
+            selectedAmsId = defaultAmsId
+        }
+    }
+    val effectiveAmsId = if (eligibleUnits.isEmpty()) {
+        0
+    } else {
+        selectedAmsId?.takeIf { id -> eligibleUnits.any { it.first == id } } ?: defaultAmsId
+    }
+    val hasExplicitNoDryer = units.isNotEmpty() && eligibleUnits.isEmpty()
     var tempText by remember(printerId) { mutableStateOf("55") }
     var durationText by remember(printerId) { mutableStateOf("4") }
     var filamentText by remember(printerId) { mutableStateOf("") }
@@ -441,7 +468,7 @@ internal fun AmsDryingDialog(
     val dryingUnits = units.mapIndexedNotNull { idx, unit ->
         if (unit.isDrying) Triple(unit.id ?: idx, unit.nameAt(idx), unit) else null
     }
-    val selectedUnit = units.withIndex().firstOrNull { (it.value.id ?: it.index) == selectedAmsId }?.value
+    val selectedUnit = units.withIndex().firstOrNull { (it.value.id ?: it.index) == effectiveAmsId }?.value
 
     ModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -543,20 +570,25 @@ internal fun AmsDryingDialog(
 
             if (canControl) {
                 SectionHeader(title = "Start drying")
-                if (units.isNotEmpty()) {
+                if (eligibleUnits.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        units.forEachIndexed { idx, unit ->
-                            val id = unit.id ?: idx
+                        for ((id, name, _) in eligibleUnits) {
                             FilterChip(
-                                selected = selectedAmsId == id,
+                                selected = effectiveAmsId == id,
                                 onClick = { selectedAmsId = id },
-                                label = { Text(unit.nameAt(idx)) },
+                                label = { Text(name) },
                             )
                         }
                     }
+                } else if (hasExplicitNoDryer) {
+                    Text(
+                        text = "No dryer-capable AMS units detected.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
                     Text(
                         text = "No AMS units reported; using AMS-A (0).",
@@ -634,22 +666,23 @@ internal fun AmsDryingDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        enabled = !busy,
+                        enabled = !busy && !hasExplicitNoDryer,
                         onClick = {
                             val (temp, hours) = validateParams() ?: return@Button
+                            val targetAmsId = effectiveAmsId
                             scope.launch {
                                 busy = true
                                 errorMessage = null
                                 try {
                                     session.printers.startDrying(
                                         printerId = printerId,
-                                        amsId = selectedAmsId,
+                                        amsId = targetAmsId,
                                         temp = temp,
                                         durationHours = hours,
                                         filament = filamentText.trim().takeIf { it.isNotEmpty() },
                                         rotateTray = rotateTray,
                                     )
-                                    onMessage("Started drying ${amsUnitName(selectedAmsId)} (${temp}°C, ${hours}h)")
+                                    onMessage("Started drying ${amsUnitName(targetAmsId)} (${temp}°C, ${hours}h)")
                                     onDismiss()
                                 } catch (e: CancellationException) {
                                     throw e
@@ -670,12 +703,13 @@ internal fun AmsDryingDialog(
                         OutlinedButton(
                             enabled = !busy,
                             onClick = {
+                                val targetAmsId = effectiveAmsId
                                 scope.launch {
                                     busy = true
                                     errorMessage = null
                                     try {
-                                        session.printers.stopDrying(printerId, selectedAmsId)
-                                        onMessage("Stopped drying ${amsUnitName(selectedAmsId)}")
+                                        session.printers.stopDrying(printerId, targetAmsId)
+                                        onMessage("Stopped drying ${amsUnitName(targetAmsId)}")
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Throwable) {
@@ -706,16 +740,17 @@ internal fun AmsDryingDialog(
                     }
                 }
                 FilledTonalButton(
-                    enabled = !busy,
+                    enabled = !busy && !hasExplicitNoDryer,
                     onClick = {
                         val (temp, hours) = validateParams() ?: return@FilledTonalButton
+                        val targetAmsId = effectiveAmsId
                         scope.launch {
                             busy = true
                             errorMessage = null
                             try {
                                 val payload = linkedMapOf<String, Any?>(
                                     "printer_id" to printerId,
-                                    "ams_id" to selectedAmsId,
+                                    "ams_id" to targetAmsId,
                                     "temp" to temp,
                                     "duration_hours" to hours,
                                     "filament" to filamentText.trim().take(50),
@@ -726,7 +761,7 @@ internal fun AmsDryingDialog(
                                     payload["start_after"] = DateTimeUtils.formatNaiveUtcIso(startMs)
                                 }
                                 session.printers.createScheduledDrying(payload)
-                                onMessage("Scheduled drying on ${amsUnitName(selectedAmsId)}")
+                                onMessage("Scheduled drying on ${amsUnitName(targetAmsId)}")
                                 loadScheduled()
                             } catch (e: CancellationException) {
                                 throw e
@@ -900,16 +935,36 @@ internal fun AmsSlotActionDialog(
     val canSavePreset = canUpdatePreset && session.profile.authMode != AuthMode.API_KEY
 
     var targetExtruder by remember(amsId, trayId) { mutableStateOf<Int?>(null) }
-    var trayInfoIdx by remember(amsId, trayId, tray) { mutableStateOf(tray?.trayInfoIdx.orEmpty()) }
-    var trayType by remember(amsId, trayId, tray) { mutableStateOf(tray?.trayType.orEmpty()) }
-    var traySubBrands by remember(amsId, trayId, tray) {
+    var trayInfoIdx by remember(printerId, amsId, trayId) { mutableStateOf(tray?.trayInfoIdx.orEmpty()) }
+    var trayType by remember(printerId, amsId, trayId) { mutableStateOf(tray?.trayType.orEmpty()) }
+    var traySubBrands by remember(printerId, amsId, trayId) {
         mutableStateOf(tray?.traySubBrands ?: tray?.trayType.orEmpty())
     }
-    var trayColor by remember(amsId, trayId, tray) {
+    var trayColor by remember(printerId, amsId, trayId) {
         mutableStateOf(FilamentMapping.normalizeHex(tray?.trayColor).ifEmpty { "#FFFFFF" })
+    }
+    var editedTrayInfoIdx by remember(printerId, amsId, trayId) { mutableStateOf(false) }
+    var editedTrayType by remember(printerId, amsId, trayId) { mutableStateOf(false) }
+    var editedTraySubBrands by remember(printerId, amsId, trayId) { mutableStateOf(false) }
+    var editedTrayColor by remember(printerId, amsId, trayId) { mutableStateOf(false) }
+    var lastTelemetryInfoIdx by remember(printerId, amsId, trayId) {
+        mutableStateOf(tray?.trayInfoIdx.orEmpty())
     }
     var minTempText by remember(amsId, trayId) { mutableStateOf("190") }
     var maxTempText by remember(amsId, trayId) { mutableStateOf("230") }
+
+    LaunchedEffect(printerId, amsId, trayId, tray) {
+        val nextInfoIdx = tray?.trayInfoIdx.orEmpty()
+        if (nextInfoIdx != lastTelemetryInfoIdx) {
+            if (!editedTrayInfoIdx) trayInfoIdx = nextInfoIdx
+            lastTelemetryInfoIdx = nextInfoIdx
+        }
+        if (!editedTrayType) trayType = tray?.trayType.orEmpty()
+        if (!editedTraySubBrands) traySubBrands = tray?.traySubBrands ?: tray?.trayType.orEmpty()
+        if (!editedTrayColor) {
+            trayColor = FilamentMapping.normalizeHex(tray?.trayColor).ifEmpty { "#FFFFFF" }
+        }
+    }
 
     var presets by remember(session.api, printerId) {
         mutableStateOf<Map<Pair<Int, Int>, SlotPreset>>(emptyMap())
@@ -929,7 +984,7 @@ internal fun AmsSlotActionDialog(
                 if (presetName.isBlank()) presetName = existing.presetName
                 if (presetId.isBlank()) presetId = existing.presetId
                 if (!existing.presetSource.isNullOrBlank()) presetSource = existing.presetSource
-                if (trayInfoIdx.isBlank() && !existing.trayInfoIdx.isNullOrBlank()) {
+                if (!editedTrayInfoIdx && trayInfoIdx.isBlank() && !existing.trayInfoIdx.isNullOrBlank()) {
                     trayInfoIdx = existing.trayInfoIdx
                 }
             }
@@ -1116,6 +1171,9 @@ internal fun AmsSlotActionDialog(
                                 traySubBrands = preset.subBrands
                                 minTempText = preset.minTemp.toString()
                                 maxTempText = preset.maxTemp.toString()
+                                editedTrayInfoIdx = true
+                                editedTrayType = true
+                                editedTraySubBrands = true
                                 errorMessage = null
                             },
                             label = { Text(preset.label) },
@@ -1130,6 +1188,7 @@ internal fun AmsSlotActionDialog(
                         value = trayType,
                         onValueChange = {
                             trayType = it
+                            editedTrayType = true
                             errorMessage = null
                         },
                         label = { Text("Material") },
@@ -1141,6 +1200,7 @@ internal fun AmsSlotActionDialog(
                         value = trayInfoIdx,
                         onValueChange = {
                             trayInfoIdx = it
+                            editedTrayInfoIdx = true
                             errorMessage = null
                         },
                         label = { Text("Tray info idx") },
@@ -1151,7 +1211,10 @@ internal fun AmsSlotActionDialog(
                 }
                 OutlinedTextField(
                     value = traySubBrands,
-                    onValueChange = { traySubBrands = it },
+                    onValueChange = {
+                        traySubBrands = it
+                        editedTraySubBrands = true
+                    },
                     label = { Text("Profile / sub-brand") },
                     placeholder = { Text("Generic PLA") },
                     singleLine = true,
@@ -1167,6 +1230,7 @@ internal fun AmsSlotActionDialog(
                         value = trayColor,
                         onValueChange = {
                             trayColor = it
+                            editedTrayColor = true
                             errorMessage = null
                         },
                         label = { Text("Color hex") },
@@ -1233,7 +1297,10 @@ internal fun AmsSlotActionDialog(
                         )
                         runSlotOp {
                             val resultIdx = session.printers.configureSlot(printerId, amsId, trayId, config)
-                            if (!resultIdx.isNullOrBlank()) trayInfoIdx = resultIdx
+                            if (!resultIdx.isNullOrBlank()) {
+                                trayInfoIdx = resultIdx
+                                editedTrayInfoIdx = true
+                            }
                             "Configured $slotTitle"
                         }
                     },
@@ -1295,7 +1362,10 @@ internal fun AmsSlotActionDialog(
                                 presetName = p.presetName
                                 presetId = p.presetId
                                 if (!p.presetSource.isNullOrBlank()) presetSource = p.presetSource
-                                if (!p.trayInfoIdx.isNullOrBlank()) trayInfoIdx = p.trayInfoIdx
+                                if (!p.trayInfoIdx.isNullOrBlank()) {
+                                    trayInfoIdx = p.trayInfoIdx
+                                    editedTrayInfoIdx = true
+                                }
                             },
                             label = { Text(p.presetName.ifBlank { p.presetId }) },
                         )
@@ -1608,7 +1678,8 @@ internal fun MotionAndAirductDialog(
 
     val motionEnabled = canControl && isOnline && isIdle && busyKey == null
     val activeNozzleTemp = if (status?.activeNozzle == 1) status.nozzle2Temp else status?.nozzleTemp
-    val nozzleCold = activeNozzleTemp != null && activeNozzleTemp < 170.0
+    val nozzleHot = activeNozzleTemp != null && activeNozzleTemp >= 170.0
+    val extruderEnabled = motionEnabled && nozzleHot
 
     fun runCmd(key: String, successMsg: String? = null, block: suspend () -> Unit) {
         if (busyKey != null) return
@@ -1735,18 +1806,26 @@ internal fun MotionAndAirductDialog(
                             Text(
                                 text = "${activeNozzleTemp.roundToInt()}°C",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (nozzleCold) StatusAmber else StatusGreen,
+                                color = if (nozzleHot) StatusGreen else StatusAmber,
                             )
                         }
                     } else {
                         null
                     },
                 )
-                if (activeNozzleTemp != null && activeNozzleTemp < 170.0) {
-                    SheetInlineBanner(
-                        message = "Nozzle is below 170°C (${activeNozzleTemp.roundToInt()}°C). Heat the nozzle before extruding or retracting.",
-                        tone = BannerTone.WARNING,
-                    )
+                when {
+                    activeNozzleTemp == null -> {
+                        SheetInlineBanner(
+                            message = "Nozzle temperature is unknown. Wait for a reading of at least 170°C before extruding or retracting.",
+                            tone = BannerTone.WARNING,
+                        )
+                    }
+                    activeNozzleTemp < 170.0 -> {
+                        SheetInlineBanner(
+                            message = "Nozzle is below 170°C (${activeNozzleTemp.roundToInt()}°C). Heat the nozzle before extruding or retracting.",
+                            tone = BannerTone.WARNING,
+                        )
+                    }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1766,7 +1845,7 @@ internal fun MotionAndAirductDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        enabled = motionEnabled,
+                        enabled = extruderEnabled,
                         onClick = {
                             runCmd("retract") { session.printers.extruderJog(printer.id, -extrudeLen) }
                         },
@@ -1777,7 +1856,7 @@ internal fun MotionAndAirductDialog(
                         Text("Retract")
                     }
                     FilledTonalButton(
-                        enabled = motionEnabled,
+                        enabled = extruderEnabled,
                         onClick = {
                             runCmd("extrude") { session.printers.extruderJog(printer.id, extrudeLen) }
                         },
@@ -2100,6 +2179,16 @@ internal fun PrinterHistoryDialog(
     }
 }
 
+private fun sortChartSamples(samples: List<ChartSample>): List<ChartSample> {
+    if (samples.size < 2) return samples
+    val timed = samples.filter { it.epochMs != null }
+    if (timed.size < 2) return samples
+    val sortedTimed = timed.sortedBy { it.epochMs }
+    if (sortedTimed.size == samples.size) return sortedTimed
+    val iter = sortedTimed.iterator()
+    return samples.map { if (it.epochMs != null) iter.next() else it }
+}
+
 @Composable
 private fun HistorySparklineCard(
     title: String,
@@ -2112,14 +2201,15 @@ private fun HistorySparklineCard(
     is24Hour: Boolean,
 ) {
     if (samples.isEmpty()) return
+    val ordered = remember(samples) { sortChartSamples(samples) }
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val values = samples.map { it.value }
+    val values = ordered.map { it.value }
     val minVal = minOverride ?: values.min()
     val maxVal = maxOverride ?: values.max()
     val latestVal = values.last()
     val allY = buildList {
         addAll(values)
-        samples.forEach { it.target?.let(::add) }
+        ordered.forEach { it.target?.let(::add) }
     }
     val rawMinY = allY.min()
     val rawMaxY = allY.max()
@@ -2128,10 +2218,10 @@ private fun HistorySparklineCard(
     val plotMaxY = if (rawMaxY - rawMinY < 1e-6) rawMaxY + 1.0 else rawMaxY + spanY * 0.08
     val plotSpanY = (plotMaxY - plotMinY).coerceAtLeast(1e-6)
 
-    val startMs = samples.first().epochMs
-    val endMs = samples.last().epochMs
+    val startMs = ordered.first().epochMs
+    val endMs = ordered.last().epochMs
     val useEpochX = startMs != null && endMs != null && endMs > startMs &&
-        samples.all { it.epochMs != null }
+        ordered.all { it.epochMs != null }
 
     fun fmt(v: Double): String = "${formatDoubleCompact(v)}$unit"
 
@@ -2189,11 +2279,11 @@ private fun HistorySparklineCard(
                 }
 
                 fun xAt(index: Int, epochMs: Long?): Float {
-                    if (samples.size == 1) return w / 2f
+                    if (ordered.size == 1) return w / 2f
                     return if (useEpochX && epochMs != null && startMs != null && endMs != null) {
                         ((epochMs - startMs).toFloat() / (endMs - startMs).toFloat()).coerceIn(0f, 1f) * w
                     } else {
-                        (index.toFloat() / (samples.size - 1).toFloat()) * w
+                        (index.toFloat() / (ordered.size - 1).toFloat()) * w
                     }
                 }
 
@@ -2202,10 +2292,10 @@ private fun HistorySparklineCard(
                     return h - norm * h
                 }
 
-                if (samples.any { it.target != null }) {
+                if (ordered.any { it.target != null }) {
                     val targetPath = Path()
                     var started = false
-                    samples.forEachIndexed { i, pt ->
+                    ordered.forEachIndexed { i, pt ->
                         val t = pt.target
                         if (t != null) {
                             val x = xAt(i, pt.epochMs)
@@ -2230,8 +2320,8 @@ private fun HistorySparklineCard(
                     }
                 }
 
-                if (samples.size == 1) {
-                    val pt = samples.first()
+                if (ordered.size == 1) {
+                    val pt = ordered.first()
                     drawCircle(
                         color = lineColor,
                         radius = 4.dp.toPx(),
@@ -2242,7 +2332,7 @@ private fun HistorySparklineCard(
 
                 val linePath = Path()
                 val fillPath = Path()
-                samples.forEachIndexed { i, pt ->
+                ordered.forEachIndexed { i, pt ->
                     val x = xAt(i, pt.epochMs)
                     val y = yAt(pt.value)
                     if (i == 0) {
@@ -2254,7 +2344,7 @@ private fun HistorySparklineCard(
                         fillPath.lineTo(x, y)
                     }
                 }
-                val lastX = xAt(samples.lastIndex, samples.last().epochMs)
+                val lastX = xAt(ordered.lastIndex, ordered.last().epochMs)
                 fillPath.lineTo(lastX, h)
                 fillPath.close()
 

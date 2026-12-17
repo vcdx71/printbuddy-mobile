@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -120,6 +121,8 @@ import okio.ByteString.Companion.decodeBase64
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.ArchiveItem
 import tech.printbuddy.mobile.phone.data.model.TimelapseInfo
+import tech.printbuddy.mobile.phone.data.model.asBoolOrNull
+import tech.printbuddy.mobile.phone.data.model.asDoubleOrNull
 import tech.printbuddy.mobile.phone.data.model.asIntList
 import tech.printbuddy.mobile.phone.data.model.asIntOrNull
 import tech.printbuddy.mobile.phone.data.model.asList
@@ -127,6 +130,7 @@ import tech.printbuddy.mobile.phone.data.model.asLongOrNull
 import tech.printbuddy.mobile.phone.data.model.asNonBlankString
 import tech.printbuddy.mobile.phone.data.model.asStringList
 import tech.printbuddy.mobile.phone.data.model.asStringMap
+import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.net.WebImportUrl
@@ -166,6 +170,33 @@ private const val TIMELAPSE_THUMB_WIDTH = 160
 private const val TIMELAPSE_THUMB_MAX_PX = 320
 private const val TIMELAPSE_SAVE_REPLACE = "replace"
 private const val TIMELAPSE_SAVE_NEW = "new"
+private val TIMELAPSE_JOB_ACTIVE_STATUSES = setOf(
+    "running",
+    "pending",
+    "queued",
+    "processing",
+    "started",
+    "accepted",
+)
+private val TIMELAPSE_JOB_SUCCESS_STATUSES = setOf(
+    "completed",
+    "done",
+    "succeeded",
+    "success",
+    "ok",
+)
+private val TIMELAPSE_JOB_FAILED_STATUSES = setOf(
+    "failed",
+    "error",
+    "cancelled",
+    "canceled",
+)
+private val TIMELAPSE_JOB_IDLE_STATUSES = setOf("idle", "none")
+private const val TIMELAPSE_POLL_INTERVAL_MS = 1_500L
+private const val TIMELAPSE_POLL_MAX_WAIT_MS = 10L * 60L * 1_000L
+private const val TIMELAPSE_POLL_MAX_TRANSIENT_ERRORS = 3
+private const val TIMELAPSE_PROCESSING_DEFAULT_MESSAGE =
+    "Processing timelapse…\nThe server is re-encoding the video; this may take a few minutes."
 
 /** Outcome reported by [ArchiveMergeDialog] after `POST /api/v1/archives/merge`. */
 data class ArchiveMergeOutcome(
@@ -583,6 +614,11 @@ fun ArchivePurgeDialog(
             if (purgeStats) {
                 append("\n\nTheir history will also be permanently removed from statistics.")
             }
+            append(
+                "\n\nNote: Printbuddy evaluates the age cutoff on the server at execution time " +
+                    "without a preview lock, so archives that age past it or change right before " +
+                    "the purge runs may affect the exact set deleted.",
+            )
         }
         ConfirmDialog(
             title = "Purge ${pluralize(confirmPreview.count, "archive")}?",
@@ -595,10 +631,34 @@ fun ArchivePurgeDialog(
                 if (isPurging) return@ConfirmDialog
                 val targetDays = selectedDays
                 val targetPurgeStats = purgeStats
+                val expected = confirmPreview
                 scope.launch {
                     isPurging = true
                     purgeError = null
                     try {
+                        val latest = withContext(Dispatchers.IO) {
+                            session.archive.purgePreview(
+                                olderThanDays = targetDays,
+                                purgeStats = targetPurgeStats,
+                            )
+                        }
+                        if (latest.count != expected.count || latest.totalBytes != expected.totalBytes) {
+                            preview = latest
+                            previewKey = targetDays to targetPurgeStats
+                            previewError = null
+                            purgeError = if (latest.isEmpty) {
+                                "Matching archives changed and none now match this cutoff. " +
+                                    "Review the updated preview."
+                            } else {
+                                "Matching archives changed from ${pluralize(expected.count, "print")} " +
+                                    "(${archiveFormatBytes(expected.totalBytes)}) to " +
+                                    "${pluralize(latest.count, "print")} " +
+                                    "(${archiveFormatBytes(latest.totalBytes)}). " +
+                                    "Review the updated preview and confirm again."
+                            }
+                            isPurging = false
+                            return@launch
+                        }
                         val result = withContext(Dispatchers.IO) {
                             session.archive.purge(
                                 olderThanDays = targetDays,
@@ -668,6 +728,16 @@ private fun parseMergeGroup(map: Map<String, Any?>): MergeGroupUi? {
     )
 }
 
+private fun orderMergeGroups(
+    groups: List<MergeGroupUi>,
+    focusIds: Set<Int>,
+): List<MergeGroupUi> {
+    if (focusIds.isEmpty()) return groups
+    val matching = groups.filter { g -> g.allIds.any(focusIds::contains) }
+    val rest = groups.filterNot { g -> g.allIds.any(focusIds::contains) }
+    return matching + rest
+}
+
 private fun mergeSkipReasonLabel(reason: String?): String = when (reason?.trim()?.lowercase(Locale.US)) {
     "busy" -> "In use: printing, queued, or just printed. Try again later."
     "conflicting_files" -> "Archives carry different source/design files or videos. Keep one manually first."
@@ -707,7 +777,7 @@ fun ArchiveMergeDialog(
     var selectedSurvivors by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var isMerging by remember { mutableStateOf(false) }
     var mergeError by remember { mutableStateOf<String?>(null) }
-    var showConfirm by remember { mutableStateOf(false) }
+    var confirmSnapshot by remember { mutableStateOf<Map<Int, Set<Int>>?>(null) }
     var leftOut by remember { mutableStateOf<List<MergeSkippedUi>?>(null) }
     var lastMergedCount by remember { mutableIntStateOf(0) }
 
@@ -715,16 +785,10 @@ fun ArchiveMergeDialog(
         isLoading = true
         loadError = null
         mergeError = null
+        confirmSnapshot = null
         try {
             val raw = withContext(Dispatchers.IO) { session.archive.getMergePreview() }
-            val parsed = raw.mapNotNull(::parseMergeGroup)
-            val ordered = if (focusIds.isEmpty()) {
-                parsed
-            } else {
-                val matching = parsed.filter { g -> g.allIds.any(focusIds::contains) }
-                val rest = parsed.filterNot { g -> g.allIds.any(focusIds::contains) }
-                matching + rest
-            }
+            val ordered = orderMergeGroups(raw.mapNotNull(::parseMergeGroup), focusIds)
             groups = ordered
             val mergeable = ordered.filter { it.isMergeable }
             selectedSurvivors = if (focusIds.isNotEmpty()) {
@@ -763,7 +827,14 @@ fun ArchiveMergeDialog(
             if (!doneWithSkips && !isLoading && loadError == null && mergeable.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
-                    onClick = { showConfirm = true },
+                    onClick = {
+                        val snapshot = mergeable
+                            .filter { it.survivor.id in selectedSurvivors }
+                            .associate { it.survivor.id to it.allIds }
+                        if (snapshot.isNotEmpty()) {
+                            confirmSnapshot = snapshot
+                        }
+                    },
                     enabled = !isMerging && selectedSurvivors.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -843,7 +914,8 @@ fun ArchiveMergeDialog(
                 EmptyState(
                     icon = Icons.AutoMirrored.Rounded.MergeType,
                     title = "No duplicates to merge",
-                    subtitle = "Archives sharing the same file, owner, and project will appear here when eligible.",
+                    subtitle = mergeError
+                        ?: "Archives sharing the same file, owner, and project will appear here when eligible.",
                 )
             }
             else -> {
@@ -986,19 +1058,22 @@ fun ArchiveMergeDialog(
         }
     }
 
-    if (showConfirm && selectedSurvivors.isNotEmpty()) {
-        val count = selectedSurvivors.size
+    val pendingSnapshot = confirmSnapshot
+    if (pendingSnapshot != null && pendingSnapshot.isNotEmpty()) {
+        val count = pendingSnapshot.size
         ConfirmDialog(
             title = "Merge ${pluralize(count, "group")}?",
             body = "The oldest archive in each selected group will keep all runs, photos, and " +
-                "files, and the duplicate entries will be removed. This cannot be undone in the app.",
+                "files, and the duplicate entries will be removed. This cannot be undone in the app." +
+                "\n\nNote: Printbuddy resolves each group's duplicates on the server when the merge runs.",
             confirmLabel = "Merge",
             destructive = true,
-            onDismiss = { showConfirm = false },
+            onDismiss = { confirmSnapshot = null },
             onConfirm = {
-                showConfirm = false
+                confirmSnapshot = null
                 if (isMerging) return@ConfirmDialog
-                val ids = selectedSurvivors.toList()
+                val snapshot = pendingSnapshot
+                val ids = snapshot.keys.toList()
                 scope.launch {
                     isMerging = true
                     mergeError = null
@@ -1006,6 +1081,34 @@ fun ArchiveMergeDialog(
                     val absorbed = LinkedHashSet<Int>()
                     val skipped = ArrayList<MergeSkippedUi>()
                     try {
+                        val latestRaw = withContext(Dispatchers.IO) {
+                            session.archive.getMergePreview()
+                        }
+                        val latestOrdered = orderMergeGroups(
+                            latestRaw.mapNotNull(::parseMergeGroup),
+                            focusIds,
+                        )
+                        val latestMergeable = latestOrdered.filter { it.isMergeable }
+                        val latestBySurvivor = latestMergeable.groupBy { it.survivor.id }
+                        val membershipChanged = snapshot.any { (survivorId, expectedMembers) ->
+                            latestBySurvivor[survivorId]?.singleOrNull()?.allIds != expectedMembers
+                        }
+                        if (membershipChanged) {
+                            groups = latestOrdered
+                            selectedSurvivors = snapshot.keys.intersect(latestBySurvivor.keys)
+                            mergeError = when {
+                                latestOrdered.isEmpty() ->
+                                    "Duplicate groups changed and there are no remaining groups to merge."
+                                latestMergeable.isEmpty() ->
+                                    "Duplicate groups changed and none are currently eligible to merge. " +
+                                        "Review the updated list below."
+                                else ->
+                                    "Duplicate groups changed since this preview was loaded. " +
+                                        "Review the updated merge groups and confirm again."
+                            }
+                            isMerging = false
+                            return@launch
+                        }
                         for (batch in ids.chunked(MERGE_BATCH_LIMIT)) {
                             val response = withContext(Dispatchers.IO) {
                                 session.archive.merge(batch)
@@ -2284,6 +2387,156 @@ private fun resolveAudioMeta(context: Context, uri: Uri): Pair<String, Long?> {
     return resolvedName to size
 }
 
+private sealed interface TimelapsePollOutcome {
+    data class Completed(val message: String) : TimelapsePollOutcome
+    data class Failed(val message: String) : TimelapsePollOutcome
+    data class Unknown(val message: String) : TimelapsePollOutcome
+}
+
+private fun formatTimelapseProgressMessage(payload: Map<String, Any?>): String {
+    // Printbuddy's TimelapseJobResponse reports `progress` as a 0.0..1.0 share.
+    val rawProgress = payload["progress"].asDoubleOrNull()
+    val rawPercent = (payload["progress_percent"] ?: payload["percent"]).asDoubleOrNull()
+    val percent = when {
+        rawProgress != null && rawProgress in 0.0..1.0 -> (rawProgress * 100.0).roundToInt()
+        rawProgress != null && rawProgress > 1.0 && rawProgress <= 100.0 -> rawProgress.roundToInt()
+        rawPercent != null && rawPercent in 0.0..100.0 -> rawPercent.roundToInt()
+        else -> null
+    }
+    val detail = payload["message"].asNonBlankString()
+        ?: payload["stage"].asNonBlankString()
+        ?: payload["step"].asNonBlankString()
+    val headline = if (percent != null) {
+        "Processing timelapse… $percent%"
+    } else {
+        "Processing timelapse…"
+    }
+    val subline = detail ?: "The server is re-encoding the video; this may take a few minutes."
+    return "$headline\n$subline"
+}
+
+private fun extractTimelapseSuccessMessage(payload: Map<String, Any?>): String {
+    val result = payload["result"].asStringMap()
+    return payload["message"].asNonBlankString()
+        ?: result?.get("message").asNonBlankString()
+        ?: payload["output_filename"].asNonBlankString()?.let { "Saved timelapse as $it." }
+        ?: result?.get("output_filename").asNonBlankString()?.let { "Saved timelapse as $it." }
+        ?: "Timelapse processed."
+}
+
+private fun extractTimelapseErrorMessage(payload: Map<String, Any?>, fallback: String): String {
+    val result = payload["result"].asStringMap()
+    return payload["error"].asNonBlankString()
+        ?: result?.get("error").asNonBlankString()
+        ?: payload["message"].asNonBlankString()
+        ?: result?.get("message").asNonBlankString()
+        ?: payload["detail"].asNonBlankString()
+        ?: result?.get("detail").asNonBlankString()
+        ?: fallback
+}
+
+private fun isTransientTimelapsePollError(error: Exception): Boolean {
+    if (error !is ApiException) return false
+    if (error.isRouteAbsent || error.isAuthError || error.isEdgeAccessError) return false
+    val status = error.statusCode
+    return when (error.code) {
+        ApiErrorCode.NETWORK,
+        ApiErrorCode.TOO_MANY_ATTEMPTS,
+        -> true
+        ApiErrorCode.BAD_RESPONSE -> status == null || status in 500..599
+        else -> false
+    }
+}
+
+private suspend fun pollTimelapseJob(
+    session: Session,
+    archiveId: Int,
+    initialResponse: Map<String, Any?>,
+    initialDelayMs: Long = TIMELAPSE_POLL_INTERVAL_MS,
+    onStatusMessage: (String) -> Unit,
+): TimelapsePollOutcome {
+    if (initialResponse.isNotEmpty()) {
+        onStatusMessage(formatTimelapseProgressMessage(initialResponse))
+    }
+    val deadlineMs = SystemClock.elapsedRealtime() + TIMELAPSE_POLL_MAX_WAIT_MS
+    var consecutiveErrors = 0
+    var firstPoll = true
+    while (true) {
+        if (SystemClock.elapsedRealtime() >= deadlineMs) {
+            return TimelapsePollOutcome.Unknown(
+                "Timelapse processing is still running on the server after 10 minutes. " +
+                    "Check status or close and refresh the archive before starting another edit.",
+            )
+        }
+        val waitMs = if (firstPoll) initialDelayMs else TIMELAPSE_POLL_INTERVAL_MS
+        firstPoll = false
+        if (waitMs > 0L) delay(waitMs)
+        val job = try {
+            withContext(Dispatchers.IO) {
+                session.archive.getTimelapseJob(archiveId)
+            }.also { consecutiveErrors = 0 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isTransientTimelapsePollError(e) &&
+                consecutiveErrors < TIMELAPSE_POLL_MAX_TRANSIENT_ERRORS
+            ) {
+                consecutiveErrors++
+                continue
+            }
+            val msg = if (e is ApiException && e.isRouteAbsent) {
+                "Timelapse job status is unavailable on this server. " +
+                    "Close and refresh the archive to verify whether the accepted edit finished before trying again."
+            } else {
+                archiveFormatError(
+                    e,
+                    "Lost contact while checking timelapse job status. Check status before starting another edit.",
+                )
+            }
+            return TimelapsePollOutcome.Unknown(msg)
+        }
+        val status = job["status"].asNonBlankString()?.lowercase(Locale.US)
+            ?: return TimelapsePollOutcome.Unknown(
+                extractTimelapseErrorMessage(
+                    job,
+                    "Timelapse job returned an unexpected status. Check status or refresh the archive.",
+                ),
+            )
+        when (status) {
+            in TIMELAPSE_JOB_ACTIVE_STATUSES -> {
+                onStatusMessage(formatTimelapseProgressMessage(job))
+            }
+            in TIMELAPSE_JOB_SUCCESS_STATUSES -> {
+                return TimelapsePollOutcome.Completed(extractTimelapseSuccessMessage(job))
+            }
+            "cancelled", "canceled" -> {
+                return TimelapsePollOutcome.Failed(
+                    extractTimelapseErrorMessage(job, "Timelapse processing was cancelled."),
+                )
+            }
+            in TIMELAPSE_JOB_FAILED_STATUSES -> {
+                return TimelapsePollOutcome.Failed(
+                    extractTimelapseErrorMessage(job, "Timelapse processing failed."),
+                )
+            }
+            in TIMELAPSE_JOB_IDLE_STATUSES -> {
+                return TimelapsePollOutcome.Unknown(
+                    "Timelapse job status is no longer reported by the server. " +
+                        "Close and refresh the archive to check whether the edit finished.",
+                )
+            }
+            else -> {
+                return TimelapsePollOutcome.Unknown(
+                    extractTimelapseErrorMessage(
+                        job,
+                        "Timelapse job returned an unexpected status. Check status or refresh the archive.",
+                    ),
+                )
+            }
+        }
+    }
+}
+
 /**
  * Inspects an archive's timelapse metadata (`getTimelapseInfo`) and base64
  * filmstrip (`getTimelapseThumbnails`), and lets editors run `processTimelapse`
@@ -2312,6 +2565,7 @@ fun TimelapseToolsDialog(
 
     var trimStart by remember(archiveId) { mutableDoubleStateOf(0.0) }
     var trimEnd by remember(archiveId) { mutableStateOf<Double?>(null) }
+    var trimEdited by remember(archiveId) { mutableStateOf(false) }
     var manualStartText by remember(archiveId) { mutableStateOf("") }
     var manualEndText by remember(archiveId) { mutableStateOf("") }
     var speed by remember(archiveId) { mutableDoubleStateOf(1.0) }
@@ -2322,7 +2576,11 @@ fun TimelapseToolsDialog(
     var audioSize by remember(archiveId) { mutableStateOf<Long?>(null) }
 
     var isProcessing by remember(archiveId) { mutableStateOf(false) }
+    var processStatusMessage by remember(archiveId) {
+        mutableStateOf(TIMELAPSE_PROCESSING_DEFAULT_MESSAGE)
+    }
     var processError by remember(archiveId) { mutableStateOf<String?>(null) }
+    var unresolvedJobMessage by remember(archiveId) { mutableStateOf<String?>(null) }
     var showConfirm by remember(archiveId) { mutableStateOf(false) }
 
     val audioPicker = rememberLauncherForActivityResult(
@@ -2356,8 +2614,14 @@ fun TimelapseToolsDialog(
                     info = loaded
                     val dur = loaded.duration?.takeIf { it.isFinite() && it > 0.0 }
                     if (dur != null) {
-                        trimStart = 0.0
-                        trimEnd = dur
+                        if (!trimEdited) {
+                            trimStart = 0.0
+                            trimEnd = dur
+                        } else {
+                            val clampedStart = trimStart.coerceIn(0.0, dur)
+                            trimStart = clampedStart
+                            trimEnd = (trimEnd ?: dur).coerceIn(clampedStart, dur)
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -2432,6 +2696,55 @@ fun TimelapseToolsDialog(
     val hasSpeedChange = abs(speed - 1.0) > 0.001
     val hasChanges = hasTrimChange || hasSpeedChange || audioUri != null || saveMode == TIMELAPSE_SAVE_NEW
 
+    fun applyPollOutcome(outcome: TimelapsePollOutcome) {
+        when (outcome) {
+            is TimelapsePollOutcome.Completed -> {
+                unresolvedJobMessage = null
+                onProcessed(outcome.message)
+                onDismiss()
+            }
+            is TimelapsePollOutcome.Failed -> {
+                unresolvedJobMessage = null
+                processError = outcome.message
+                isProcessing = false
+                reloadNonce++
+            }
+            is TimelapsePollOutcome.Unknown -> {
+                unresolvedJobMessage = outcome.message
+                processError = null
+                isProcessing = false
+            }
+        }
+    }
+
+    fun checkAcceptedJobStatus() {
+        if (isProcessing) return
+        scope.launch {
+            isProcessing = true
+            processError = null
+            processStatusMessage = "Checking timelapse job status…"
+            try {
+                val outcome = pollTimelapseJob(
+                    session = session,
+                    archiveId = archiveId,
+                    initialResponse = emptyMap(),
+                    initialDelayMs = 0L,
+                    onStatusMessage = { processStatusMessage = it },
+                )
+                applyPollOutcome(outcome)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                unresolvedJobMessage = archiveFormatError(
+                    e,
+                    "Failed to check timelapse job status. Check status before starting another edit.",
+                )
+                isProcessing = false
+            }
+        }
+    }
+
+    val pendingJobMsg = unresolvedJobMessage
     ArchiveSheetDialog(
         title = "Timelapse tools",
         icon = Icons.Rounded.Tune,
@@ -2442,9 +2755,17 @@ fun TimelapseToolsDialog(
                 onClick = onDismiss,
                 enabled = !isProcessing,
             ) {
-                Text(if (canEdit) "Cancel" else "Close")
+                Text(if (canEdit && pendingJobMsg == null) "Cancel" else "Close")
             }
-            if (canEdit && info != null) {
+            if (canEdit && pendingJobMsg != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = ::checkAcceptedJobStatus,
+                    enabled = !isProcessing,
+                ) {
+                    Text("Check status")
+                }
+            } else if (canEdit && info != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 val isReplace = saveMode == TIMELAPSE_SAVE_REPLACE
                 Button(
@@ -2466,9 +2787,26 @@ fun TimelapseToolsDialog(
     ) {
         when {
             isProcessing -> DialogStateBox {
-                LoadingState(
-                    message = "Processing timelapse…\nThe server is re-encoding the video; this may take a few minutes.",
-                )
+                LoadingState(message = processStatusMessage)
+            }
+            pendingJobMsg != null -> DialogStateBox {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Timelapse edit in progress or unconfirmed",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = pendingJobMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             infoLoading && info == null -> DialogStateBox {
                 LoadingState(message = "Loading timelapse info…")
@@ -2642,6 +2980,7 @@ fun TimelapseToolsDialog(
                                     }
                                     trimStart = nextStart
                                     trimEnd = nextEnd
+                                    trimEdited = nextStart > 0.0 || nextEnd < duration
                                 },
                                 valueRange = 0f..durFloat,
                                 modifier = Modifier.fillMaxWidth(),
@@ -2810,10 +3149,33 @@ fun TimelapseToolsDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
-                                text = "Writes a separate file on the server; the archive keeps linking to the original timelapse.",
+                                text = "The archive keeps linking to the original timelapse. Leave blank to " +
+                                    "let the server name the file; reusing an existing edited filename " +
+                                    "overwrites that saved file on the server.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (outputFilename.isNotBlank()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = ARCHIVE_COLOR_WARNING,
+                                        modifier = Modifier
+                                            .padding(top = 1.dp)
+                                            .size(16.dp),
+                                    )
+                                    Text(
+                                        text = "If a saved edited file with this name already exists on the " +
+                                            "server, it will be overwritten without prompting.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                         }
 
                         if (!processError.isNullOrBlank()) {
@@ -2831,12 +3193,25 @@ fun TimelapseToolsDialog(
 
     if (showConfirm && canEdit) {
         val isReplace = saveMode == TIMELAPSE_SAVE_REPLACE
+        val trimmedFilename = if (isReplace) {
+            null
+        } else {
+            outputFilename.trim().takeIf { it.isNotEmpty() }
+        }
         ConfirmDialog(
             title = if (isReplace) "Replace timelapse?" else "Process timelapse?",
-            body = if (isReplace) {
-                "This overwrites the archive's timelapse with the processed video and cannot be undone."
-            } else {
-                "This renders a new processed timelapse file on the server."
+            body = when {
+                isReplace -> {
+                    "This overwrites the archive's timelapse with the processed video and cannot be undone."
+                }
+                trimmedFilename != null -> {
+                    "This renders the processed timelapse as \"$trimmedFilename\" (normalized by the server). " +
+                        "Any existing edited file at the resulting server filename will be overwritten."
+                }
+                else -> {
+                    "This renders a processed timelapse file on the server (typically named *_edited.mp4). " +
+                        "The archive keeps linking to the original timelapse, but any existing file with that default name will be overwritten."
+                }
             },
             confirmLabel = if (isReplace) "Replace" else "Process",
             destructive = isReplace,
@@ -2848,16 +3223,13 @@ fun TimelapseToolsDialog(
                 val sendEnd = effectiveEnd?.let(::roundHundredths)
                 val sendSpeed = speed.coerceIn(0.25, 4.0)
                 val sendMode = saveMode
-                val sendFilename = if (sendMode == TIMELAPSE_SAVE_NEW) {
-                    outputFilename.trim().takeIf { it.isNotEmpty() }
-                } else {
-                    null
-                }
+                val sendFilename = trimmedFilename
                 val chosenAudioUri = audioUri
                 val chosenAudioName = audioName
                 val chosenAudioSize = audioSize
                 scope.launch {
                     isProcessing = true
+                    processStatusMessage = TIMELAPSE_PROCESSING_DEFAULT_MESSAGE
                     processError = null
                     try {
                         val audioBody = chosenAudioUri?.let { uri ->
@@ -2883,15 +3255,54 @@ fun TimelapseToolsDialog(
                                 },
                             )
                         }
-                        val status = response["status"].asNonBlankString()?.lowercase(Locale.US)
-                        val message = response["message"].asNonBlankString()
-                        if (status != null && status !in setOf("completed", "ok", "success")) {
-                            processError = message ?: "Timelapse processing failed."
-                            isProcessing = false
-                        } else {
-                            onProcessed(message ?: "Timelapse processed.")
-                            onDismiss()
+                        val initialStatus = response["status"].asNonBlankString()?.lowercase(Locale.US)
+                        val outcome = when {
+                            initialStatus != null && initialStatus in TIMELAPSE_JOB_ACTIVE_STATUSES -> {
+                                pollTimelapseJob(
+                                    session = session,
+                                    archiveId = archiveId,
+                                    initialResponse = response,
+                                    onStatusMessage = { processStatusMessage = it },
+                                )
+                            }
+                            initialStatus != null && initialStatus in TIMELAPSE_JOB_SUCCESS_STATUSES -> {
+                                TimelapsePollOutcome.Completed(extractTimelapseSuccessMessage(response))
+                            }
+                            initialStatus == "cancelled" || initialStatus == "canceled" -> {
+                                TimelapsePollOutcome.Failed(
+                                    extractTimelapseErrorMessage(response, "Timelapse processing was cancelled."),
+                                )
+                            }
+                            initialStatus != null && initialStatus in TIMELAPSE_JOB_FAILED_STATUSES -> {
+                                TimelapsePollOutcome.Failed(
+                                    extractTimelapseErrorMessage(response, "Timelapse processing failed."),
+                                )
+                            }
+                            initialStatus != null && initialStatus in TIMELAPSE_JOB_IDLE_STATUSES -> {
+                                TimelapsePollOutcome.Unknown(
+                                    "Timelapse job status is not yet reported by the server. " +
+                                        "Check status or refresh the archive before starting another edit.",
+                                )
+                            }
+                            initialStatus != null -> {
+                                TimelapsePollOutcome.Unknown(
+                                    extractTimelapseErrorMessage(
+                                        response,
+                                        "Timelapse job returned an unexpected status. Check status or refresh the archive.",
+                                    ),
+                                )
+                            }
+                            response["error"].asNonBlankString() != null ||
+                                response["success"].asBoolOrNull() == false -> {
+                                TimelapsePollOutcome.Failed(
+                                    extractTimelapseErrorMessage(response, "Timelapse processing failed."),
+                                )
+                            }
+                            else -> {
+                                TimelapsePollOutcome.Completed(extractTimelapseSuccessMessage(response))
+                            }
                         }
+                        applyPollOutcome(outcome)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

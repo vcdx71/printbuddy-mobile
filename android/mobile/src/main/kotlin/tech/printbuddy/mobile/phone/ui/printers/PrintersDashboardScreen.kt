@@ -160,6 +160,7 @@ fun PrintersDashboardScreen(
         mutableStateOf<Map<Int, List<PrinterHaSelectState>>>(emptyMap())
     }
     var pendingHaSelectIds by remember(session.api) { mutableStateOf<Set<Int>>(emptySet()) }
+    val haSelectWriteTracker = remember(session.api) { HaSelectWriteTracker() }
     var haSensorsUnsupported by remember(session.api, canReadHa) { mutableStateOf(false) }
     var haSelectsUnsupported by remember(session.api, canReadHa) { mutableStateOf(false) }
     var firmwareByPrinter by remember(session.api) {
@@ -170,7 +171,6 @@ fun PrintersDashboardScreen(
     var firmwareDialogInfo by remember(session.api) { mutableStateOf<FirmwareUpdateInfo?>(null) }
 
     val printerIds = remember(printers) { printers.map { it.id }.sorted() }
-    val currentPendingHaSelectIds by rememberUpdatedState(pendingHaSelectIds)
     val activeApi by rememberUpdatedState(session.api)
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -269,12 +269,13 @@ fun PrintersDashboardScreen(
                 }
                 if (!haSelectsUnsupported) {
                     try {
+                        val pollStartedEpoch = haSelectWriteTracker.currentEpoch()
                         val fetched = session.integrations.getBulkHaSelectStates(printerIds, surface = "card")
-                        val pending = currentPendingHaSelectIds
+                        val protectedIds = pendingHaSelectIds + haSelectWriteTracker.staleIdsSince(pollStartedEpoch)
                         val previous = haSelectsByPrinter
                         val merged = LinkedHashMap<Int, List<PrinterHaSelectState>>(fetched.size)
                         for ((pid, list) in fetched) {
-                            merged[pid] = mergeHaSelectStates(previous[pid].orEmpty(), list, pending)
+                            merged[pid] = mergeHaSelectStates(previous[pid].orEmpty(), list, protectedIds)
                         }
                         haSelectsByPrinter = merged
                     } catch (e: CancellationException) {
@@ -316,11 +317,13 @@ fun PrintersDashboardScreen(
     fun chooseHaSelectOption(printerId: Int, item: PrinterHaSelectState, option: String) {
         if (!canControlHa || option == item.activeOption || item.id in pendingHaSelectIds) return
         val reqApi = session.api
+        val reqTracker = haSelectWriteTracker
         pendingHaSelectIds = pendingHaSelectIds + item.id
         scope.launch {
             try {
                 val updated = session.extras.chooseHaSelectOption(item.id, option)
                 if (activeApi !== reqApi) return@launch
+                reqTracker.recordWrite(updated.id)
                 haSelectsByPrinter = haSelectsByPrinter.toMutableMap().apply {
                     val current = this[printerId].orEmpty()
                     this[printerId] = current.map { if (it.id == updated.id) updated else it }

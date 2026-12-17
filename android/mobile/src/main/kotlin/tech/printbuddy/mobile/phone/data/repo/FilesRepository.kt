@@ -38,6 +38,12 @@ import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.net.PrintbuddyApiClient
 import java.io.OutputStream
 
+/** Outcome of `POST /api/v1/library/bulk-delete`. */
+data class BulkDeleteResult(
+    val deletedFiles: Int = 0,
+    val deletedFolders: Int = 0,
+)
+
 /** Outcome of `POST /api/v1/library/files/add-to-queue`. */
 data class AddToQueueResult(
     val addedCount: Int = 0,
@@ -385,12 +391,17 @@ class FilesRepository(private val api: PrintbuddyApiClient) {
     suspend fun bulkDelete(
         fileIds: List<Int> = emptyList(),
         folderIds: List<Int> = emptyList(),
-    ) {
-        if (fileIds.isEmpty() && folderIds.isEmpty()) return
+    ): BulkDeleteResult {
+        if (fileIds.isEmpty() && folderIds.isEmpty()) return BulkDeleteResult()
         val body = JSONObject()
             .put("file_ids", JSONArray().apply { fileIds.forEach { put(it) } })
             .put("folder_ids", JSONArray().apply { folderIds.forEach { put(it) } })
-        api.post("$ENDPOINT_LIBRARY/bulk-delete", jsonBody = body.toString())
+        val raw = api.post("$ENDPOINT_LIBRARY/bulk-delete", jsonBody = body.toString())
+        val map = parseJsonObjectOrNull(raw)?.toMap()
+        return BulkDeleteResult(
+            deletedFiles = map?.get("deleted_files").asIntOrNull() ?: fileIds.size,
+            deletedFolders = map?.get("deleted_folders").asIntOrNull() ?: folderIds.size,
+        )
     }
 
     /** `POST /api/v1/library/files/move` (`folderId = null` moves to root). */
@@ -672,9 +683,18 @@ class FilesRepository(private val api: PrintbuddyApiClient) {
         return LibraryStats.fromJson(requireJsonObject(raw, "library stats"))
     }
 
-    /** `GET /api/v1/library/trash`. */
-    suspend fun listTrash(): TrashListing {
-        val raw = api.get(ENDPOINT_TRASH)
+    /** `GET /api/v1/library/trash?limit=100&offset=0`. */
+    suspend fun listTrash(
+        limit: Int = 100,
+        offset: Int = 0,
+    ): TrashListing {
+        val raw = api.get(
+            path = ENDPOINT_TRASH,
+            query = linkedMapOf(
+                "limit" to limit.coerceIn(1, 500),
+                "offset" to offset.coerceAtLeast(0),
+            ),
+        )
         val map = requireJsonObject(raw, "library trash").toMap()
         val items = map["items"].asList().mapNotNull { entry ->
             val m = entry.asStringMap() ?: return@mapNotNull null
