@@ -1604,7 +1604,7 @@ class PrintbuddyApiClient internal constructor(
             }
         }
 
-        private fun retireClient(client: OkHttpClient) {
+        internal fun retireClient(client: OkHttpClient) {
             val evict = Runnable {
                 runCatching { client.connectionPool.evictAll() }
             }

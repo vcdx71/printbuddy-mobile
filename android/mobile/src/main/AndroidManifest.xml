@@ -41,6 +41,36 @@
             </intent-filter>
         </activity>
 
+        <!-- Phone-only Android share sheet target for URLs and model/ZIP files.
+             Uses Theme.NoDisplay to forward into MainActivity's own task. -->
+        <activity
+            android:name=".ShareImportActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_import_label"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="model/*" />
+                <data android:mimeType="application/sla" />
+                <data android:mimeType="application/vnd.ms-pki.stl" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="text/x.gcode" />
+                <data android:mimeType="application/x-gcode" />
+                <data android:mimeType="application/step" />
+            </intent-filter>
+        </activity>
+
         <!-- Isolated full-screen print alarm shown over the lock screen without
              exposing MainActivity or dismissing the keyguard. -->
         <activity

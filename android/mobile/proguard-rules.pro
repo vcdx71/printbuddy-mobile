@@ -17,3 +17,8 @@
 -keepclasseswithmembers class tech.printbuddy.mobile.phone.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Preserve token-gated WebView download bridge callbacks under R8.
+-keepclassmembers class tech.printbuddy.mobile.phone.ui.webimport.** {
+    @android.webkit.JavascriptInterface <methods>;
+}

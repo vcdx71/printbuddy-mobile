@@ -36,6 +36,7 @@ import tech.printbuddy.mobile.phone.data.repo.AuthRepository
 import tech.printbuddy.mobile.phone.data.repo.ExtrasRepository
 import tech.printbuddy.mobile.phone.data.repo.FilesRepository
 import tech.printbuddy.mobile.phone.data.repo.GyroidVaultRepository
+import tech.printbuddy.mobile.phone.data.repo.MakerWorldRepository
 import tech.printbuddy.mobile.phone.data.repo.InventoryRepository
 import tech.printbuddy.mobile.phone.data.repo.PrintersRepository
 import tech.printbuddy.mobile.phone.data.repo.QueueRepository
@@ -68,6 +69,7 @@ data class Session(
     val inventory: InventoryRepository,
     val files: FilesRepository,
     val gyroidVault: GyroidVaultRepository,
+    val makerWorld: MakerWorldRepository,
     val extras: ExtrasRepository,
     val watchQueue: WatchQueueGateway,
     val imageLoader: ImageLoader,
@@ -552,6 +554,7 @@ class PrintbuddyContainer(context: Context) {
             inventory = InventoryRepository(api),
             files = FilesRepository(api),
             gyroidVault = GyroidVaultRepository(api),
+            makerWorld = MakerWorldRepository(api),
             extras = ExtrasRepository(api),
             watchQueue = WatchQueueGateway(api, store),
             imageLoader = imageLoader,

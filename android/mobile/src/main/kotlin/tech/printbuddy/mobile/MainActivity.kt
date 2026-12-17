@@ -20,6 +20,7 @@ import tech.printbuddy.mobile.phone.ui.shell.AppRoot
 
 class MainActivity : ComponentActivity() {
     private var pendingPrinterId by mutableStateOf<Int?>(null)
+    private var pendingSharedImport by mutableStateOf<SharedImportPayload?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
 
         if (savedInstanceState == null) {
             pendingPrinterId = extractPrinterId(intent)
+            pendingSharedImport = SharedImportRelay.consume(this, intent)
         }
 
         val container = PrintbuddyPhoneApp.from(this).container
@@ -58,6 +60,8 @@ class MainActivity : ComponentActivity() {
                 container = container,
                 pendingPrinterId = pendingPrinterId,
                 onConsumePendingPrinter = { pendingPrinterId = null },
+                pendingSharedImport = pendingSharedImport,
+                onConsumePendingSharedImport = { pendingSharedImport = null },
                 onExit = ::finish,
             )
         }
@@ -67,6 +71,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractPrinterId(intent)?.let { pendingPrinterId = it }
+        SharedImportRelay.consume(this, intent)?.let { pendingSharedImport = it }
     }
 
     private fun extractPrinterId(intent: Intent?): Int? {

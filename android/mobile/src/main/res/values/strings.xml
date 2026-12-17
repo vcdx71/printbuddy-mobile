@@ -87,4 +87,5 @@
         <item>Resistance is futile. So is printing today.</item>
         <item>Live long and procrastinate.</item>
     </string-array>
+    <string name="share_import_label">Import to Printbuddy</string>
 </resources>

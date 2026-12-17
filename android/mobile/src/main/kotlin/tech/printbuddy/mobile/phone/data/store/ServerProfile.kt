@@ -333,6 +333,8 @@ object Permissions {
     const val SMART_PLUGS_UPDATE = "smart_plugs:update"
     const val SMART_PLUGS_DELETE = "smart_plugs:delete"
     const val SMART_PLUGS_CONTROL = "smart_plugs:control"
+    const val MAKERWORLD_VIEW = "makerworld:view"
+    const val MAKERWORLD_IMPORT = "makerworld:import"
 
     private val API_KEY_DENIED = setOf(
         SETTINGS_UPDATE,

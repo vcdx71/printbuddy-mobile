@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SearchOff
@@ -114,6 +115,7 @@ import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
+import tech.printbuddy.mobile.phone.data.net.WebImportUrl
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.Permissions
@@ -142,6 +144,7 @@ fun FilesScreen(
     currentUser: CurrentUser?,
     onOpenDrawer: () -> Unit,
     onOpenGyroidVault: () -> Unit,
+    onOpenWebImport: () -> Unit = {},
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -321,6 +324,7 @@ fun FilesScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val targetFolderId = currentFolderId
+        val isExternalFolder = currentFolder?.isExternal == true
         uploadJob?.cancel()
         uploadingFileName = "Preparing…"
         uploadProgressFlow.value = 0L to -1L
@@ -331,24 +335,57 @@ fun FilesScreen(
                     resolveDocumentMeta(context, uri)
                 }
                 fileName = resolvedName
+                val isZip = WebImportUrl.isZipFilename(fileName)
+                if (isZip && isExternalFolder) {
+                    showSnack("Cannot extract ZIP directly into an external folder. Switch to a managed Library folder.")
+                    return@launch
+                }
                 uploadingFileName = fileName
                 uploadProgressFlow.value = 0L to (fileSize ?: -1L)
-                withContext(Dispatchers.IO) {
-                    session.files.uploadFile(
-                        contentResolver = context.contentResolver,
-                        uri = uri,
-                        fileName = fileName,
-                        folderId = targetFolderId,
-                        contentLength = fileSize,
-                        onProgress = { written, total ->
-                            uploadProgressFlow.value = written to total
-                        },
-                    )
+                if (isZip) {
+                    val result = withContext(Dispatchers.IO) {
+                        session.files.extractZip(
+                            contentResolver = context.contentResolver,
+                            uri = uri,
+                            fileName = fileName,
+                            folderId = targetFolderId,
+                            preserveStructure = true,
+                            createFolderFromZip = true,
+                            contentType = context.contentResolver.getType(uri) ?: "application/zip",
+                            contentLength = fileSize,
+                            onProgress = { written, total ->
+                                uploadProgressFlow.value = written to total
+                            },
+                        )
+                    }
+                    if (currentFolderId == targetFolderId) {
+                        refreshNonce++
+                    }
+                    val count = "${result.extracted} file${if (result.extracted == 1) "" else "s"}"
+                    val msg = if (result.errors.isEmpty()) {
+                        "Extracted $count from $fileName."
+                    } else {
+                        "Extracted $count from $fileName (${result.errors.size} skipped)."
+                    }
+                    showSnack(msg)
+                } else {
+                    withContext(Dispatchers.IO) {
+                        session.files.uploadFile(
+                            contentResolver = context.contentResolver,
+                            uri = uri,
+                            fileName = fileName,
+                            folderId = targetFolderId,
+                            contentLength = fileSize,
+                            onProgress = { written, total ->
+                                uploadProgressFlow.value = written to total
+                            },
+                        )
+                    }
+                    if (currentFolderId == targetFolderId) {
+                        refreshNonce++
+                    }
+                    showSnack("Uploaded $fileName.")
                 }
-                if (currentFolderId == targetFolderId) {
-                    refreshNonce++
-                }
-                showSnack("Uploaded $fileName.")
             } catch (e: CancellationException) {
                 showSnack("Upload cancelled.")
                 throw e
@@ -378,6 +415,12 @@ fun FilesScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenWebImport) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = "Web import",
+                        )
+                    }
                     TextButton(onClick = onOpenGyroidVault) {
                         Icon(
                             imageVector = Icons.Rounded.CloudDownload,
@@ -1814,7 +1857,11 @@ private fun collectDescendantIds(
     return out
 }
 
-private fun resolveDocumentMeta(context: Context, uri: Uri): Pair<String, Long?> {
+internal fun resolveDocumentMeta(
+    context: Context,
+    uri: Uri,
+    fallbackName: String = "upload.3mf",
+): Pair<String, Long?> {
     var name: String? = null
     var size: Long? = null
     try {
@@ -1842,7 +1889,7 @@ private fun resolveDocumentMeta(context: Context, uri: Uri): Pair<String, Long?>
     }
     val resolvedName = name
         ?: uri.lastPathSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
-        ?: "upload.3mf"
+        ?: fallbackName
     return resolvedName to size
 }
 

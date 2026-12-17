@@ -22,6 +22,7 @@ import tech.printbuddy.mobile.phone.data.model.PrinterFileListing
 import tech.printbuddy.mobile.phone.data.model.PrinterStorage
 import tech.printbuddy.mobile.phone.data.model.QueueCreateRequest
 import tech.printbuddy.mobile.phone.data.model.QueueItem
+import tech.printbuddy.mobile.phone.data.model.ZipExtractResponse
 import tech.printbuddy.mobile.phone.data.model.asBoolOrNull
 import tech.printbuddy.mobile.phone.data.model.asIntOrNull
 import tech.printbuddy.mobile.phone.data.model.asList
@@ -322,6 +323,57 @@ class FilesRepository(private val api: PrintbuddyApiClient) {
             query = query,
         )
         return parseJsonObjectOrNull(raw)?.let(LibraryFile::fromJson)
+    }
+
+    /**
+     * `POST /api/v1/library/files/extract-zip` — streams a ZIP upload directly
+     * from [contentResolver] + [uri] and extracts its contents on the server.
+     */
+    suspend fun extractZip(
+        contentResolver: ContentResolver,
+        uri: Uri,
+        fileName: String,
+        folderId: Int? = null,
+        preserveStructure: Boolean = true,
+        createFolderFromZip: Boolean = true,
+        generateStlThumbnails: Boolean = true,
+        contentType: String? = "application/zip",
+        contentLength: Long? = null,
+        onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null,
+    ): ZipExtractResponse = extractZip(
+        body = contentUriRequestBody(contentResolver, uri, contentType, contentLength, onProgress),
+        fileName = fileName,
+        folderId = folderId,
+        preserveStructure = preserveStructure,
+        createFolderFromZip = createFolderFromZip,
+        generateStlThumbnails = generateStlThumbnails,
+    )
+
+    /**
+     * Pure [RequestBody] overload of [extractZip] for tests and streaming callers.
+     */
+    suspend fun extractZip(
+        body: RequestBody,
+        fileName: String,
+        folderId: Int? = null,
+        preserveStructure: Boolean = true,
+        createFolderFromZip: Boolean = true,
+        generateStlThumbnails: Boolean = true,
+    ): ZipExtractResponse {
+        val query = linkedMapOf<String, Any?>(
+            "preserve_structure" to preserveStructure,
+            "create_folder_from_zip" to createFolderFromZip,
+            "generate_stl_thumbnails" to generateStlThumbnails,
+        )
+        folderId?.let { query["folder_id"] = it }
+        val raw = api.postMultipart(
+            path = "$ENDPOINT_FILES/extract-zip",
+            fieldName = "file",
+            fileName = fileName,
+            body = body,
+            query = query,
+        )
+        return ZipExtractResponse.fromJson(requireJsonObject(raw, "ZIP extraction"))
     }
 
     /** `DELETE /api/v1/library/files/{id}` (moves file to trash). */

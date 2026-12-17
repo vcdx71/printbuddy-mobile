@@ -60,6 +60,7 @@ WEAR_FORBIDDEN_COMPONENTS = [
     "tech.printbuddy.mobile.wear.WearRelayListenerService",
     "tech.printbuddy.mobile.AlarmActivity",
     "tech.printbuddy.mobile.AlarmStopReceiver",
+    "tech.printbuddy.mobile.ShareImportActivity",
 ]
 
 WEAR_REQUIRED_COMPONENTS = [
@@ -69,6 +70,7 @@ WEAR_REQUIRED_COMPONENTS = [
 
 MOBILE_REQUIRED_COMPONENTS = [
     "tech.printbuddy.mobile.MainActivity",
+    "tech.printbuddy.mobile.ShareImportActivity",
     "tech.printbuddy.mobile.AlarmActivity",
     "tech.printbuddy.mobile.AlarmStopReceiver",
     "tech.printbuddy.mobile.PrintbuddyWidgetProvider",
@@ -185,6 +187,8 @@ def check_wear(apk: Path) -> list[str]:
         raise Failure(
             "wear manifest must declare com.google.android.wearable.standalone=false"
         )
+    if '"android.intent.action.SEND"' in manifest:
+        raise Failure("wear manifest must not declare ACTION_SEND share target (phone only)")
 
     size_mib = apk.stat().st_size / (1024 * 1024)
     return [

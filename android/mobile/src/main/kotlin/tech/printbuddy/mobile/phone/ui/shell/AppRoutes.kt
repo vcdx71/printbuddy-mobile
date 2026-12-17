@@ -18,6 +18,7 @@ sealed interface PhoneRoute : NavKey {
     @Serializable data class ArchiveDetail(val archiveId: Int) : PhoneRoute
     @Serializable data object OfdBrowser : PhoneRoute
     @Serializable data object GyroidVault : PhoneRoute
+    @Serializable data object WebImport : PhoneRoute
     @Serializable data object Projects : PhoneRoute
     @Serializable data class ProjectDetail(val projectId: Int) : PhoneRoute
     @Serializable data object Maintenance : PhoneRoute

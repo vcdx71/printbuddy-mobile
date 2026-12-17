@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -83,6 +84,7 @@ import kotlinx.coroutines.withContext
 import tech.printbuddy.mobile.BuildConfig
 import tech.printbuddy.mobile.R
 import tech.printbuddy.mobile.phone.EdgeAccessPrompt
+import tech.printbuddy.mobile.SharedImportPayload
 import tech.printbuddy.mobile.phone.PrintbuddyContainer
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.ServerFlavor
@@ -113,6 +115,7 @@ import tech.printbuddy.mobile.phone.ui.setup.EdgeAccessWebViewDialog
 import tech.printbuddy.mobile.phone.ui.setup.EdgeServiceTokenDialog
 import tech.printbuddy.mobile.phone.ui.setup.SetupScreen
 import tech.printbuddy.mobile.phone.ui.theme.PrintbuddyPhoneTheme
+import tech.printbuddy.mobile.phone.ui.webimport.WebImportScreen
 
 private data class TopTabSpec(
     val route: PhoneRoute,
@@ -139,6 +142,8 @@ fun AppRoot(
     container: PrintbuddyContainer,
     pendingPrinterId: Int?,
     onConsumePendingPrinter: () -> Unit,
+    pendingSharedImport: SharedImportPayload? = null,
+    onConsumePendingSharedImport: () -> Unit = {},
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -219,6 +224,8 @@ fun AppRoot(
                         serverVersion = serverInfo?.displayVersion ?: serverVersion,
                         pendingPrinterId = pendingPrinterId,
                         onConsumePendingPrinter = onConsumePendingPrinter,
+                        pendingSharedImport = pendingSharedImport,
+                        onConsumePendingSharedImport = onConsumePendingSharedImport,
                         onExit = onExit,
                     )
                 }
@@ -315,6 +322,8 @@ private fun SignedInShell(
     serverVersion: String?,
     pendingPrinterId: Int?,
     onConsumePendingPrinter: () -> Unit,
+    pendingSharedImport: SharedImportPayload?,
+    onConsumePendingSharedImport: () -> Unit,
     onExit: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -371,6 +380,13 @@ private fun SignedInShell(
             backStack.add(target)
         }
         onConsumePendingPrinter()
+    }
+
+    LaunchedEffect(pendingSharedImport?.nonce) {
+        if (pendingSharedImport == null) return@LaunchedEffect
+        if (backStack.lastOrNull() != PhoneRoute.WebImport) {
+            backStack.add(PhoneRoute.WebImport)
+        }
     }
 
     ModalNavigationDrawer(
@@ -522,6 +538,7 @@ private fun SignedInShell(
                             currentUser = currentUser,
                             onOpenDrawer = ::openDrawer,
                             onOpenGyroidVault = { push(PhoneRoute.GyroidVault) },
+                            onOpenWebImport = { push(PhoneRoute.WebImport) },
                             onOpenQueue = { switchTab(PhoneRoute.Queue) },
                             modifier = tabModifier,
                         )
@@ -533,6 +550,20 @@ private fun SignedInShell(
                             onBack = ::pop,
                             onOpenFiles = { switchTab(PhoneRoute.Files) },
                             onOpenServerSettings = { push(PhoneRoute.ServerSettings) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    entry<PhoneRoute.WebImport> {
+                        WebImportScreen(
+                            session = session,
+                            currentUser = currentUser,
+                            pendingSharedText = pendingSharedImport?.rawText,
+                            pendingSharedUri = pendingSharedImport?.streamUri,
+                            pendingSharedMimeType = pendingSharedImport?.mimeType,
+                            pendingSharedNonce = pendingSharedImport?.nonce ?: 0L,
+                            onConsumePendingShare = onConsumePendingSharedImport,
+                            onBack = ::pop,
+                            onOpenFiles = { switchTab(PhoneRoute.Files) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -712,6 +743,12 @@ private fun AppDrawerContent(
                 icon = Icons.Rounded.ViewInAr,
                 selected = currentRoute == PhoneRoute.GyroidVault,
                 onClick = { onNavigate(PhoneRoute.GyroidVault) },
+            )
+            DrawerEntry(
+                label = "Web import",
+                icon = Icons.Rounded.Public,
+                selected = currentRoute == PhoneRoute.WebImport,
+                onClick = { onNavigate(PhoneRoute.WebImport) },
             )
             DrawerEntry(
                 label = "Projects",
