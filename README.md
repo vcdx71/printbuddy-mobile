@@ -2,7 +2,7 @@
 
 A native **Kotlin** and **Jetpack Compose Material 3** Android phone and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, and Elegoo SDCP printers.
 
-Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~3.65 MiB** phone and **~3.51 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
+Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~4.3 MiB** phone and **~3.5 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
 
 > **Requires a running Printbuddy server.** This app connects directly to your self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) instance over `/api/v1` and WebSockets — there is no third-party cloud service, telemetry, or phone-home relay.
 >
@@ -50,21 +50,23 @@ Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/u
 ## Features
 
 **Monitor & control**
-- Live WebSocket printer feed with status, progress, layers, ETA, temperatures (including dual-nozzle), AMS/HT & external spools, and expandable HMS fault cards with firmware actions
+- Live WebSocket printer feed with status, progress, layers, ETA, temperatures (including dual-nozzle), AMS/HT & external spools, firmware update badges, and expandable HMS fault cards with firmware actions
+- **Home Assistant & plate detection** — live Home Assistant sensor readings, location sensors, and interactive select controls on printer cards/detail (with entity CRUD), plus plate detection status, check, calibration, and camera-token-authenticated reference thumbnails
 - Live MJPEG camera viewer with automatic snapshot fallback, pinch/double-tap zoom, pan, and fit/fill toggle
-- Pause, resume, stop, speed presets, chamber light, nozzle/bed/chamber temperatures (chamber capped at `65°C`), fan sliders, fail-closed Z bed jog (checked fresh against `GET /openapi.json`), plate-clear, and smart-plug control
+- Pause, resume, stop, speed presets, chamber light, nozzle/bed/chamber temperatures (chamber capped at `65°C`), fan sliders, fail-closed Z bed jog (checked fresh against `GET /openapi.json`), XY/extruder jog, dual-extruder switch, airduct mode, skip objects, plate-clear, and smart-plug control
+- AMS/HT drying & scheduled dryings, tappable AMS slot actions (load/unload, RFID, configure, reset, slot presets), K-profiles, and AMS/sensor history Compose `Canvas` sparkline charts
 - Add and edit printers (full-card long-press or overflow menu; write-only secret fields)
-- `connectedDevice` foreground monitor with zero wakelocks, Android 16 Live Updates, configurable print alerts & lock-screen-safe alarm, and single/multi-printer home-screen widgets
+- `connectedDevice` foreground monitor with zero wakelocks, Android 16 Live Updates, configurable local print alerts & lock-screen-safe alarm (**Notifications**), **Server notifications** (per-user email preferences, provider CRUD, quiet hours, digest, and delivery logs under **Server settings**), and single/multi-printer home-screen widgets
 
 **Queue, archive & library**
-- Active print queue with gate-resume banners, sequential reorder, AMS filament mapping (auto-match + manual picker + AMS re-read), and paginated history
-- Filterable, paginated print archive with verdict & filament editing, reprint, photo gallery, and timelapse playback
-- Library folder and file browser with streaming SAF uploads (automatic server-side ZIP extraction into managed folders, no full-file RAM buffering) and direct queue/print
+- Active print queue with gate-resume banners, print-outcome confirmation, sequential reorder, multi-select bulk actions, Library/Archive and cross-model enqueue, AMS filament mapping (auto-match + manual picker + AMS re-read), and paginated history
+- Filterable, paginated print archive with verdict & filament editing, reprint, duplicate-group merge preview/merge, purge preview/confirm, photo gallery, plate thumbnails, runs/printer media, and timelapse playback, filmstrip & processing
+- Library folder and file browser with tags, variant groups, file details/notes/photos, stats, bulk actions, Library trash, on-device printer storage browser, and streaming SAF uploads (automatic server-side ZIP extraction into managed folders, no full-file RAM buffering)
 - **Web import & Android share sheet** — paste or share HTTPS links (MakerWorld or any public 3D model site) or downloaded `.3mf`, `.stl`, `.gcode`, and `.zip` files directly from any app; resolve and import MakerWorld profiles on the server (with destination folder picker, archive details/cover options, and recent imports), or browse other public sites in a sandboxed in-app WebView with direct, `blob:`, and `data:` download capture
-- Lean **Projects** (BOM & linked archives/queue), **Maintenance** schedules & completion history, and **Statistics** (native Compose `Canvas` charts)
+- **Projects** (BOM, templates, import/export, cover images, attachments, timeline, linked folders/files/archives/queue), **Maintenance** (schedules, printer filters, type CRUD, completion history, and one-tap guide search via the default search engine), and **Statistics** (native Compose `Canvas` charts)
 
 **Filament inventory**
-- Native and Spoolman inventory backends with spool CRUD, search, material filters, AMS slot assignment/unassignment, and read-only local presets
+- Native and Spoolman inventory backends with spool CRUD, archived filter, multi-select bulk actions, quick weight adjust (set/delta/tare), usage history, AMS-to-Spoolman creation, per-spool presets/K-profiles/suppliers, core weights, and AMS slot assignment/unassignment
 - **Open Filament Database** catalog lookup with pre-filled spool creation
 
 **Wear OS**

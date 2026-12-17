@@ -1,0 +1,4 @@
+• Added Home Assistant sensors/selects, plate detection, firmware badges, and server notifications.
+• Added skip objects, AMS drying & slot actions, K-profiles, XY/extruder jog, and history charts.
+• Expanded Library (printer storage, trash, tags, bulk ops), Inventory, Archive (merge, purge, timelapse), Projects, Queue, and Maintenance (with guide search).
+• Refined app logo, About links, and Notifications layout.
