@@ -112,7 +112,7 @@ fun AboutScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Native Android client for self-hosted Printbuddy servers.",
+                    text = "Unofficial native Android client for self-hosted Printbuddy servers.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -184,7 +184,7 @@ fun AboutScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = "License")
+                SectionHeader(title = "License & notice")
                 OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -196,7 +196,7 @@ fun AboutScreen(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "Printbuddy Mobile is free and open-source software licensed under AGPL-3.0. All requests go directly to your self-hosted Printbuddy server with no cloud relay.",
+                            text = "Printbuddy Mobile is an unofficial, independent, open-source project licensed under AGPL-3.0. It is not affiliated with or endorsed by Printbuddy (vmhomelab/Printbuddy), DoYouHost/bambuddy-mobile, Bambu Lab, or any printer manufacturer. All requests go directly to your self-hosted Printbuddy server with no cloud relay.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

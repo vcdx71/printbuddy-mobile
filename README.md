@@ -1,12 +1,12 @@
-# Printbuddy Mobile
+# Printbuddy Mobile (Unofficial)
 
-A native **Kotlin** and **Jetpack Compose Material 3** Android phone and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, and Elegoo SDCP printers.
+An **unofficial**, native **Kotlin** and **Jetpack Compose Material 3** Android phone and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, and Elegoo SDCP printers.
 
 Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~4.3 MiB** phone and **~3.5 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
 
-> **Requires a running Printbuddy server.** This app connects directly to your self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) instance over `/api/v1` and WebSockets — there is no third-party cloud service, telemetry, or phone-home relay.
+> **Unofficial, community-maintained client.** This project is developed independently and is **not** affiliated with, endorsed by, or maintained by [Printbuddy](https://github.com/vmhomelab/Printbuddy) (`vmhomelab/Printbuddy`), [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile), Bambu Lab, or any other printer manufacturer. Please report issues with this app in [this repository](https://github.com/vcdx71/printbuddy-mobile/issues), not to the Printbuddy project. All trademarks and branding belong to their respective owners.
 >
-> **Not affiliated with Bambu Lab or other printer manufacturers.** All trademarks belong to their respective owners.
+> **Requires a running Printbuddy server.** This app connects directly to your self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) instance over `/api/v1` and WebSockets — there is no third-party cloud service, telemetry, or phone-home relay.
 >
 > **Upstream attribution (AGPL-3.0):** Originally forked from [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile) (`feat/printbuddy-support` + `dev`) and rewritten natively in Kotlin, Jetpack Compose Material 3 (`:mobile`), and Wear Compose Material 3 (`:wear`). See [NOTICE-modifications.md](NOTICE-modifications.md) and [LICENSE](LICENSE).
 

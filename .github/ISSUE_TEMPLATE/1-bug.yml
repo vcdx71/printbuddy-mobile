@@ -1,5 +1,5 @@
 name: Bug
-description: Something in the app does not work as it should
+description: Something in this unofficial app does not work as it should
 labels: ["bug"]
 body:
   - type: checkboxes

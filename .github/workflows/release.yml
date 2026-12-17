@@ -236,6 +236,8 @@ jobs:
 
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           {
+            echo "_Unofficial, independently maintained Android and Wear OS client — not affiliated with or endorsed by \`vmhomelab/Printbuddy\`._"
+            echo ""
             if [ -f "docs/releases/v${VERSION}.md" ]; then
               cat "docs/releases/v${VERSION}.md"
               echo ""

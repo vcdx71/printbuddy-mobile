@@ -1,6 +1,6 @@
 # Contributing to Printbuddy Mobile
 
-Thanks for wanting to help! Printbuddy Mobile is a small, self-hosted companion app built in native Kotlin and Jetpack Compose for [Printbuddy](https://github.com/vmhomelab/Printbuddy).
+Thanks for wanting to help! Printbuddy Mobile is an unofficial, community-maintained companion app built in native Kotlin and Jetpack Compose for self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) servers. It is maintained independently and is not affiliated with or endorsed by `vmhomelab/Printbuddy`.
 
 ## Before opening a pull request
 

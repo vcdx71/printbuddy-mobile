@@ -14,7 +14,7 @@ body:
     attributes:
       label: Does the Printbuddy server support it?
       description: >
-        This is a client for your own server — if its API cannot do it, the app cannot either.
+        This is an unofficial client for your own server — if its API cannot do it, the app cannot either.
         A link to the endpoint, PR, or issue helps; leave it empty if you do not know.
     validations:
       required: false

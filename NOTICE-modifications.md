@@ -4,6 +4,8 @@ This file provides prominent modification notices for **Printbuddy Mobile** (`vc
 
 Printbuddy Mobile is a modified fork of [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile), licensed under AGPL-3.0. Full upstream git history and copyright notices are preserved in this repository.
 
+This project is an independent, unofficial client and is not affiliated with, endorsed by, or maintained by `vmhomelab/Printbuddy`, `DoYouHost/bambuddy-mobile`, Bambu Lab, or any other printer manufacturer.
+
 - **Upstream repository:** `https://github.com/DoYouHost/bambuddy-mobile`
 - **Upstream comparison bases:**
   - `feat/printbuddy-support` (`81b1cd996981601ed03f831aa83530096806b31a`)

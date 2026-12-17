@@ -1,6 +1,6 @@
 # Printbuddy Mobile — instructions for coding agents
 
-Native **Kotlin** and **Jetpack Compose Material 3** Android phone (`:mobile`) and Wear OS (`:wear`) companion app for self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) servers. Connects directly over `/api/v1` and WebSockets — no cloud relay, telemetry, or Flutter runtime.
+Unofficial, native **Kotlin** and **Jetpack Compose Material 3** Android phone (`:mobile`) and Wear OS (`:wear`) companion app for self-hosted [Printbuddy](https://github.com/vmhomelab/Printbuddy) servers (independently maintained; not affiliated with `vmhomelab/Printbuddy`). Connects directly over `/api/v1` and WebSockets — no cloud relay, telemetry, or Flutter runtime.
 
 ## Remotes & git hygiene
 

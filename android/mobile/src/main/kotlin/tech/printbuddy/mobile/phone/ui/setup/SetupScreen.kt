@@ -599,7 +599,7 @@ fun SetupScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Connect to your self-hosted server",
+                        text = "Unofficial client for your self-hosted server",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Printbuddy server (upstream project)
+  - name: Printbuddy server (official upstream project)
     url: https://github.com/vmhomelab/Printbuddy/issues
-    about: Problems with the Printbuddy server itself — this app only talks to it.
+    about: Problems with the Printbuddy server itself (not this unofficial Android/Wear OS app — report app issues here instead).
