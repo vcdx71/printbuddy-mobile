@@ -2,7 +2,7 @@
 
 An **unofficial**, native **Kotlin** and **Jetpack Compose Material 3** Android phone and Wear OS companion app for [Printbuddy](https://github.com/vmhomelab/Printbuddy) — a self-hosted, multi-printer 3D print manager supporting Bambu Lab, Klipper (Moonraker/Mainsail/Fluidd), OctoPrint, PrusaLink, Prusa Connect, and Elegoo SDCP printers.
 
-Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~4.3 MiB** phone and **~3.5 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
+Built specifically for Printbuddy with no Flutter runtime overhead, delivering **~4.4 MiB** phone and **~3.5 MiB** Wear OS release APKs (down from ~117 MiB and ~75 MiB in the earlier Flutter builds), native Android 16 Live Updates, and a zero-Flutter Wear Data Layer relay.
 
 > **Unofficial, community-maintained client.** This project is developed independently and is **not** affiliated with, endorsed by, or maintained by [Printbuddy](https://github.com/vmhomelab/Printbuddy) (`vmhomelab/Printbuddy`), [DoYouHost/bambuddy-mobile](https://github.com/DoYouHost/bambuddy-mobile), Bambu Lab, or any other printer manufacturer. Please report issues with this app in [this repository](https://github.com/vcdx71/printbuddy-mobile/issues), not to the Printbuddy project. All trademarks and branding belong to their respective owners.
 >

@@ -1,0 +1,4 @@
+• Hardened state handling, validation, and async flows across Printers, Archive, Library, Inventory, Maintenance, Projects, Queue, and Server notifications.
+• Added async timelapse HTTP 202 polling, progress scaling, and overwrite warnings.
+• Protected existing replacement files during printer-storage downloads and added Library Trash pagination.
+• Clarified unofficial, independent client status across the app and docs.
