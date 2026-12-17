@@ -218,4 +218,6 @@
     <string name="camera_demo_unavailable">Esta impresora de demostración está desconectada, así que no hay imagen de cámara.</string>
     <string name="camera_fit">Ajustar</string>
     <string name="camera_fill">Rellenar</string>
+    <string name="camera_controls">Controles de cámara</string>
+    <string name="camera_select_unavailable">No disponible</string>
 </resources>

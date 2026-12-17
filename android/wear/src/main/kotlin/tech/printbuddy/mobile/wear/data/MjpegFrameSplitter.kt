@@ -6,6 +6,9 @@ package tech.printbuddy.mobile.wear.data
 interface WearCameraSource {
     suspend fun streamCamera(printerId: Int, onFrame: suspend (ByteArray) -> Unit)
     suspend fun fetchCameraSnapshot(printerId: Int): ByteArray
+    suspend fun getCameraHaSelects(printerId: Int): List<HaSelectState> = emptyList()
+    suspend fun chooseHaSelectOption(selectId: Int, option: String): HaSelectState =
+        throw UnsupportedOperationException("HA selects not supported")
 }
 
 /**

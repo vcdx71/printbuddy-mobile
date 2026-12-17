@@ -438,4 +438,26 @@ class WearDataTest {
         assertTrue(elegoo.hasCamera(connected = true))
         assertFalse(elegoo.hasCamera(connected = false))
     }
+
+    @Test
+    fun haSelectStatePreservesOrderCasingAndReachability() {
+        val state = HaSelectState.fromMap(
+            mapOf(
+                "id" to 4,
+                "name" to "Camera",
+                "entity_id" to "select.h3c_live_view_camera",
+                "state" to "BirdsEye",
+                "options" to listOf("main", "BirdsEye", 123, null),
+                "reachable" to true,
+            ),
+        )!!
+        assertEquals(listOf("main", "BirdsEye"), state.options)
+        assertEquals("BirdsEye", state.activeOption)
+        assertNull(state.copy(state = "birdseye").activeOption)
+        assertNull(state.copy(reachable = false).activeOption)
+        assertFalse(
+            HaSelectState.fromMap(mapOf("id" to 5, "entity_id" to "select.x"))!!.reachable,
+        )
+        assertNull(HaSelectState.fromMap(mapOf("id" to 6)))
+    }
 }

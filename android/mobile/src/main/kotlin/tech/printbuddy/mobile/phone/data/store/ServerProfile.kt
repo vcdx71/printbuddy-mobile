@@ -328,9 +328,11 @@ object Permissions {
     const val FILAMENTS_UPDATE = "filaments:update"
     const val PROJECTS_UPDATE = "projects:update"
     const val USERS_READ_SLIM = "users:read_slim"
+    const val SMART_PLUGS_READ = "smart_plugs:read"
     const val SMART_PLUGS_CREATE = "smart_plugs:create"
     const val SMART_PLUGS_UPDATE = "smart_plugs:update"
     const val SMART_PLUGS_DELETE = "smart_plugs:delete"
+    const val SMART_PLUGS_CONTROL = "smart_plugs:control"
 
     private val API_KEY_DENIED = setOf(
         SETTINGS_UPDATE,

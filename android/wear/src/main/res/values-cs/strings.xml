@@ -226,4 +226,6 @@
     <string name="camera_demo_unavailable">Tato ukázková tiskárna je odpojená, proto nemá obraz z kamery.</string>
     <string name="camera_fit">Přizpůsobit</string>
     <string name="camera_fill">Vyplnit</string>
+    <string name="camera_controls">Ovládání kamery</string>
+    <string name="camera_select_unavailable">Nedostupné</string>
 </resources>

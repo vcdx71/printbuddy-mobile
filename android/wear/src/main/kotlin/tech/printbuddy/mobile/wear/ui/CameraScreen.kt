@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.runtime.Composable
@@ -41,6 +42,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +72,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledTonalButton
@@ -76,15 +81,22 @@ import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.RadioButton
 import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import tech.printbuddy.mobile.R
+import tech.printbuddy.mobile.wear.data.HaSelectState
 import tech.printbuddy.mobile.wear.data.WearHttpException
 import tech.printbuddy.mobile.wear.state.WearAppState
 import tech.printbuddy.mobile.wear.state.WearFleetController
@@ -98,6 +110,7 @@ private const val MIN_FRAME_INTERVAL_MS = 120L
 private const val MJPEG_RETRY_DELAY_MS = 1_500L
 private const val SNAPSHOT_INTERVAL_MS = 5_000L
 private const val HUD_AUTO_HIDE_MS = 3_000L
+private const val HA_SELECT_POLL_INTERVAL_MS = 15_000L
 
 @Composable
 fun CameraScreen(
@@ -105,9 +118,11 @@ fun CameraScreen(
     printerName: String,
     controller: WearFleetController,
     appState: WearAppState,
+    onFeedback: (WearFeedback) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val isDemo = appState.profile?.isDemo == true
     val livePrinter = appState.fleet.drawableFleet?.byId(printerId)
@@ -126,10 +141,18 @@ fun CameraScreen(
     var offset by remember(printerId) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var isResumed by remember { mutableStateOf(false) }
+    var haSelects by remember(printerId) { mutableStateOf<List<HaSelectState>>(emptyList()) }
+    var pendingSelectId by remember(printerId) { mutableStateOf<Int?>(null) }
+    var showSelectPicker by remember(printerId) { mutableStateOf(false) }
+    var activeSelectId by remember(printerId) { mutableStateOf<Int?>(null) }
+    val currentPendingSelectId by rememberUpdatedState(pendingSelectId)
+    val currentPrinterId by rememberUpdatedState(printerId)
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+    LaunchedEffect(showSelectPicker) {
+        if (!showSelectPicker) {
+            runCatching { focusRequester.requestFocus() }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -161,10 +184,78 @@ fun CameraScreen(
     }
 
     // Auto-hide HUD while video is playing so the round face stays unobstructed.
-    LaunchedEffect(showHud, hudNonce, mode) {
-        if (showHud && (mode == CameraFeedMode.LIVE || mode == CameraFeedMode.SNAPSHOT)) {
+    LaunchedEffect(showHud, hudNonce, mode, showSelectPicker) {
+        if (showHud && !showSelectPicker && (mode == CameraFeedMode.LIVE || mode == CameraFeedMode.SNAPSHOT)) {
             delay(HUD_AUTO_HIDE_MS)
             showHud = false
+        }
+    }
+
+    LaunchedEffect(lifecycleOwner, printerId, isDemo) {
+        if (isDemo || printerId <= 0) {
+            haSelects = emptyList()
+            return@LaunchedEffect
+        }
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val source = controller.cameraSource() ?: return@repeatOnLifecycle
+            while (true) {
+                try {
+                    val fetched = source.getCameraHaSelects(printerId)
+                    val pending = currentPendingSelectId
+                    haSelects = if (pending != null) {
+                        fetched.map { item ->
+                            if (item.id == pending) haSelects.firstOrNull { it.id == pending } ?: item else item
+                        }
+                    } else {
+                        fetched
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: WearHttpException) {
+                    if (e.statusCode in setOf(403, 404, 405, 501)) {
+                        haSelects = emptyList()
+                        return@repeatOnLifecycle
+                    }
+                } catch (_: JSONException) {
+                    haSelects = emptyList()
+                    return@repeatOnLifecycle
+                } catch (_: Throwable) {
+                    // Keep previously loaded selects visible on transient errors.
+                }
+                delay(HA_SELECT_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    fun chooseHaSelectOption(item: HaSelectState, option: String) {
+        showSelectPicker = false
+        activeSelectId = null
+        hudNonce++
+        if (option == item.activeOption || pendingSelectId != null) return
+        val source = controller.cameraSource() ?: return
+        val reqPrinterId = printerId
+        pendingSelectId = item.id
+        scope.launch {
+            try {
+                val updated = source.chooseHaSelectOption(item.id, option)
+                if (currentPrinterId != reqPrinterId) return@launch
+                haSelects = haSelects.map { if (it.id == updated.id) updated else it }
+                onFeedback(WearFeedback("${updated.name}: ${updated.state ?: option}", isError = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (currentPrinterId != reqPrinterId) return@launch
+                onFeedback(WearFeedback(formatActionError(context, e), isError = true))
+                if (e is WearHttpException && e.statusCode in setOf(404, 422, 503)) {
+                    runCatching { source.getCameraHaSelects(reqPrinterId) }.onSuccess { refreshed ->
+                        if (currentPrinterId == reqPrinterId) haSelects = refreshed
+                    }
+                }
+            } finally {
+                if (currentPrinterId == reqPrinterId && pendingSelectId == item.id) {
+                    pendingSelectId = null
+                }
+            }
         }
     }
 
@@ -481,9 +572,11 @@ fun CameraScreen(
                 }
             }
 
-            // Bottom HUD: fit/fill toggle + refresh (restarts MJPEG).
+            // Bottom HUD: fit/fill toggle, optional HA select picker, and refresh (restarts MJPEG).
+            val hasFrame = currentFrame != null || (isDemo && isConnected)
+            val hasSelects = !isDemo && haSelects.isNotEmpty()
             AnimatedVisibility(
-                visible = showHud && (currentFrame != null || (isDemo && isConnected)),
+                visible = showSelectPicker || (showHud && (hasFrame || hasSelects)) || (!hasFrame && hasSelects && mode == CameraFeedMode.ERROR),
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -504,25 +597,52 @@ fun CameraScreen(
                         containerColor = Color.Black.copy(alpha = 0.65f),
                         contentColor = Color.White,
                     )
-                    FilledTonalIconButton(
-                        onClick = {
-                            cropToFill = !cropToFill
-                            scale = 1f
-                            offset = Offset.Zero
-                            hudNonce++
-                        },
-                        colors = btnColors,
-                        modifier = Modifier.size(IconButtonDefaults.SmallButtonSize),
-                    ) {
-                        Icon(
-                            imageVector = if (cropToFill) Icons.Rounded.FitScreen else Icons.Rounded.CropFree,
-                            contentDescription = stringResource(
-                                if (cropToFill) R.string.camera_fit else R.string.camera_fill,
-                            ),
-                            modifier = Modifier.size(IconButtonDefaults.SmallIconSize),
-                        )
+                    if (hasFrame) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                cropToFill = !cropToFill
+                                scale = 1f
+                                offset = Offset.Zero
+                                hudNonce++
+                            },
+                            colors = btnColors,
+                            modifier = Modifier.size(IconButtonDefaults.SmallButtonSize),
+                        ) {
+                            Icon(
+                                imageVector = if (cropToFill) Icons.Rounded.FitScreen else Icons.Rounded.CropFree,
+                                contentDescription = stringResource(
+                                    if (cropToFill) R.string.camera_fit else R.string.camera_fill,
+                                ),
+                                modifier = Modifier.size(IconButtonDefaults.SmallIconSize),
+                            )
+                        }
                     }
-                    if (!isDemo) {
+                    if (hasSelects) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                activeSelectId = haSelects.singleOrNull()?.id
+                                showSelectPicker = true
+                                hudNonce++
+                            },
+                            enabled = pendingSelectId == null,
+                            colors = btnColors,
+                            modifier = Modifier.size(IconButtonDefaults.SmallButtonSize),
+                        ) {
+                            if (pendingSelectId != null) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(IconButtonDefaults.SmallIconSize),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = stringResource(R.string.camera_controls),
+                                    modifier = Modifier.size(IconButtonDefaults.SmallIconSize),
+                                )
+                            }
+                        }
+                    }
+                    if (hasFrame && !isDemo) {
                         FilledTonalIconButton(
                             onClick = {
                                 mode = CameraFeedMode.CONNECTING
@@ -540,6 +660,103 @@ fun CameraScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    val transformationSpec = rememberTransformationSpec()
+    val focusedSelect = activeSelectId?.let { id -> haSelects.firstOrNull { it.id == id } }
+        ?: haSelects.singleOrNull()
+    AlertDialog(
+        visible = showSelectPicker && haSelects.isNotEmpty(),
+        onDismissRequest = {
+            showSelectPicker = false
+            activeSelectId = null
+        },
+        transformationSpec = transformationSpec,
+        title = {
+            Text(
+                text = focusedSelect?.name ?: stringResource(R.string.camera_controls),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        text = if (focusedSelect != null && (!focusedSelect.reachable || focusedSelect.options.isEmpty())) {
+            {
+                Text(
+                    text = stringResource(R.string.camera_select_unavailable),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            null
+        },
+        edgeButton = {
+            AlertDialogDefaults.EdgeButton(
+                onClick = {
+                    if (focusedSelect != null && haSelects.size > 1) {
+                        activeSelectId = null
+                    } else {
+                        showSelectPicker = false
+                        activeSelectId = null
+                    }
+                },
+            )
+        },
+    ) {
+        if (focusedSelect != null) {
+            items(focusedSelect.options.size) { index ->
+                val option = focusedSelect.options[index]
+                RadioButton(
+                    selected = focusedSelect.activeOption == option,
+                    enabled = focusedSelect.reachable && pendingSelectId == null,
+                    onSelect = { chooseHaSelectOption(focusedSelect, option) },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    label = {
+                        Text(
+                            text = option,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        } else {
+            items(haSelects.size) { index ->
+                val item = haSelects[index]
+                val subtitle = when {
+                    !item.reachable -> stringResource(R.string.camera_select_unavailable)
+                    item.activeOption != null -> item.activeOption
+                    else -> item.state
+                }
+                FilledTonalButton(
+                    onClick = { activeSelectId = item.id },
+                    enabled = item.reachable && item.options.isNotEmpty() && pendingSelectId == null,
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    label = {
+                        Text(
+                            text = item.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    secondaryLabel = subtitle?.let { sub ->
+                        {
+                            Text(
+                                text = sub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                )
             }
         }
     }

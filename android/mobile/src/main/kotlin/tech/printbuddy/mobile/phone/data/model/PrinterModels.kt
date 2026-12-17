@@ -1380,3 +1380,50 @@ data class SmartPlugReading(
         }
     }
 }
+
+/**
+ * Live state and options for a Home Assistant `select.*` or `input_select.*`
+ * entity bound to a printer (`PrinterHASelectState`).
+ *
+ * Exact option ordering and casing (and [state] casing) are preserved because
+ * Home Assistant's `select_option` service is case-sensitive.
+ */
+@Serializable
+data class PrinterHaSelectState(
+    val id: Int,
+    val name: String,
+    val entityId: String,
+    val state: String? = null,
+    val options: List<String> = emptyList(),
+    val reachable: Boolean = false,
+    val showOnPrinterCard: Boolean = true,
+    val showInCameraView: Boolean = false,
+    val lastChanged: String? = null,
+) {
+    /** Current [state] when reachable and present in [options] (exact match), else `null`. */
+    val activeOption: String?
+        get() = state?.takeIf { reachable && it in options }
+
+    companion object {
+        fun fromMap(map: Map<String, Any?>): PrinterHaSelectState? {
+            val id = map["id"].asIntOrNull() ?: return null
+            val entityId = map["entity_id"].asNonBlankString() ?: return null
+            val name = map["name"].asNonBlankString() ?: entityId
+            val state = map["state"] as? String
+            val options = map["options"].asList().filterIsInstance<String>()
+            return PrinterHaSelectState(
+                id = id,
+                name = name,
+                entityId = entityId,
+                state = state,
+                options = options,
+                reachable = map["reachable"].asBoolOrNull() ?: false,
+                showOnPrinterCard = map["show_on_printer_card"].asBoolOrNull() ?: true,
+                showInCameraView = map["show_in_camera_view"].asBoolOrNull() ?: false,
+                lastChanged = map["last_changed"].asNonBlankString(),
+            )
+        }
+
+        fun fromJson(obj: JSONObject): PrinterHaSelectState? = fromMap(obj.toMap())
+    }
+}

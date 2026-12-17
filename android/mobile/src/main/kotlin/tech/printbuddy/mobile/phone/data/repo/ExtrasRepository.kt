@@ -17,6 +17,7 @@ import tech.printbuddy.mobile.phone.data.model.MaintenanceHistoryEntry
 import tech.printbuddy.mobile.phone.data.model.MaintenanceInterval
 import tech.printbuddy.mobile.phone.data.model.MaintenanceOverview
 import tech.printbuddy.mobile.phone.data.model.MaintenanceType
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSelectState
 import tech.printbuddy.mobile.phone.data.model.Project
 import tech.printbuddy.mobile.phone.data.model.ProjectBomItem
 import tech.printbuddy.mobile.phone.data.model.ProjectBomItemInput
@@ -788,6 +789,37 @@ class ExtrasRepository(private val api: PrintbuddyApiClient) {
     suspend fun setSmartPlugPower(plugId: Int, on: Boolean) =
         controlSmartPlug(plugId, if (on) SmartPlugAction.ON else SmartPlugAction.OFF)
 
+    // ==================== Home Assistant Selects ====================
+
+    /**
+     * `GET /api/v1/ha-selects/by-printer/{printerId}/states[?surface=card|camera]`.
+     *
+     * Callers distinguish absent routes (`404`/`405`) and `403` from transient
+     * errors so older servers without HA selects stop being polled.
+     */
+    suspend fun getHaSelectStates(
+        printerId: Int,
+        surface: String? = null,
+    ): List<PrinterHaSelectState> {
+        val query = surface?.trim()?.takeIf { it.isNotEmpty() }?.let { mapOf("surface" to it) }
+        val raw = api.get("$ENDPOINT_HA_SELECT_BASE/by-printer/$printerId/states", query = query)
+        return parseJsonObjectList(raw, "HA select states", PrinterHaSelectState::fromMap)
+    }
+
+    /**
+     * `POST /api/v1/ha-selects/{selectId}/select` (`{"option": "<exact>"}`).
+     * Preserves exact option casing for Home Assistant's `select_option` service.
+     */
+    suspend fun chooseHaSelectOption(selectId: Int, option: String): PrinterHaSelectState {
+        val body = JSONObject().put("option", option)
+        val raw = api.post("$ENDPOINT_HA_SELECT_BASE/$selectId/select", jsonBody = body.toString())
+        val obj = requireJsonObject(raw, "HA select state")
+        return PrinterHaSelectState.fromJson(obj) ?: throw ApiException(
+            code = ApiErrorCode.MALFORMED_RESPONSE,
+            detail = "Malformed HA select state response",
+        )
+    }
+
     // --- Private helpers ---
 
     private fun parseRequiredProjectDetail(raw: String, label: String): ProjectDetail {
@@ -839,5 +871,6 @@ class ExtrasRepository(private val api: PrintbuddyApiClient) {
         private const val ENDPOINT_SETTINGS_PUT = "/api/v1/settings/"
         private const val ENDPOINT_SMART_PLUG_BASE = "/api/v1/smart-plugs"
         private const val ENDPOINT_SMART_PLUGS = "/api/v1/smart-plugs/"
+        private const val ENDPOINT_HA_SELECT_BASE = "/api/v1/ha-selects"
     }
 }

@@ -218,4 +218,6 @@
     <string name="camera_demo_unavailable">Esta impressora de demonstração está offline, por isso não há imagem da câmara.</string>
     <string name="camera_fit">Ajustar</string>
     <string name="camera_fill">Preencher</string>
+    <string name="camera_controls">Controlos da câmara</string>
+    <string name="camera_select_unavailable">Indisponível</string>
 </resources>

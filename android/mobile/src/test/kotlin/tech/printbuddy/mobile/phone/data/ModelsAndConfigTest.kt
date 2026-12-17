@@ -23,6 +23,7 @@ import tech.printbuddy.mobile.phone.data.model.LoginResult
 import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.model.PrinterBucket
 import tech.printbuddy.mobile.phone.data.model.PrinterCreateUpdate
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSelectState
 import tech.printbuddy.mobile.phone.data.model.PrinterProvider
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.model.QueueItem
@@ -41,6 +42,7 @@ import tech.printbuddy.mobile.phone.data.store.ClientCertConfig
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.CustomCaConfig
 import tech.printbuddy.mobile.phone.data.store.EdgeAccessConfig
+import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.data.store.ServerProfile
 import tech.printbuddy.mobile.phone.data.store.StoredCredentials
 import tech.printbuddy.mobile.phone.data.store.WatchConfig
@@ -778,5 +780,55 @@ class ModelsAndConfigTest {
             "secret_jwt" in LoginResult.Success("secret_jwt").toString(),
         )
         assertNotNull(ServerProfile.fromJsonString("""{"baseUrl":"https://pb.example.com","authMode":"jwt","label":null}"""))
+    }
+
+    @Test
+    fun printerHaSelectState_preservesExactOrderAndCasingAndFailsClosed() {
+        val parsed = PrinterHaSelectState.fromJson(
+            JSONObject(
+                """
+                {
+                  "id": 7,
+                  "name": "Live View Camera",
+                  "entity_id": "select.h3c_live_view_camera",
+                  "state": "BirdsEye",
+                  "options": ["main", "BirdsEye", "Nozzle Cam", 42, null],
+                  "reachable": true,
+                  "show_on_printer_card": true,
+                  "show_in_camera_view": true
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals(listOf("main", "BirdsEye", "Nozzle Cam"), parsed.options)
+        assertEquals("BirdsEye", parsed.activeOption)
+        assertTrue(parsed.showInCameraView)
+
+        // Case mismatch or unreachable yields null activeOption (HA select_option is case-sensitive).
+        assertNull(parsed.copy(state = "birdseye").activeOption)
+        assertNull(parsed.copy(reachable = false).activeOption)
+        assertNull(parsed.copy(state = "unknown").activeOption)
+
+        // Omitted reachable fails closed; missing entity_id returns null.
+        val omitted = PrinterHaSelectState.fromMap(
+            mapOf("id" to 8, "entity_id" to "input_select.light", "options" to listOf("Off", "Bright")),
+        )!!
+        assertEquals("input_select.light", omitted.name)
+        assertFalse(omitted.reachable)
+        assertNull(PrinterHaSelectState.fromMap(mapOf("id" to 9, "name" to "NoEntity")))
+
+        // Pending mutation rows are kept when merging a slower poll result.
+        val local = listOf(parsed.copy(state = "main"))
+        val fetched = listOf(parsed.copy(state = "BirdsEye"), omitted)
+        val merged = tech.printbuddy.mobile.phone.ui.printers.mergeHaSelectStates(local, fetched, setOf(7))
+        assertEquals("main", merged[0].state)
+        assertEquals(8, merged[1].id)
+
+        // Read/control smart-plug permissions stay permitted for API keys (matching PR #107).
+        assertFalse(Permissions.isDeniedForApiKey(Permissions.SMART_PLUGS_READ))
+        assertFalse(Permissions.isDeniedForApiKey(Permissions.SMART_PLUGS_CONTROL))
+        assertTrue(Permissions.isDeniedForApiKey(Permissions.SMART_PLUGS_CREATE))
     }
 }

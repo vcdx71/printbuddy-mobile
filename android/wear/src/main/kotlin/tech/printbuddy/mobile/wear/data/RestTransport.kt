@@ -180,6 +180,21 @@ class RestTransport(
         postJson("/api/v1/smart-plugs/$plugId/control", body)
     }
 
+    override suspend fun getCameraHaSelects(printerId: Int): List<HaSelectState> =
+        WatchWireCodec.jsonToList(
+            getJsonArray("/api/v1/ha-selects/by-printer/$printerId/states?surface=camera"),
+        ).mapNotNull { it.asStringMap()?.let(HaSelectState::fromMap) }
+
+    override suspend fun chooseHaSelectOption(selectId: Int, option: String): HaSelectState {
+        val raw = execute(
+            "/api/v1/ha-selects/$selectId/select",
+            "POST",
+            JSONObject().put("option", option).toString().toRequestBody(JSON_MEDIA),
+        )
+        return HaSelectState.fromMap(WatchWireCodec.jsonToMap(JSONObject(raw)))
+            ?: throw IOException("Malformed HA select state response")
+    }
+
     override suspend fun queueCall(op: WearQueueOp, args: Map<String, Any?>): Map<String, Any?> = when (op) {
         WearQueueOp.LIST -> {
             val pending = WatchWireCodec.jsonToList(getJsonArray("/api/v1/queue/?status=pending"))

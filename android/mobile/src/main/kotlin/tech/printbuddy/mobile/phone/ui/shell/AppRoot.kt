@@ -458,6 +458,7 @@ private fun SignedInShell(
                             session = session,
                             printerId = key.printerId,
                             printerName = key.printerName,
+                            currentUser = currentUser,
                             onBack = ::pop,
                             modifier = Modifier.fillMaxSize(),
                         )

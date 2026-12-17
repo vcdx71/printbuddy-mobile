@@ -218,4 +218,6 @@
     <string name="camera_demo_unavailable">Cette imprimante de démo est hors ligne, il n\'y a donc pas d\'image de caméra.</string>
     <string name="camera_fit">Ajuster</string>
     <string name="camera_fill">Remplir</string>
+    <string name="camera_controls">Contrôles de la caméra</string>
+    <string name="camera_select_unavailable">Indisponible</string>
 </resources>

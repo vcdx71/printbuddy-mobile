@@ -120,6 +120,9 @@ fun PhoneCameraViewer(
     fetchSnapshot: suspend () -> ByteArray,
     onClose: () -> Unit,
     onAuthRefresh: (suspend () -> Unit)? = null,
+    holdHudVisible: Boolean = false,
+    extraControls: (@Composable (onInteract: () -> Unit) -> Unit)? = null,
+    statusBanner: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -168,8 +171,8 @@ fun PhoneCameraViewer(
         }
     }
 
-    LaunchedEffect(showHud, hudNonce, mode) {
-        if (showHud && (mode == CameraFeedMode.LIVE || mode == CameraFeedMode.SNAPSHOT)) {
+    LaunchedEffect(showHud, hudNonce, mode, holdHudVisible) {
+        if (showHud && !holdHudVisible && (mode == CameraFeedMode.LIVE || mode == CameraFeedMode.SNAPSHOT)) {
             delay(HUD_AUTO_HIDE_MS)
             showHud = false
         }
@@ -320,8 +323,9 @@ fun PhoneCameraViewer(
     }
 
     val currentFrame = frame
-    val topBarVisible = showHud || currentFrame == null
-    val bottomBarVisible = showHud && currentFrame != null
+    val topBarVisible = showHud || holdHudVisible || currentFrame == null
+    val bottomBarVisible = (currentFrame != null && (showHud || holdHudVisible)) ||
+        (extraControls != null && (showHud || holdHudVisible || currentFrame == null))
 
     Box(
         modifier = modifier
@@ -491,63 +495,90 @@ fun PhoneCameraViewer(
             }
         }
 
-        // Bottom overlay scrim: Fit/Fill toggle and Refresh (restarts MJPEG).
-        AnimatedVisibility(
-            visible = bottomBarVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
+        // Bottom overlay scrim: optional feedback banner, extra controls (e.g. HA selects),
+        // and Fit/Fill + Refresh buttons when a frame is visible.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.76f)),
-                        ),
-                    )
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                val buttonColors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.65f),
-                    contentColor = Color.White,
-                )
-                FilledTonalButton(
-                    onClick = {
-                        cropToFill = !cropToFill
-                        scale = MIN_ZOOM
-                        offset = Offset.Zero
-                        hudNonce++
-                    },
-                    colors = buttonColors,
+            if (statusBanner != null) {
+                Box(
+                    modifier = Modifier
+                        .then(if (!bottomBarVisible) Modifier.navigationBarsPadding() else Modifier)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = if (cropToFill) Icons.Rounded.FitScreen else Icons.Rounded.CropFree,
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(text = if (cropToFill) "Fit" else "Fill")
+                    statusBanner()
                 }
-                FilledTonalButton(
-                    onClick = {
-                        mode = CameraFeedMode.CONNECTING
-                        refreshNonce++
-                        hudNonce++
-                    },
-                    colors = buttonColors,
+            }
+            AnimatedVisibility(
+                visible = bottomBarVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.76f)),
+                            ),
+                        )
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                    Text(text = "Refresh")
+                    extraControls?.invoke {
+                        showHud = true
+                        hudNonce++
+                    }
+                    if (currentFrame != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val buttonColors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = Color.Black.copy(alpha = 0.65f),
+                                contentColor = Color.White,
+                            )
+                            FilledTonalButton(
+                                onClick = {
+                                    cropToFill = !cropToFill
+                                    scale = MIN_ZOOM
+                                    offset = Offset.Zero
+                                    hudNonce++
+                                },
+                                colors = buttonColors,
+                            ) {
+                                Icon(
+                                    imageVector = if (cropToFill) Icons.Rounded.FitScreen else Icons.Rounded.CropFree,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                                )
+                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                                Text(text = if (cropToFill) "Fit" else "Fill")
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    mode = CameraFeedMode.CONNECTING
+                                    refreshNonce++
+                                    hudNonce++
+                                },
+                                colors = buttonColors,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                                )
+                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                                Text(text = "Refresh")
+                            }
+                        }
+                    }
                 }
             }
         }

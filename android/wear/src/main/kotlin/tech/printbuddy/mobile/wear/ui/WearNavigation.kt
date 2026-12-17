@@ -168,6 +168,7 @@ fun PrintbuddyWearRoot(
                             printerName = key.printerName,
                             controller = controller,
                             appState = appState,
+                            onFeedback = { feedback = it },
                         )
                     }
                     entry<WearRoute.Queue> {

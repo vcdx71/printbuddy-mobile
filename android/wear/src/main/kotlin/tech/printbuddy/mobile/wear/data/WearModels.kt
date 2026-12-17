@@ -454,6 +454,41 @@ data class WearPlug(val reading: SmartPlugReading, val wanted: Boolean? = null) 
     val isOn: Boolean get() = wanted ?: reading.status?.isOn ?: reading.plug.lastIsOn ?: false
 }
 
+/**
+ * Live state and options for a Home Assistant `select.*` or `input_select.*`
+ * entity configured to appear in a printer's camera viewer.
+ * Preserves exact option ordering and casing.
+ */
+data class HaSelectState(
+    val id: Int,
+    val name: String,
+    val entityId: String,
+    val state: String? = null,
+    val options: List<String> = emptyList(),
+    val reachable: Boolean = false,
+) {
+    val activeOption: String?
+        get() = state?.takeIf { reachable && it in options }
+
+    companion object {
+        fun fromMap(map: Map<String, Any?>): HaSelectState? {
+            val id = map["id"].asIntOrNull() ?: return null
+            val entityId = map["entity_id"].asNonBlankString() ?: return null
+            val name = map["name"].asNonBlankString() ?: entityId
+            val state = map["state"] as? String
+            val options = map["options"].asList().filterIsInstance<String>()
+            return HaSelectState(
+                id = id,
+                name = name,
+                entityId = entityId,
+                state = state,
+                options = options,
+                reachable = map["reachable"].asBoolOrNull() ?: false,
+            )
+        }
+    }
+}
+
 enum class QueueItemStatusKind {
     PENDING, SCHEDULED, PRINTING, PAUSED, COMPLETED, CANCELLED, FAILED, SKIPPED, UNKNOWN;
 

@@ -232,4 +232,6 @@
     <string name="camera_demo_unavailable">Ta drukarka demo jest offline, więc nie ma obrazu z kamery.</string>
     <string name="camera_fit">Dopasuj</string>
     <string name="camera_fill">Wypełnij</string>
+    <string name="camera_controls">Sterowanie kamerą</string>
+    <string name="camera_select_unavailable">Niedostępne</string>
 </resources>

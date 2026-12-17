@@ -391,6 +391,52 @@ class AuthAndApiTest {
     }
 
     @Test
+    fun extrasRepository_haSelectStatesAndChoosePreserveExactOptionCasing() = runTest {
+        val lastQuery = AtomicReference<String?>()
+        val lastBody = AtomicReference<String?>()
+        val lastPath = AtomicReference<String?>()
+
+        withLocalServer({ exchange ->
+            lastPath.set(exchange.requestURI.path)
+            lastQuery.set(exchange.requestURI.rawQuery)
+            when {
+                exchange.method == "GET" && exchange.requestURI.path == "/api/v1/ha-selects/by-printer/3/states" -> {
+                    sendJson(
+                        exchange,
+                        200,
+                        """[{"id":7,"name":"Live View Camera","entity_id":"select.h3c_live_view_camera","state":"main","options":["main","BirdsEye"],"reachable":true,"show_on_printer_card":true,"show_in_camera_view":true}]""",
+                    )
+                }
+                exchange.method == "POST" && exchange.requestURI.path == "/api/v1/ha-selects/7/select" -> {
+                    lastBody.set(readBody(exchange))
+                    sendJson(
+                        exchange,
+                        200,
+                        """{"id":7,"name":"Live View Camera","entity_id":"select.h3c_live_view_camera","state":"BirdsEye","options":["main","BirdsEye"],"reachable":true,"show_on_printer_card":true,"show_in_camera_view":true}""",
+                    )
+                }
+                else -> sendJson(exchange, 404, """{"detail":"Not Found"}""")
+            }
+        }) { baseUrl ->
+            PrintbuddyApiClient.forProbe(baseUrl = baseUrl, jwt = "jwt-abc").use { api ->
+                val extras = tech.printbuddy.mobile.phone.data.repo.ExtrasRepository(api)
+                val states = extras.getHaSelectStates(printerId = 3, surface = "camera")
+                assertEquals("surface=camera", lastQuery.get())
+                assertEquals(1, states.size)
+                assertEquals("main", states.single().activeOption)
+
+                val updated = extras.chooseHaSelectOption(selectId = 7, option = "BirdsEye")
+                assertEquals("/api/v1/ha-selects/7/select", lastPath.get())
+                assertEquals("BirdsEye", JSONObject(lastBody.get()!!).getString("option"))
+                assertEquals("BirdsEye", updated.activeOption)
+
+                val err = runCatching { extras.getHaSelectStates(printerId = 99, surface = "camera") }.exceptionOrNull()
+                assertTrue(err is ApiException && err.isRouteAbsent)
+            }
+        }
+    }
+
+    @Test
     fun apiClient_mediaHttpClientRetriesOnceOn401AndNeverOn403() = runTest {
         val mintHits = AtomicInteger(0)
         val okThumbHits = AtomicInteger(0)

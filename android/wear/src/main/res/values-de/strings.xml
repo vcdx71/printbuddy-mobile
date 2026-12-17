@@ -218,4 +218,6 @@
     <string name="camera_demo_unavailable">Dieser Demo-Drucker ist offline, daher gibt es kein Kamerabild.</string>
     <string name="camera_fit">Einpassen</string>
     <string name="camera_fill">Füllen</string>
+    <string name="camera_controls">Kamerasteuerung</string>
+    <string name="camera_select_unavailable">Nicht verfügbar</string>
 </resources>

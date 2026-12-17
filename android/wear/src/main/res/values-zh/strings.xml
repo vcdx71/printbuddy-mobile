@@ -210,4 +210,6 @@
     <string name="camera_demo_unavailable">该演示打印机处于离线状态，没有摄像头画面。</string>
     <string name="camera_fit">适应</string>
     <string name="camera_fill">填充</string>
+    <string name="camera_controls">摄像头控制</string>
+    <string name="camera_select_unavailable">不可用</string>
 </resources>
