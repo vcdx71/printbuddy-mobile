@@ -1,0 +1,3 @@
+• Added Web import for MakerWorld (resolve, profiles, archive options, recent imports) plus a sandboxed browser for public 3D model sites.
+• Captures direct, blob:, and data: downloads (e.g. Thingiverse) in chunks with progress, cancel, and an Open in browser fallback.
+• Added "Import to Printbuddy" to Android's share sheet for HTTPS links and .3mf/.stl/.gcode/.zip files, plus automatic ZIP extraction on Library uploads.

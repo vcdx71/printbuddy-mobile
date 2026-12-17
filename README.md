@@ -59,7 +59,8 @@ Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/u
 **Queue, archive & library**
 - Active print queue with gate-resume banners, sequential reorder, AMS filament mapping (auto-match + manual picker + AMS re-read), and paginated history
 - Filterable, paginated print archive with verdict & filament editing, reprint, photo gallery, and timelapse playback
-- Library folder and file browser with streaming SAF uploads (no full-file RAM buffering) and direct queue/print
+- Library folder and file browser with streaming SAF uploads (automatic server-side ZIP extraction into managed folders, no full-file RAM buffering) and direct queue/print
+- **Web import & Android share sheet** — paste or share HTTPS links (MakerWorld or any public 3D model site) or downloaded `.3mf`, `.stl`, `.gcode`, and `.zip` files directly from any app; resolve and import MakerWorld profiles on the server (with destination folder picker, archive details/cover options, and recent imports), or browse other public sites in a sandboxed in-app WebView with direct, `blob:`, and `data:` download capture
 - Lean **Projects** (BOM & linked archives/queue), **Maintenance** schedules & completion history, and **Statistics** (native Compose `Canvas` charts)
 
 **Filament inventory**
@@ -70,7 +71,7 @@ Printbuddy Mobile talks directly to Printbuddy's `/api/v1` endpoints, `/api/v1/u
 - Dedicated native Wear Compose Material 3 companion ([android/wear](android/wear)) with rotary crown scrolling, fleet status, print controls, live camera viewer (MJPEG + snapshot fallback), queue controls, and accent-color sync from the phone
 - Native Kotlin Wear Data Layer relay (zero Flutter engine) with direct REST fallback
 
-*Intentionally dropped compared to upstream Bambuddy Mobile:* demo mode, legacy Bambuddy `<= 1.2.5` shims, mDNS discovery, finance/billing/cost centers, orders, Manyfold, server-side slicer/pipelines, 3D G-code viewer, wall mode, standalone touch controller, label printer, swatch codes, QR/NFC scanning (`CAMERA`/`NFC` permissions are not requested), and upstream news/usage-analytics/report-relay packages. (A revamped **MakerWorld** import flow is planned next.)
+*Intentionally dropped compared to upstream Bambuddy Mobile:* demo mode, legacy Bambuddy `<= 1.2.5` shims, mDNS discovery, finance/billing/cost centers, orders, Manyfold, server-side slicer/pipelines, 3D G-code viewer, wall mode, standalone touch controller, label printer, swatch codes, QR/NFC scanning (`CAMERA`/`NFC` permissions are not requested), and upstream news/usage-analytics/report-relay packages.
 
 ## Tech stack
 
