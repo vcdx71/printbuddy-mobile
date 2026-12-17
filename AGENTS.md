@@ -16,8 +16,7 @@ Native **Kotlin** and **Jetpack Compose Material 3** Android phone (`:mobile`) a
 - `android/gradle.properties` — single version source of truth (`VERSION_NAME` / `VERSION_CODE`), overridable via `-PversionName=... -PversionCode=...`. `:wear` automatically adds `+1_000_000_000` to `VERSION_CODE`.
 - `android/gradle/wrapper/`, `android/gradlew`, `android/gradlew.bat` — checked-in Gradle wrapper (`9.5.0`).
 - `tool/` — `calver.py` (CalVer `YYYY.M.N` & `versionCode` math), `check_wear_apk.py` (APK & Play screenshot verification), `play_upload.py` / `play.toml` (Google Play Developer API uploader), `fetch_print_error_catalog.py` (updates `print_errors_{en,pl}.json` in both modules).
-- `docs/` — protocol/platform notes, `docs/releases/` (GitHub release notes and `<= 500`-byte `-play.txt` files), `docs/screenshots/` (README), `docs/store-assets/` (Play icon, feature graphic, screenshots).
-- `site/` — live privacy policy and landing page for Google Play. Keep intact.
+- `docs/` — `docs/releases/` (GitHub release notes and `<= 500`-byte `-play.txt` files), `docs/screenshots/` (README), `docs/store-assets/` (Play icon, feature graphic, screenshots).
 
 ## Toolchain & verification
 

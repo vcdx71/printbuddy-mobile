@@ -63,7 +63,7 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              site/*|docs/*|*.md) ;;
+              docs/*|*.md) ;;
               *) needs_build=true; echo "needs a build: $f" ;;
             esac
           done <<< "${files}"
