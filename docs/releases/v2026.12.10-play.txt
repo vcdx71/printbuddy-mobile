@@ -1,0 +1,5 @@
+• Restart background print monitoring automatically after app updates.
+• Persist active print state across restarts so finished or failed prints during updates still notify.
+• Wire Maintenance due (plus print-end reminders), Print outcome requests, and Cloudflare Access alerts.
+• Harden WebSocket 4401/403 recovery, proxy-404 token caching, and Wi-Fi/cellular reconnects.
+• Add a "Send test notification" row in Notifications settings.
