@@ -9,6 +9,7 @@ import tech.printbuddy.mobile.phone.data.model.EXTERNAL_TRAY_ID_BASE
 import tech.printbuddy.mobile.phone.data.model.FilamentMapping
 import tech.printbuddy.mobile.phone.data.model.HmsActions
 import tech.printbuddy.mobile.phone.data.model.HmsError
+import tech.printbuddy.mobile.phone.data.model.MaintenanceOverview
 import tech.printbuddy.mobile.phone.data.model.NextPause
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.model.hmsIsNotifiable
@@ -31,6 +32,10 @@ enum class AlertKind {
     AMS_HUMIDITY,
     BED_COOLED,
     DRYING_FINISHED,
+    MAINTENANCE_DUE,
+    OUTCOME_REQUEST,
+    EDGE_SESSION_ENDED,
+    TEST,
 }
 
 enum class AlarmKind {
@@ -66,6 +71,8 @@ sealed interface MonitorEvent {
         val pauseLayer: Int? = null,
         val pauseMinutes: Int? = null,
         val jobName: String? = null,
+        val restored: Boolean = false,
+        val maintenanceItemId: Int? = null,
     ) : MonitorEvent
 
     data class AlarmTrigger(
@@ -100,11 +107,28 @@ data class OngoingSummary(
     val body: String,
 )
 
+/** Minimal per-printer print state persisted across process restarts and app updates. */
+data class PrinterPrintSnapshot(
+    val printing: Boolean,
+    val state: String? = null,
+    val job: String? = null,
+    val updatedAtMs: Long,
+)
+
+/** Result of evaluating maintenance overview items against the persisted dedup set. */
+data class MaintenanceCheckResult(
+    val alerts: List<MonitorEvent.Alert>,
+    val nextNotifiedIds: Set<Int>,
+    val changed: Boolean,
+)
+
 data class MonitorStep(
     val events: List<MonitorEvent>,
     val ongoing: OngoingSummary?,
     val ongoingChanged: Boolean,
     val nextDeadlineMs: Long?,
+    val persistedStateChanged: Boolean = false,
+    val endedPrinterIds: Set<Int> = emptySet(),
 )
 
 /**
@@ -129,6 +153,7 @@ class PrintMonitor(
 ) {
     private val lock = Any()
     private val memos = LinkedHashMap<Int, PrinterMemo>()
+    private val persistedStates = LinkedHashMap<Int, PrinterPrintSnapshot>()
     private var latest: Map<Int, PrinterStatus> = emptyMap()
     private var lastOngoingKey: OngoingKey? = null
     private var currentOngoing: OngoingSummary? = null
@@ -136,6 +161,38 @@ class PrintMonitor(
 
     val latestOngoing: OngoingSummary?
         get() = synchronized(lock) { currentOngoing }
+
+    /**
+     * Seeds last-known print states loaded from disk so a `RUNNING -> FINISH/FAILED`
+     * transition missed during a process kill or app update can still be reported on
+     * the first live frame. Never overwrites printers already tracked in memory.
+     */
+    fun loadPersistedStates(snapshots: Map<Int, PrinterPrintSnapshot>) = synchronized(lock) {
+        for ((id, snapshot) in snapshots) {
+            if (id !in memos) {
+                persistedStates[id] = snapshot
+            }
+        }
+    }
+
+    /** Returns the current persisted-state snapshot for every tracked printer. */
+    fun snapshotPrintStates(): Map<Int, PrinterPrintSnapshot> = synchronized(lock) {
+        val out = LinkedHashMap<Int, PrinterPrintSnapshot>(memos.size + persistedStates.size)
+        for ((id, snap) in persistedStates) {
+            out[id] = snap
+        }
+        for ((id, memo) in memos) {
+            // Keep deferred persisted snapshots intact while waiting on the first usable frame.
+            if (id in persistedStates || memo.stateUpdatedAtMs <= 0L) continue
+            out[id] = PrinterPrintSnapshot(
+                printing = memo.snapshotPrinting,
+                state = memo.lastState,
+                job = memo.lastJob,
+                updatedAtMs = memo.stateUpdatedAtMs,
+            )
+        }
+        out
+    }
 
     /** Evaluates the latest fleet [statuses] and returns newly fired events and ongoing state. */
     fun update(
@@ -146,28 +203,47 @@ class PrintMonitor(
         latest = LinkedHashMap(statuses)
         carryHmsMemoryOverFeedGapLocked(now)
         val events = mutableListOf<MonitorEvent>()
+        val endedPrinters = LinkedHashSet<Int>()
+        var persistedChanged = false
+        var effectiveStatuses: LinkedHashMap<Int, PrinterStatus>? = null
 
         for ((id, status) in statuses) {
             val existing = memos[id]
             if (existing == null) {
                 val memo = PrinterMemo()
                 memos[id] = memo
-                primeLocked(memo, status, now, prefs)
+                if (primeLocked(id, memo, status, now, prefs, events)) {
+                    persistedChanged = true
+                }
             } else {
-                processPrinterLocked(id, status, existing, now, prefs, events)
+                val suppressed = isStaleRunningAfterCompleteLocked(status, existing, now)
+                if (suppressed) {
+                    val map = effectiveStatuses ?: LinkedHashMap(statuses).also { effectiveStatuses = it }
+                    map[id] = status.copy(state = existing.lastState ?: "FINISH")
+                }
+                if (processPrinterLocked(id, status, existing, now, prefs, events, endedPrinters)) {
+                    persistedChanged = true
+                }
             }
         }
+        val finalStatuses = effectiveStatuses ?: statuses
+        latest = LinkedHashMap(finalStatuses)
 
-        val gone = memos.keys.filter { it !in statuses }
-        for (id in gone) memos.remove(id)
+        val gone = memos.keys.filter { it !in finalStatuses }
+        for (id in gone) {
+            memos.remove(id)
+            persistedChanged = true
+        }
 
         expireOfflineLocked(now, prefs, events)
-        val ongoingChanged = recomputeOngoingLocked(statuses, now)
+        val ongoingChanged = recomputeOngoingLocked(finalStatuses, now)
         MonitorStep(
             events = events,
             ongoing = currentOngoing,
             ongoingChanged = ongoingChanged,
             nextDeadlineMs = computeNextDeadlineLocked(),
+            persistedStateChanged = persistedChanged,
+            endedPrinterIds = endedPrinters,
         )
     }
 
@@ -205,11 +281,108 @@ class PrintMonitor(
     }
 
     /**
+     * Handles the dedicated WebSocket `print_complete` frame as a deduplicated
+     * complement to `printer_status` transitions. Emits only when [printerId] was
+     * currently printing, so arriving before or after `printer_status` never double-posts.
+     */
+    fun onPrintCompleted(
+        printerId: Int,
+        printerName: String?,
+        status: String?,
+        printName: String?,
+        prefs: NotificationPrefs = NotificationPrefs(),
+    ): MonitorStep = synchronized(lock) {
+        val now = nowMs()
+        val normalized = when (status?.trim()?.lowercase(Locale.US)) {
+            "completed", "finish", "finished" -> "FINISH"
+            "failed", "error" -> "FAILED"
+            else -> null
+        } ?: return MonitorStep(emptyList(), currentOngoing, false, computeNextDeadlineLocked())
+        val memo = memos[printerId]
+        if (memo == null || !memo.printing) {
+            return MonitorStep(emptyList(), currentOngoing, false, computeNextDeadlineLocked())
+        }
+        val latestStatus = latest[printerId]
+        val resolvedPrinterName = printerName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: latestStatus?.let(::printerLabel)
+            ?: DEFAULT_PRINTERS_LABEL
+        val resolvedJobName = printName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: memo.lastJob?.takeIf { it.isNotEmpty() }
+            ?: latestStatus?.let(::jobLabel)
+            ?: resolvedPrinterName
+        val events = mutableListOf<MonitorEvent>()
+        emitPrintEndLocked(
+            id = printerId,
+            memo = memo,
+            normalizedState = normalized,
+            printerName = resolvedPrinterName,
+            jobName = resolvedJobName,
+            now = now,
+            prefs = prefs,
+            allowAlarm = true,
+            restored = false,
+            events = events,
+        )
+        val previousStatusJob = memo.lastJob
+        memo.printing = false
+        memo.snapshotPrinting = false
+        memo.lastState = normalized
+        memo.lastJob = resolvedJobName
+        memo.stateUpdatedAtMs = now
+        memo.completedByEventAtMs = now
+        // Match stale cached RUNNING snapshots against the status job key active before completion,
+        // since print_complete may fall back to a raw gcode filename.
+        memo.completedByEventJob = previousStatusJob ?: resolvedJobName
+        persistedStates.remove(printerId)
+        if (latestStatus != null && latestStatus.isPrinting) {
+            latest = latest + (printerId to latestStatus.copy(state = normalized))
+        }
+        val ongoingChanged = recomputeOngoingLocked(latest, now)
+        MonitorStep(
+            events = events,
+            ongoing = currentOngoing,
+            ongoingChanged = ongoingChanged,
+            nextDeadlineMs = computeNextDeadlineLocked(),
+            persistedStateChanged = true,
+            endedPrinterIds = setOf(printerId),
+        )
+    }
+
+    /** Emits an `OUTCOME_REQUEST` alert from a WebSocket `print_confirm_request` frame. */
+    fun onOutcomeRequest(
+        printerId: Int,
+        archiveId: Int,
+        printerName: String?,
+        printName: String?,
+        prefs: NotificationPrefs = NotificationPrefs(),
+    ): MonitorEvent.Alert? {
+        if (!prefs.enabled || !prefs.onOutcomeRequest || archiveId <= 0) return null
+        val resolvedPrinter = printerName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: synchronized(lock) { latest[printerId]?.let(::printerLabel) }
+            ?: DEFAULT_PRINTERS_LABEL
+        val trimmedPrint = printName?.trim()?.takeIf { it.isNotEmpty() }
+        val title = if (trimmedPrint != null) "Did \"$trimmedPrint\" succeed?" else "Confirm print outcome"
+        return MonitorEvent.Alert(
+            notificationId = BAND_OUTCOME_REQUEST + archiveId % ALERT_BAND_WIDTH,
+            printerId = printerId,
+            printerName = resolvedPrinter,
+            kind = AlertKind.OUTCOME_REQUEST,
+            title = title,
+            body = "Tap to confirm whether the print succeeded or failed",
+            jobName = trimmedPrint,
+        )
+    }
+
+    /**
      * Drops deleted printers without resetting [lastFrameAtMs] or replaying remaining
      * printers' last frames through the edge rules.
      */
     fun forget(printerIds: Set<Int>): MonitorStep = synchronized(lock) {
-        for (id in printerIds) memos.remove(id)
+        var persistedChanged = false
+        for (id in printerIds) {
+            if (memos.remove(id) != null) persistedChanged = true
+            if (persistedStates.remove(id) != null) persistedChanged = true
+        }
         if (latest.isNotEmpty()) {
             latest = latest.filterKeys { it !in printerIds }
         }
@@ -219,6 +392,7 @@ class PrintMonitor(
             ongoing = currentOngoing,
             ongoingChanged = ongoingChanged,
             nextDeadlineMs = computeNextDeadlineLocked(),
+            persistedStateChanged = persistedChanged,
         )
     }
 
@@ -230,6 +404,7 @@ class PrintMonitor(
     /** Clears all tracked printer state (e.g. after switching servers). */
     fun reset() = synchronized(lock) {
         memos.clear()
+        persistedStates.clear()
         latest = emptyMap()
         lastOngoingKey = null
         currentOngoing = null
@@ -252,12 +427,18 @@ class PrintMonitor(
     }
 
     private fun primeLocked(
+        id: Int,
         memo: PrinterMemo,
         status: PrinterStatus,
         now: Long,
         prefs: NotificationPrefs,
-    ) {
+        events: MutableList<MonitorEvent>,
+    ): Boolean {
+        var persistedChanged = consumePersistedIfReadyLocked(id, memo, status, now, prefs, events)
         memo.printing = status.isPrinting
+        if (recordPrintSnapshotLocked(memo, status, now)) {
+            persistedChanged = true
+        }
         memo.paused = status.isPaused
         if (status.isPrinting && !status.isPaused) {
             memo.runningStage = status.stgCur
@@ -303,6 +484,147 @@ class PrintMonitor(
             }
         }
         processDryingLocked(0, status, memo, now, prefs, baseline = true, events = null)
+        return persistedChanged
+    }
+
+    private fun consumePersistedIfReadyLocked(
+        id: Int,
+        memo: PrinterMemo,
+        status: PrinterStatus,
+        now: Long,
+        prefs: NotificationPrefs,
+        events: MutableList<MonitorEvent>,
+    ): Boolean {
+        val pending = persistedStates[id] ?: return false
+        // Defer while a partial or offline report does not establish a print state.
+        if (status.state == null && !status.isPrinting) return false
+        persistedStates.remove(id)
+        val age = now - pending.updatedAtMs
+        val normalized = status.state?.uppercase(Locale.US)
+        val incomingJob = rawJobName(status)
+        val sameOrUnknownJob = pending.job == null || incomingJob == null || pending.job == incomingJob
+        if (pending.printing &&
+            age in 0L..RESTORE_MAX_AGE_MS &&
+            !status.isPrinting &&
+            sameOrUnknownJob &&
+            (normalized == "FINISH" || normalized == "FINISHED" || normalized == "FAILED")
+        ) {
+            emitPrintEndLocked(
+                id = id,
+                memo = memo,
+                normalizedState = normalized,
+                printerName = printerLabel(status),
+                jobName = incomingJob ?: pending.job ?: jobLabel(status),
+                now = now,
+                prefs = prefs,
+                allowAlarm = false,
+                restored = true,
+                events = events,
+            )
+        }
+        return true
+    }
+
+    private fun recordPrintSnapshotLocked(
+        memo: PrinterMemo,
+        status: PrinterStatus,
+        now: Long,
+    ): Boolean {
+        // Never overwrite a usable snapshot with a partial or offline report lacking print state.
+        if (status.state == null && !status.isPrinting) return false
+        val normalized = status.state?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
+        val job = rawJobName(status)
+        val activeRefreshDue = status.isPrinting &&
+            (now < memo.stateUpdatedAtMs || now - memo.stateUpdatedAtMs >= ACTIVE_SNAPSHOT_REFRESH_MS)
+        val changed = memo.stateUpdatedAtMs == 0L ||
+            memo.snapshotPrinting != status.isPrinting ||
+            memo.lastState != normalized ||
+            memo.lastJob != job ||
+            activeRefreshDue
+        if (changed) {
+            memo.snapshotPrinting = status.isPrinting
+            memo.lastState = normalized
+            memo.lastJob = job
+            memo.stateUpdatedAtMs = now
+        }
+        return changed
+    }
+
+    private fun emitPrintEndLocked(
+        id: Int,
+        memo: PrinterMemo,
+        normalizedState: String?,
+        printerName: String,
+        jobName: String,
+        now: Long,
+        prefs: NotificationPrefs,
+        allowAlarm: Boolean,
+        restored: Boolean,
+        events: MutableList<MonitorEvent>,
+    ) {
+        when (normalizedState) {
+            "FINISH", "FINISHED" -> {
+                memo.awaitingBedCool = true
+                val title = "Print finished"
+                val body = "$jobName is done"
+                val ringing = allowAlarm && maybeEmitAlarmLocked(
+                    id, memo, printerName, AlarmKind.PRINT_FINISHED, title, body, now, prefs, events,
+                )
+                if (prefs.enabled && prefs.onFinished) {
+                    events.add(
+                        MonitorEvent.Alert(
+                            notificationId = BAND_FINISHED + id,
+                            printerId = id,
+                            printerName = printerName,
+                            kind = AlertKind.PRINT_FINISHED,
+                            title = title,
+                            body = body,
+                            silent = ringing,
+                            jobName = jobName,
+                            restored = restored,
+                        ),
+                    )
+                }
+            }
+            "FAILED" -> {
+                memo.awaitingBedCool = true
+                val title = "Print failed"
+                val body = "$jobName failed"
+                val ringing = allowAlarm && maybeEmitAlarmLocked(
+                    id, memo, printerName, AlarmKind.PRINT_BLOCKED, title, body, now, prefs, events,
+                )
+                if (prefs.enabled && prefs.onFailed) {
+                    events.add(
+                        MonitorEvent.Alert(
+                            notificationId = BAND_FAILED + id,
+                            printerId = id,
+                            printerName = printerName,
+                            kind = AlertKind.PRINT_FAILED,
+                            title = title,
+                            body = body,
+                            silent = ringing,
+                            jobName = jobName,
+                            restored = restored,
+                        ),
+                    )
+                }
+            }
+            // IDLE / cancel / null remain silent.
+        }
+    }
+
+    private fun isStaleRunningAfterCompleteLocked(
+        status: PrinterStatus,
+        memo: PrinterMemo,
+        now: Long,
+    ): Boolean {
+        val completedAt = memo.completedByEventAtMs ?: return false
+        if (memo.printing || !status.isPrinting) return false
+        val incomingJob = rawJobName(status)
+        val sameJob = memo.completedByEventJob == null ||
+            incomingJob == null ||
+            memo.completedByEventJob == incomingJob
+        return sameJob && now in completedAt..(completedAt + PRINT_COMPLETE_GRACE_MS)
     }
 
     private fun processPrinterLocked(
@@ -312,11 +634,27 @@ class PrintMonitor(
         now: Long,
         prefs: NotificationPrefs,
         events: MutableList<MonitorEvent>,
-    ) {
+        endedPrinters: MutableSet<Int>,
+    ): Boolean {
         val wasPrinting = memo.printing
         val isPrinting = status.isPrinting
         val printerName = printerLabel(status)
         val jobName = jobLabel(status)
+        var persistedChanged = if (!wasPrinting) {
+            consumePersistedIfReadyLocked(id, memo, status, now, prefs, events)
+        } else {
+            persistedStates.remove(id) != null
+        }
+
+        // Ignore a stale cached RUNNING snapshot for the same job immediately after
+        // print_complete already closed it (e.g. a sibling printer updated the fleet map).
+        if (memo.completedByEventAtMs != null) {
+            if (isStaleRunningAfterCompleteLocked(status, memo, now)) {
+                return persistedChanged
+            }
+            memo.completedByEventAtMs = null
+            memo.completedByEventJob = null
+        }
 
         // 1. Print start (not-printing -> printing).
         if (!wasPrinting && isPrinting) {
@@ -339,53 +677,25 @@ class PrintMonitor(
 
         // 2. Print end (printing -> not-printing).
         if (wasPrinting && !isPrinting) {
-            when (status.state?.uppercase(Locale.US)) {
-                "FINISH", "FINISHED" -> {
-                    memo.awaitingBedCool = true
-                    val title = "Print finished"
-                    val body = "$jobName is done"
-                    val ringing = maybeEmitAlarmLocked(
-                        id, memo, printerName, AlarmKind.PRINT_FINISHED, title, body, now, prefs, events,
-                    )
-                    if (prefs.enabled && prefs.onFinished) {
-                        events.add(
-                            MonitorEvent.Alert(
-                                notificationId = BAND_FINISHED + id,
-                                printerId = id,
-                                printerName = printerName,
-                                kind = AlertKind.PRINT_FINISHED,
-                                title = title,
-                                body = body,
-                                silent = ringing,
-                                jobName = jobName,
-                            ),
-                        )
-                    }
-                }
-                "FAILED" -> {
-                    memo.awaitingBedCool = true
-                    val title = "Print failed"
-                    val body = "$jobName failed"
-                    val ringing = maybeEmitAlarmLocked(
-                        id, memo, printerName, AlarmKind.PRINT_BLOCKED, title, body, now, prefs, events,
-                    )
-                    if (prefs.enabled && prefs.onFailed) {
-                        events.add(
-                            MonitorEvent.Alert(
-                                notificationId = BAND_FAILED + id,
-                                printerId = id,
-                                printerName = printerName,
-                                kind = AlertKind.PRINT_FAILED,
-                                title = title,
-                                body = body,
-                                silent = ringing,
-                                jobName = jobName,
-                            ),
-                        )
-                    }
-                }
-                // IDLE / cancel / null remain silent.
+            val normalizedEnd = status.state?.uppercase(Locale.US)
+            if (normalizedEnd == "FINISH" || normalizedEnd == "FINISHED" || normalizedEnd == "FAILED") {
+                endedPrinters.add(id)
             }
+            emitPrintEndLocked(
+                id = id,
+                memo = memo,
+                normalizedState = normalizedEnd,
+                printerName = printerName,
+                jobName = jobName,
+                now = now,
+                prefs = prefs,
+                allowAlarm = true,
+                restored = false,
+                events = events,
+            )
+        }
+        if (recordPrintSnapshotLocked(memo, status, now)) {
+            persistedChanged = true
         }
         memo.printing = isPrinting
 
@@ -521,6 +831,7 @@ class PrintMonitor(
 
         // 12. AMS drying finished (1..5 -> 0).
         processDryingLocked(id, status, memo, now, prefs, baseline = false, events = events)
+        return persistedChanged
     }
 
     private fun observeOfflineLocked(connected: Boolean?, memo: PrinterMemo, now: Long) {
@@ -1069,10 +1380,12 @@ class PrintMonitor(
     private fun printerLabel(status: PrinterStatus): String =
         status.name?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_PRINTERS_LABEL
 
-    private fun jobLabel(status: PrinterStatus): String =
+    private fun rawJobName(status: PrinterStatus): String? =
         status.currentPrint?.trim()?.takeIf { it.isNotEmpty() }
             ?: status.gcodeFile?.trim()?.takeIf { it.isNotEmpty() }
-            ?: printerLabel(status)
+
+    private fun jobLabel(status: PrinterStatus): String =
+        rawJobName(status) ?: printerLabel(status)
 
     private data class JobFrame(
         val layer: Int?,
@@ -1108,6 +1421,12 @@ class PrintMonitor(
 
     private class PrinterMemo {
         var printing: Boolean = false
+        var snapshotPrinting: Boolean = false
+        var lastState: String? = null
+        var lastJob: String? = null
+        var stateUpdatedAtMs: Long = 0L
+        var completedByEventAtMs: Long? = null
+        var completedByEventJob: String? = null
         var paused: Boolean = false
         var alarmUntilMs: Long? = null
         var runningStage: Int? = null
@@ -1152,11 +1471,19 @@ class PrintMonitor(
         const val BAND_LOW_FILAMENT = 9 * ALERT_BAND_WIDTH
         const val BAND_HUMIDITY = 10 * ALERT_BAND_WIDTH
         const val BAND_BED_COOLED = 11 * ALERT_BAND_WIDTH
+        const val BAND_MAINTENANCE_DUE = 12 * ALERT_BAND_WIDTH
+        const val BAND_MAINTENANCE_REMINDER = 13 * ALERT_BAND_WIDTH
+        const val BAND_OUTCOME_REQUEST = 14 * ALERT_BAND_WIDTH
         const val BAND_PAUSE_UPCOMING = 17 * ALERT_BAND_WIDTH
         const val BAND_ALARM = 18 * ALERT_BAND_WIDTH
+        const val BAND_EDGE_SESSION = 19 * ALERT_BAND_WIDTH
         const val BAND_PAUSED = 21 * ALERT_BAND_WIDTH
         const val BAND_DRYING_FINISHED = 22 * ALERT_BAND_WIDTH
+        const val BAND_TEST = 23 * ALERT_BAND_WIDTH
 
+        const val RESTORE_MAX_AGE_MS = 24 * 60 * 60 * 1_000L
+        const val ACTIVE_SNAPSHOT_REFRESH_MS = 60 * 60 * 1_000L
+        const val PRINT_COMPLETE_GRACE_MS = 10_000L
         const val OFFLINE_DEBOUNCE_MS = 15_000L
         const val HMS_CLEAR_GRACE_MS = 30_000L
         const val HMS_HOLD_MS = 15_000L
@@ -1199,6 +1526,77 @@ class PrintMonitor(
 
         fun errorAlertId(printerId: Int, error: HmsError): Int =
             BAND_HMS_ERROR + stableDigest("$printerId:${error.dedupKey}") % ALERT_BAND_WIDTH
+
+        /**
+         * Diffs enabled, due maintenance items against [notifiedIds]. Fires once per
+         * newly-due item and drops completed items so they re-arm when next due.
+         */
+        fun evaluateMaintenanceDue(
+            overviews: List<MaintenanceOverview>,
+            notifiedIds: Set<Int>,
+            prefs: NotificationPrefs = NotificationPrefs(),
+        ): MaintenanceCheckResult {
+            if (!prefs.enabled || !prefs.onMaintenanceDue) {
+                return MaintenanceCheckResult(emptyList(), notifiedIds, changed = false)
+            }
+            val dueNow = LinkedHashSet<Int>()
+            val next = LinkedHashSet(notifiedIds)
+            val alerts = mutableListOf<MonitorEvent.Alert>()
+            for (overview in overviews) {
+                for (item in overview.dueItems) {
+                    dueNow.add(item.id)
+                    if (next.add(item.id)) {
+                        val printerName = item.printerName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: overview.printerName.trim().ifEmpty { DEFAULT_PRINTERS_LABEL }
+                        val taskName = item.maintenanceTypeName.trim().ifEmpty { "Maintenance task" }
+                        alerts.add(
+                            MonitorEvent.Alert(
+                                notificationId = BAND_MAINTENANCE_DUE +
+                                    (item.id and 0x7FFFFFFF) % ALERT_BAND_WIDTH,
+                                printerId = overview.printerId,
+                                printerName = printerName,
+                                kind = AlertKind.MAINTENANCE_DUE,
+                                title = "Maintenance due",
+                                body = "$printerName · $taskName",
+                                maintenanceItemId = item.id,
+                            ),
+                        )
+                    }
+                }
+            }
+            next.retainAll(dueNow)
+            return MaintenanceCheckResult(
+                alerts = alerts,
+                nextNotifiedIds = next,
+                changed = next != notifiedIds,
+            )
+        }
+
+        /** Summary reminder posted when a print ends on a printer with due maintenance. */
+        fun buildMaintenanceReminder(
+            overview: MaintenanceOverview,
+            prefs: NotificationPrefs = NotificationPrefs(),
+        ): MonitorEvent.Alert? {
+            if (!prefs.enabled || !prefs.onMaintenanceDue) return null
+            val due = overview.dueItems
+            if (due.isEmpty()) return null
+            val printerName = overview.printerName.trim().ifEmpty { DEFAULT_PRINTERS_LABEL }
+            val count = due.size
+            val body = if (count == 1) {
+                "$printerName · ${due.first().maintenanceTypeName.trim().ifEmpty { "1 task due" }}"
+            } else {
+                "$printerName has $count maintenance tasks due"
+            }
+            return MonitorEvent.Alert(
+                notificationId = BAND_MAINTENANCE_REMINDER +
+                    (overview.printerId and 0x7FFFFFFF) % ALERT_BAND_WIDTH,
+                printerId = overview.printerId,
+                printerName = printerName,
+                kind = AlertKind.MAINTENANCE_DUE,
+                title = "Maintenance reminder",
+                body = body,
+            )
+        }
 
         internal fun stableDigest(input: String): Int {
             var hash = 0x811c9dc5.toInt()

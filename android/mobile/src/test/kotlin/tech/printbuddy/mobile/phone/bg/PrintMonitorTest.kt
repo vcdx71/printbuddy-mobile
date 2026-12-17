@@ -12,6 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tech.printbuddy.mobile.phone.data.model.AmsUnit
 import tech.printbuddy.mobile.phone.data.model.HmsError
+import tech.printbuddy.mobile.phone.data.model.MaintenanceItem
+import tech.printbuddy.mobile.phone.data.model.MaintenanceOverview
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.store.NotificationPrefs
 
@@ -454,6 +456,312 @@ class PrintMonitorTest {
         )
         assertTrue(soon.ongoing?.etaSoon == true)
         assertEquals("99% · ETA soon", soon.ongoing?.body)
+    }
+
+    @Test
+    fun restoredPrintingSnapshotEmitsMissedFinishWithoutAlarm() {
+        val prefs = allAlertsPrefs(alarmOnFinished = true, alarmOnFailed = true)
+        val savedAt = clockMs
+        val first = newMonitor()
+        val running = first.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertTrue(running.persistedStateChanged)
+        val snapshot = first.snapshotPrintStates()
+        assertEquals(true, snapshot[2]?.printing)
+        assertEquals("pixelsnap", snapshot[2]?.job)
+
+        // Simulate app update restart 90 minutes later after the print finished while dead.
+        clockMs = savedAt + 90 * 60_000L
+        val restarted = newMonitor()
+        restarted.loadPersistedStates(snapshot)
+        val step = restarted.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertTrue(step.persistedStateChanged)
+        val alerts = step.events.filterIsInstance<MonitorEvent.Alert>()
+        assertEquals(listOf(AlertKind.PRINT_FINISHED), alerts.map { it.kind })
+        assertTrue(alerts.single().restored)
+        assertTrue(step.events.filterIsInstance<MonitorEvent.AlarmTrigger>().isEmpty())
+
+        // A second restart using the post-finish snapshot must not duplicate the alert.
+        val afterFinishSnapshot = restarted.snapshotPrintStates()
+        assertEquals(false, afterFinishSnapshot[2]?.printing)
+        val third = newMonitor()
+        third.loadPersistedStates(afterFinishSnapshot)
+        val dup = third.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertTrue(dup.events.isEmpty())
+    }
+
+    @Test
+    fun restoredSnapshotDefersWhileOfflineAndIgnoresStaleOrDifferentJob() {
+        val prefs = allAlertsPrefs()
+        val savedAt = clockMs
+        val snap = mapOf(2 to PrinterPrintSnapshot(printing = true, state = "RUNNING", job = "pixelsnap", updatedAtMs = savedAt))
+
+        // Offline initial frame defers; subsequent connected FINISH emits.
+        clockMs = savedAt + 5 * 60_000L
+        val m1 = newMonitor()
+        m1.loadPersistedStates(snap)
+        val offline = m1.update(
+            mapOf(2 to printer(id = 2, name = "H3C", connected = false, connectedReported = false, state = null)),
+            prefs,
+        )
+        assertTrue(offline.events.isEmpty())
+        val online = m1.update(
+            mapOf(2 to printer(id = 2, name = "H3C", connected = true, state = "FAILED", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertEquals(listOf(AlertKind.PRINT_FAILED), online.events.filterIsInstance<MonitorEvent.Alert>().map { it.kind })
+
+        // Different job name is silent.
+        val m2 = newMonitor()
+        m2.loadPersistedStates(snap)
+        val diffJob = m2.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "other_job")),
+            prefs,
+        )
+        assertTrue(diffJob.events.isEmpty())
+
+        // Stale snapshot (> 24h) is silent.
+        clockMs = savedAt + PrintMonitor.RESTORE_MAX_AGE_MS + 1_000L
+        val m3 = newMonitor()
+        m3.loadPersistedStates(snap)
+        val stale = m3.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertTrue(stale.events.isEmpty())
+    }
+
+    @Test
+    fun printCompletedEventFiresOnceAndDeduplicatesWithPrinterStatus() {
+        val prefs = allAlertsPrefs()
+        val monitor = newMonitor()
+        monitor.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "pixelsnap", progress = 80.0)),
+            prefs,
+        )
+
+        // print_complete arriving before printer_status fires and clears ongoing summary.
+        val fromEvent = monitor.onPrintCompleted(
+            printerId = 2,
+            printerName = "H3C",
+            status = "completed",
+            printName = "pixelsnap",
+            prefs = prefs,
+        )
+        assertEquals(listOf(AlertKind.PRINT_FINISHED), fromEvent.events.filterIsInstance<MonitorEvent.Alert>().map { it.kind })
+        assertTrue(fromEvent.ongoingChanged)
+        assertNull(fromEvent.ongoing)
+
+        // Subsequent printer_status FINISH must not double-post.
+        val fromStatus = monitor.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "pixelsnap")),
+            prefs,
+        )
+        assertTrue(fromStatus.events.isEmpty())
+
+        // Reverse order: printer_status FINISH first, then print_complete.
+        monitor.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "clip")),
+            prefs,
+        )
+        val statusFirst = monitor.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "clip")),
+            prefs,
+        )
+        assertEquals(listOf(AlertKind.PRINT_FINISHED), statusFirst.events.filterIsInstance<MonitorEvent.Alert>().map { it.kind })
+        val eventSecond = monitor.onPrintCompleted(2, "H3C", "completed", "clip", prefs)
+        assertTrue(eventSecond.events.isEmpty())
+    }
+
+    @Test
+    fun maintenanceDueDeduplicatesAndRearmsAfterCompletion() {
+        val prefs = NotificationPrefs(enabled = true, onMaintenanceDue = true)
+        val dueItem = MaintenanceItem(
+            id = 7,
+            printerId = 2,
+            printerName = "H3C",
+            maintenanceTypeId = 1,
+            maintenanceTypeName = "Clean Extruder",
+            enabled = true,
+            isDue = true,
+        )
+        val overviewDue = listOf(
+            MaintenanceOverview(printerId = 2, printerName = "H3C", maintenanceItems = listOf(dueItem), dueCount = 1),
+        )
+
+        val first = PrintMonitor.evaluateMaintenanceDue(overviewDue, emptySet(), prefs)
+        assertEquals(1, first.alerts.size)
+        assertEquals(AlertKind.MAINTENANCE_DUE, first.alerts.single().kind)
+        assertEquals(setOf(7), first.nextNotifiedIds)
+        assertTrue(first.changed)
+
+        val second = PrintMonitor.evaluateMaintenanceDue(overviewDue, first.nextNotifiedIds, prefs)
+        assertTrue(second.alerts.isEmpty())
+        assertFalse(second.changed)
+
+        // Completed item clears from dedup set.
+        val overviewOk = listOf(
+            MaintenanceOverview(
+                printerId = 2,
+                printerName = "H3C",
+                maintenanceItems = listOf(dueItem.copy(isDue = false)),
+                dueCount = 0,
+            ),
+        )
+        val cleared = PrintMonitor.evaluateMaintenanceDue(overviewOk, second.nextNotifiedIds, prefs)
+        assertTrue(cleared.alerts.isEmpty())
+        assertTrue(cleared.nextNotifiedIds.isEmpty())
+        assertTrue(cleared.changed)
+
+        // Reminder on print end summarizes due items.
+        val reminder = PrintMonitor.buildMaintenanceReminder(overviewDue.single(), prefs)
+        assertNotNull(reminder)
+        assertEquals("Maintenance reminder", reminder?.title)
+        assertNull(PrintMonitor.buildMaintenanceReminder(overviewOk.single(), prefs))
+    }
+
+    @Test
+    fun outcomeRequestHonorsPrefToggle() {
+        val monitor = newMonitor()
+        val off = monitor.onOutcomeRequest(2, 42, "H3C", "Benchy", NotificationPrefs(enabled = true, onOutcomeRequest = false))
+        assertNull(off)
+
+        val on = monitor.onOutcomeRequest(2, 42, "H3C", "Benchy", NotificationPrefs(enabled = true, onOutcomeRequest = true))
+        assertNotNull(on)
+        assertEquals(AlertKind.OUTCOME_REQUEST, on?.kind)
+        assertEquals(PrintMonitor.BAND_OUTCOME_REQUEST + 42, on?.notificationId)
+    }
+
+    @Test
+    fun offlinePlaceholderPreservesSnapshotAcrossDoubleRestartAndLongPrintRefreshes() {
+        val prefs = allAlertsPrefs()
+        val start = clockMs
+        val live = newMonitor()
+        live.update(mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "long_print")), prefs)
+
+        // Long-running print refreshes updatedAtMs once ACTIVE_SNAPSHOT_REFRESH_MS elapses.
+        clockMs = start + PrintMonitor.RESTORE_MAX_AGE_MS - 60_000L
+        val refreshed = live.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "long_print", progress = 92.0)),
+            prefs,
+        )
+        assertTrue(refreshed.persistedStateChanged)
+        val afterLongRun = live.snapshotPrintStates()
+
+        // Going offline with null state must not overwrite the usable RUNNING snapshot.
+        clockMs += 2 * 60_000L
+        val wentOffline = live.update(
+            mapOf(2 to printer(id = 2, name = "H3C", connected = false, connectedReported = false, state = null)),
+            prefs,
+        )
+        assertFalse(wentOffline.persistedStateChanged)
+        assertEquals(true, live.snapshotPrintStates()[2]?.printing)
+
+        // Restart #1 receives only offline placeholder; re-exported snapshot still retains RUNNING.
+        val restart1 = newMonitor()
+        restart1.loadPersistedStates(afterLongRun)
+        val r1Offline = restart1.update(
+            mapOf(2 to printer(id = 2, name = "H3C", connected = false, connectedReported = false, state = null)),
+            prefs,
+        )
+        assertFalse(r1Offline.persistedStateChanged)
+        val reExported = restart1.snapshotPrintStates()
+        assertEquals(true, reExported[2]?.printing)
+
+        // Partial null-state frame (connectedReported=null) also preserves the RUNNING snapshot.
+        val rPartial = newMonitor()
+        rPartial.loadPersistedStates(afterLongRun)
+        val partialStep = rPartial.update(
+            mapOf(2 to printer(id = 2, name = "H3C", connected = false, connectedReported = null, state = null)),
+            prefs,
+        )
+        assertFalse(partialStep.persistedStateChanged)
+        assertEquals(true, rPartial.snapshotPrintStates()[2]?.printing)
+
+        // Restart #2 past 24h from original start (but < 24h from last active refresh) still alerts.
+        clockMs = start + PrintMonitor.RESTORE_MAX_AGE_MS + 10 * 60_000L
+        val restart2 = newMonitor()
+        restart2.loadPersistedStates(reExported)
+        val r2Finish = restart2.update(
+            mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "long_print")),
+            prefs,
+        )
+        assertEquals(listOf(AlertKind.PRINT_FINISHED), r2Finish.events.filterIsInstance<MonitorEvent.Alert>().map { it.kind })
+        assertTrue(r2Finish.endedPrinterIds.isEmpty())
+    }
+
+    @Test
+    fun staleRunningAfterPrintCompleteDoesNotReAlertOrFlickerAndEndedPrinterIdsTracksSilentEnds() {
+        val prefs = allAlertsPrefs()
+        val monitor = newMonitor()
+        monitor.update(
+            mapOf(
+                1 to printer(id = 1, name = "K2 Plus", state = "IDLE"),
+                2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "pixelsnap", progress = 99.0),
+            ),
+            prefs,
+        )
+        // Completion payload falling back to raw filename still matches stale cached subtask name.
+        val completed = monitor.onPrintCompleted(2, "H3C", "completed", "/data/Metadata/plate_1.gcode", prefs)
+        assertEquals(setOf(2), completed.endedPrinterIds)
+        assertNull(completed.ongoing)
+
+        // Sibling printer updates with a stale cached RUNNING frame for printer 2 within grace.
+        clockMs += 2_000L
+        val staleFleet = monitor.update(
+            mapOf(
+                1 to printer(id = 1, name = "K2 Plus", state = "IDLE", temperatures = mapOf("bed" to 28.0)),
+                2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "pixelsnap", progress = 99.0),
+            ),
+            prefs,
+        )
+        assertTrue(staleFleet.events.isEmpty())
+        assertNull(staleFleet.ongoing)
+
+        // Actual FINISH arrives afterward without duplicating PRINT_FINISHED or endedPrinterIds.
+        clockMs += 1_000L
+        val finish = monitor.update(
+            mapOf(
+                1 to printer(id = 1, name = "K2 Plus", state = "IDLE"),
+                2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "pixelsnap"),
+            ),
+            prefs,
+        )
+        assertTrue(finish.events.isEmpty())
+        assertTrue(finish.endedPrinterIds.isEmpty())
+
+        // With onFinished=false, endedPrinterIds still reports live completion for maintenance reminders.
+        val quietPrefs = NotificationPrefs(enabled = true, onFinished = false, onMaintenanceDue = true)
+        monitor.update(mapOf(2 to printer(id = 2, name = "H3C", state = "RUNNING", currentPrint = "clip")), quietPrefs)
+        val quietEnd = monitor.update(mapOf(2 to printer(id = 2, name = "H3C", state = "FINISH", currentPrint = "clip")), quietPrefs)
+        assertTrue(quietEnd.events.isEmpty())
+        assertEquals(setOf(2), quietEnd.endedPrinterIds)
+    }
+
+    @Test
+    fun maintenanceIgnoresDisabledDueItems() {
+        val disabled = MaintenanceItem(
+            id = 9,
+            printerId = 2,
+            printerName = "H3C",
+            maintenanceTypeId = 1,
+            maintenanceTypeName = "Disabled Task",
+            enabled = false,
+            isDue = true,
+        )
+        val overview = MaintenanceOverview(printerId = 2, printerName = "H3C", maintenanceItems = listOf(disabled), dueCount = 1)
+        val prefs = NotificationPrefs(enabled = true, onMaintenanceDue = true)
+        val res = PrintMonitor.evaluateMaintenanceDue(listOf(overview), emptySet(), prefs)
+        assertTrue(res.alerts.isEmpty())
+        assertNull(PrintMonitor.buildMaintenanceReminder(overview, prefs))
     }
 
     private fun hmsError(

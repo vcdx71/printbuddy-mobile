@@ -62,6 +62,25 @@ class NotificationHelper(context: Context) {
 
     fun hasPermission(): Boolean = PrintAlarm.hasNotificationPermission(app)
 
+    fun isChannelBlocked(channelId: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        ensureChannels()
+        val manager = app.getSystemService(NotificationManager::class.java) ?: return false
+        val channel = manager.getNotificationChannel(channelId) ?: return false
+        return channel.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
+    fun postTestAlert(): Boolean = postAlert(
+        MonitorEvent.Alert(
+            notificationId = PrintMonitor.BAND_TEST,
+            printerId = 0,
+            printerName = "",
+            kind = AlertKind.TEST,
+            title = "Test notification",
+            body = "Printbuddy alerts are working.",
+        ),
+    )
+
     fun channelIdFor(kind: AlertKind): String = when (kind) {
         AlertKind.HMS_ERROR -> CHANNEL_HMS_ERRORS
         AlertKind.AMS_HUMIDITY, AlertKind.DRYING_FINISHED -> CHANNEL_AMS_ALERTS
@@ -221,7 +240,7 @@ class NotificationHelper(context: Context) {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-            putExtra(EXTRA_PRINTER_ID, printerId)
+            if (printerId > 0) putExtra(EXTRA_PRINTER_ID, printerId)
         }
         return PendingIntent.getActivity(
             app,

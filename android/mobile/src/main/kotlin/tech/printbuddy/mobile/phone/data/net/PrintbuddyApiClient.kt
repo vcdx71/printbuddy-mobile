@@ -52,6 +52,7 @@ internal data class RawHttpResponse(
     val body: String,
     val finalUrl: HttpUrl,
     val setCookies: List<String>,
+    val contentType: String? = null,
 )
 
 /**
@@ -895,6 +896,7 @@ class PrintbuddyApiClient internal constructor(
                         body = responseBody,
                         finalUrl = resp.request.url,
                         setCookies = resp.headers("Set-Cookie"),
+                        contentType = resp.header("Content-Type"),
                     )
                 }
             } catch (e: CancellationException) {
@@ -1426,29 +1428,35 @@ class PrintbuddyApiClient internal constructor(
                 ) {
                     return@withLock current.token
                 }
-                val raw = try {
-                    executeRaw(
-                        path = endpoint,
-                        method = "POST",
-                        body = EMPTY_BODY,
-                        includeAuth = true,
-                        allowJwtRetry = true,
-                        throwOnHttpError = true,
-                    ).body
-                } catch (e: ApiException) {
-                    if (e.statusCode == 404 || e.statusCode == 405) {
+                val resp = executeRaw(
+                    path = endpoint,
+                    method = "POST",
+                    body = EMPTY_BODY,
+                    includeAuth = true,
+                    allowJwtRetry = true,
+                    throwOnHttpError = false,
+                )
+                if (resp.statusCode == 404 || resp.statusCode == 405) {
+                    // Only latch route absence on a JSON FastAPI error body; reverse proxies
+                    // (e.g. Traefik during a container restart) return plain-text/HTML 404s.
+                    val isJson = resp.contentType?.lowercase(Locale.US)?.contains("json") == true &&
+                        parseJsonObjectOrNull(resp.body) != null
+                    if (isJson) {
                         stateRef.compareAndSet(
                             current,
                             TokenState(
                                 routeAbsent = true,
-                                routeAbsentStatus = e.statusCode,
+                                routeAbsentStatus = resp.statusCode,
                                 generation = current.generation + 1L,
                             ),
                         )
                         return@withLock null
                     }
-                    throw e
                 }
+                if (resp.statusCode !in 200..299) {
+                    throw ApiException.fromHttpStatus(resp.statusCode, resp.body)
+                }
+                val raw = resp.body
                 val obj = parseJsonObjectOrNull(raw)
                 val token = obj?.takeIf { !it.isNull("token") }
                     ?.let { it.opt("token") as? String }

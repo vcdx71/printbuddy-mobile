@@ -7,24 +7,30 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -59,6 +65,9 @@ import tech.printbuddy.mobile.phone.data.store.NotificationPrefs
 class PrintMonitorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshMutex = Mutex()
+    private val maintenanceMutex = Mutex()
+    private val monitorDispatchLock = Any()
+    private var snapshotDirty: Boolean = false
 
     private val printersById = ConcurrentHashMap<Int, Printer>()
     private val pendingFinishAlerts = ConcurrentHashMap<Int, PendingFinish>()
@@ -148,7 +157,20 @@ class PrintMonitorService : Service() {
 
     private suspend fun runSession(container: PrintbuddyContainer, session: Session) =
         coroutineScope {
+            val serverUrl = session.profile.baseUrl
+            synchronized(monitorDispatchLock) {
+                snapshotDirty = false
+                if (container.session.value === session) {
+                    container.printMonitor.loadPersistedStates(
+                        container.store.loadMonitorPrintStates(serverUrl),
+                    )
+                }
+            }
             session.ws.start()
+
+            launch {
+                observeDefaultNetwork(session)
+            }
 
             launch {
                 session.ws.statuses.collect { statuses ->
@@ -160,6 +182,60 @@ class PrintMonitorService : Service() {
                 session.ws.events.collect { event ->
                     handleWsEvent(container, session, event, this)
                 }
+            }
+
+            launch {
+                var lastNotifiedEdge: Pair<String, Boolean>? = null
+                combine(
+                    container.edgePrompt,
+                    container.settings
+                        .map { it.notifications.enabled && it.notifications.onEdgeSessionEnded }
+                        .distinctUntilChanged(),
+                    ::Pair,
+                ).collect { (prompt, edgeAlertsEnabled) ->
+                    if (prompt == null) {
+                        lastNotifiedEdge = null
+                        container.notificationHelper.cancel(PrintMonitor.BAND_EDGE_SESSION)
+                        return@collect
+                    }
+                    if (!edgeAlertsEnabled || container.session.value !== session) return@collect
+                    val key = prompt.host.lowercase(Locale.US) to prompt.isServiceToken
+                    if (key != lastNotifiedEdge) {
+                        val prefs = container.settings.value.notifications
+                        val posted = container.notificationHelper.postAlert(
+                            MonitorEvent.Alert(
+                                notificationId = PrintMonitor.BAND_EDGE_SESSION,
+                                printerId = 0,
+                                printerName = prompt.host,
+                                kind = AlertKind.EDGE_SESSION_ENDED,
+                                title = if (prompt.isServiceToken) {
+                                    "Cloudflare Access token rejected"
+                                } else {
+                                    "Cloudflare Access expired"
+                                },
+                                body = if (prompt.isServiceToken) {
+                                    "Check your service token to resume monitoring."
+                                } else {
+                                    "Sign in again to resume monitoring."
+                                },
+                            ),
+                            prefs = prefs,
+                        )
+                        if (posted) lastNotifiedEdge = key
+                    }
+                }
+            }
+
+            launch {
+                container.settings
+                    .map { it.notifications.enabled && it.notifications.onMaintenanceDue }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { enabled ->
+                        if (enabled) {
+                            checkMaintenance(container, session)
+                        }
+                    }
             }
 
             launch {
@@ -178,6 +254,7 @@ class PrintMonitorService : Service() {
                 refreshPrinters(container = container, session = session, fetchStatuses = true)
                 initialBackfillDone = true
                 publishWidgets(container, session.ws.statuses.value)
+                checkMaintenance(container, session)
                 while (isActive) {
                     delay(ROSTER_REFRESH_MS)
                     refreshPrinters(
@@ -185,6 +262,7 @@ class PrintMonitorService : Service() {
                         session = session,
                         fetchStatuses = !session.ws.connected.value,
                     )
+                    checkMaintenance(container, session)
                 }
             }
 
@@ -198,9 +276,15 @@ class PrintMonitorService : Service() {
                     }
                     delay(waitMs)
                     val prefs = container.settings.value.notifications
-                    val events = container.printMonitor.tick(prefs)
-                    if (events.isNotEmpty()) {
-                        deliverEvents(container, session, events, prefs, this)
+                    synchronized(monitorDispatchLock) {
+                        if (container.session.value !== session) return@synchronized
+                        val events = container.printMonitor.tick(prefs)
+                        if (events.isNotEmpty()) {
+                            deliverEvents(container, session, events, prefs, this@launch)
+                        }
+                        if (snapshotDirty) {
+                            persistPrintStatesLocked(container, session)
+                        }
                     }
                 }
             }
@@ -232,9 +316,15 @@ class PrintMonitorService : Service() {
                 pendingFinishAlerts.remove(id)
             }
             if (removed.isNotEmpty()) {
-                val step = container.printMonitor.forget(removed)
-                if (step.ongoingChanged) {
-                    container.ongoingHost.show(step.ongoing, deleteIntent = repostDeleteIntent())
+                synchronized(monitorDispatchLock) {
+                    if (container.session.value !== session) return@synchronized
+                    val step = container.printMonitor.forget(removed)
+                    if (step.ongoingChanged) {
+                        container.ongoingHost.show(step.ongoing, deleteIntent = repostDeleteIntent())
+                    }
+                    if (step.persistedStateChanged || snapshotDirty) {
+                        persistPrintStatesLocked(container, session)
+                    }
                 }
             }
 
@@ -276,12 +366,19 @@ class PrintMonitorService : Service() {
         }
 
         val prefs = container.settings.value.notifications
-        val step = container.printMonitor.update(enriched, prefs)
-        if (step.events.isNotEmpty()) {
-            deliverEvents(container, session, step.events, prefs, scope)
-        }
-        if (step.ongoingChanged) {
-            container.ongoingHost.show(step.ongoing, deleteIntent = repostDeleteIntent())
+        synchronized(monitorDispatchLock) {
+            if (container.session.value !== session) return
+            val step = container.printMonitor.update(enriched, prefs)
+            if (step.events.isNotEmpty()) {
+                deliverEvents(container, session, step.events, prefs, scope)
+            }
+            if (step.ongoingChanged) {
+                container.ongoingHost.show(step.ongoing, deleteIntent = repostDeleteIntent())
+            }
+            if (step.persistedStateChanged || snapshotDirty) {
+                persistPrintStatesLocked(container, session)
+            }
+            scheduleMaintenanceReminders(container, session, step.endedPrinterIds, prefs, scope)
         }
         publishWidgets(container, enriched)
     }
@@ -301,7 +398,33 @@ class PrintMonitorService : Service() {
                     container.notificationHelper.dispatch(alert, prefs)
                 }
             }
-            is WsEvent.PrintStarted, is WsEvent.PrintCompleted -> {
+            is WsEvent.PrintStarted -> {
+                scope.launch {
+                    refreshPrinters(container = container, session = session, fetchStatuses = false)
+                }
+            }
+            is WsEvent.PrintCompleted -> {
+                val name = printersById[event.printerId]?.name
+                synchronized(monitorDispatchLock) {
+                    if (container.session.value !== session) return@synchronized
+                    val step = container.printMonitor.onPrintCompleted(
+                        printerId = event.printerId,
+                        printerName = name,
+                        status = event.status,
+                        printName = event.printName,
+                        prefs = prefs,
+                    )
+                    if (step.events.isNotEmpty()) {
+                        deliverEvents(container, session, step.events, prefs, scope)
+                    }
+                    if (step.ongoingChanged) {
+                        container.ongoingHost.show(step.ongoing, deleteIntent = repostDeleteIntent())
+                    }
+                    if (step.persistedStateChanged || snapshotDirty) {
+                        persistPrintStatesLocked(container, session)
+                    }
+                    scheduleMaintenanceReminders(container, session, step.endedPrinterIds, prefs, scope)
+                }
                 scope.launch {
                     refreshPrinters(container = container, session = session, fetchStatuses = false)
                 }
@@ -314,8 +437,21 @@ class PrintMonitorService : Service() {
                     }
                 }
             }
+            is WsEvent.PrintConfirmRequest -> {
+                if (prefs.enabled && prefs.onOutcomeRequest && !container.isForeground.value) {
+                    val alert = container.printMonitor.onOutcomeRequest(
+                        printerId = event.printerId,
+                        archiveId = event.archiveId,
+                        printerName = printersById[event.printerId]?.name,
+                        printName = event.printName,
+                        prefs = prefs,
+                    )
+                    if (alert != null) {
+                        container.notificationHelper.dispatch(alert, prefs)
+                    }
+                }
+            }
             is WsEvent.PrinterStatusUpdated,
-            is WsEvent.PrintConfirmRequest,
             WsEvent.InventoryChanged,
             -> Unit
         }
@@ -333,8 +469,8 @@ class PrintMonitorService : Service() {
             prefs = prefs,
             onAlarmRefused = { container.printMonitor.clearAlarmSilence(it) },
         )
-        if (!prefs.finishPhoto) return
         val now = System.currentTimeMillis()
+        if (!prefs.finishPhoto) return
         for (event in events) {
             if (event is MonitorEvent.Alert &&
                 (event.kind == AlertKind.PRINT_FINISHED || event.kind == AlertKind.PRINT_FAILED)
@@ -342,6 +478,108 @@ class PrintMonitorService : Service() {
                 pendingFinishAlerts[event.printerId] = PendingFinish(event, now)
                 scope.launch { fetchFinishPhotoOnce(container, session, event, now, prefs) }
             }
+        }
+    }
+
+    private fun persistPrintStatesLocked(container: PrintbuddyContainer, session: Session) {
+        if (container.session.value !== session) {
+            snapshotDirty = false
+            return
+        }
+        val saved = container.store.saveMonitorPrintStates(
+            session.profile.baseUrl,
+            container.printMonitor.snapshotPrintStates(),
+        )
+        snapshotDirty = !saved
+    }
+
+    private fun scheduleMaintenanceReminders(
+        container: PrintbuddyContainer,
+        session: Session,
+        endedPrinterIds: Set<Int>,
+        prefs: NotificationPrefs,
+        scope: CoroutineScope,
+    ) {
+        if (endedPrinterIds.isEmpty() || !prefs.enabled || !prefs.onMaintenanceDue) return
+        for (printerId in endedPrinterIds) {
+            scope.launch { remindMaintenanceOnPrintEnd(container, session, printerId) }
+        }
+    }
+
+    private suspend fun checkMaintenance(container: PrintbuddyContainer, session: Session) {
+        val prefs = container.settings.value.notifications
+        if (!prefs.enabled || !prefs.onMaintenanceDue) return
+        if (!container.notificationHelper.hasPermission()) return
+        if (container.notificationHelper.isChannelBlocked(NotificationHelper.CHANNEL_PRINT_ALERTS)) return
+        maintenanceMutex.withLock {
+            val currentPrefs = container.settings.value.notifications
+            if (!currentPrefs.enabled || !currentPrefs.onMaintenanceDue) return
+            val overviews = try {
+                session.extras.getMaintenanceOverview()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            val latestPrefs = container.settings.value.notifications
+            if (container.session.value !== session || !latestPrefs.enabled || !latestPrefs.onMaintenanceDue) {
+                return
+            }
+            val serverUrl = session.profile.baseUrl
+            val prior = container.store.loadNotifiedMaintenanceIds(serverUrl)
+            val result = PrintMonitor.evaluateMaintenanceDue(overviews, prior, latestPrefs)
+            val nextNotified = LinkedHashSet(result.nextNotifiedIds)
+            for (alert in result.alerts) {
+                val posted = container.notificationHelper.postAlert(alert, latestPrefs)
+                if (!posted) {
+                    alert.maintenanceItemId?.let(nextNotified::remove)
+                }
+            }
+            if (nextNotified != prior) {
+                container.store.saveNotifiedMaintenanceIds(serverUrl, nextNotified)
+            }
+        }
+    }
+
+    private suspend fun remindMaintenanceOnPrintEnd(
+        container: PrintbuddyContainer,
+        session: Session,
+        printerId: Int,
+    ) {
+        val prefs = container.settings.value.notifications
+        if (!prefs.enabled || !prefs.onMaintenanceDue) return
+        if (!container.notificationHelper.hasPermission()) return
+        val overview = try {
+            session.extras.getPrinterMaintenance(printerId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        } ?: return
+        val alert = PrintMonitor.buildMaintenanceReminder(overview, container.settings.value.notifications)
+            ?: return
+        container.notificationHelper.postAlert(alert, container.settings.value.notifications)
+    }
+
+    private suspend fun observeDefaultNetwork(session: Session) {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val lastNetwork = AtomicReference<Network?>(runCatching { cm.activeNetwork }.getOrNull())
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val previous = lastNetwork.getAndSet(network)
+                session.ws.onNetworkChanged(networkSwitched = previous != network)
+            }
+
+            override fun onLost(network: Network) {
+                lastNetwork.compareAndSet(network, null)
+            }
+        }
+        val registered = runCatching { cm.registerDefaultNetworkCallback(callback) }.isSuccess
+        if (!registered) return
+        try {
+            awaitCancellation()
+        } finally {
+            runCatching { cm.unregisterNetworkCallback(callback) }
         }
     }
 

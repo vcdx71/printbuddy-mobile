@@ -6,7 +6,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
 import org.json.JSONObject
+import tech.printbuddy.mobile.phone.bg.PrinterPrintSnapshot
 import tech.printbuddy.mobile.phone.ui.theme.AccentPreset
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -70,7 +72,10 @@ class PhoneStore(context: Context) {
         val previous = ServerProfile.fromJsonString(prefs.getString(K_PROFILE, null))
         val editor = prefs.edit().putString(K_PROFILE, profile.toJsonString())
         if (previous != null && previous.baseUrl != profile.baseUrl) {
-            editor.remove(K_CURRENT_USER).remove(K_SERVER_VERSION)
+            editor.remove(K_CURRENT_USER)
+                .remove(K_SERVER_VERSION)
+                .remove(K_MONITOR_PRINT_STATES)
+                .remove(K_MAINTENANCE_NOTIFIED_IDS)
         }
         editor.commit()
     }
@@ -239,7 +244,11 @@ class PhoneStore(context: Context) {
             .remove(K_USERNAME)
             .remove(K_PASSWORD)
             .commit()
-        prefs.edit().remove(K_CURRENT_USER).commit()
+        prefs.edit()
+            .remove(K_CURRENT_USER)
+            .remove(K_MONITOR_PRINT_STATES)
+            .remove(K_MAINTENANCE_NOTIFIED_IDS)
+            .commit()
     }
 
     fun loadCredentials(baseUrl: String): StoredCredentials {
@@ -301,12 +310,93 @@ class PhoneStore(context: Context) {
             .remove(K_SERVER_VERSION)
             .remove(K_NEEDS_CLIENT_CERT_REIMPORT)
             .remove(K_NEEDS_EDGE_REIMPORT)
+            .remove(K_MONITOR_PRINT_STATES)
+            .remove(K_MAINTENANCE_NOTIFIED_IDS)
             .commit()
     }
 
     fun saveSettings(settings: AppSettings) {
         ensureMigrated()
         prefs.edit().putString(K_SETTINGS, settings.toJsonString()).apply()
+    }
+
+    fun loadMonitorPrintStates(serverUrl: String): Map<Int, PrinterPrintSnapshot> {
+        ensureMigrated()
+        val raw = prefs.safeGetString(K_MONITOR_PRINT_STATES) ?: return emptyMap()
+        val root = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        if (root.optString("server") != serverUrl) return emptyMap()
+        val items = root.optJSONObject("printers") ?: return emptyMap()
+        val out = LinkedHashMap<Int, PrinterPrintSnapshot>(items.length())
+        val keys = items.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val id = key.toIntOrNull() ?: continue
+            val obj = items.optJSONObject(key) ?: continue
+            val updatedAt = obj.optLong("updatedAtMs", 0L)
+            if (updatedAt <= 0L) continue
+            val state = if (obj.isNull("state")) null else obj.optString("state").takeIf { it.isNotEmpty() }
+            val job = if (obj.isNull("job")) null else obj.optString("job").takeIf { it.isNotEmpty() }
+            out[id] = PrinterPrintSnapshot(
+                printing = obj.optBoolean("printing", false),
+                state = state,
+                job = job,
+                updatedAtMs = updatedAt,
+            )
+        }
+        return out
+    }
+
+    fun saveMonitorPrintStates(serverUrl: String, states: Map<Int, PrinterPrintSnapshot>): Boolean {
+        ensureMigrated()
+        val printers = JSONObject()
+        for ((id, snap) in states) {
+            printers.put(
+                id.toString(),
+                JSONObject()
+                    .put("printing", snap.printing)
+                    .put("state", snap.state)
+                    .put("job", snap.job)
+                    .put("updatedAtMs", snap.updatedAtMs),
+            )
+        }
+        val root = JSONObject()
+            .put("server", serverUrl)
+            .put("printers", printers)
+        return prefs.edit().putString(K_MONITOR_PRINT_STATES, root.toString()).commit()
+    }
+
+    fun loadNotifiedMaintenanceIds(serverUrl: String): Set<Int> {
+        ensureMigrated()
+        val raw = prefs.safeGetString(K_MAINTENANCE_NOTIFIED_IDS) ?: return emptySet()
+        val root = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return emptySet()
+        }
+        if (root.optString("server") != serverUrl) return emptySet()
+        val arr = root.optJSONArray("ids") ?: return emptySet()
+        val out = LinkedHashSet<Int>(arr.length())
+        for (i in 0 until arr.length()) {
+            val id = arr.optInt(i, -1)
+            if (id > 0) out.add(id)
+        }
+        return out
+    }
+
+    fun saveNotifiedMaintenanceIds(serverUrl: String, ids: Set<Int>) {
+        ensureMigrated()
+        val arr = JSONArray()
+        for (id in ids) {
+            if (id > 0) arr.put(id)
+        }
+        val root = JSONObject()
+            .put("server", serverUrl)
+            .put("ids", arr)
+        prefs.edit().putString(K_MAINTENANCE_NOTIFIED_IDS, root.toString()).apply()
     }
 
     fun loadSettings(): AppSettings {
@@ -531,6 +621,8 @@ class PhoneStore(context: Context) {
         private const val K_CURRENT_USER = "current_user"
         private const val K_SERVER_VERSION = "server_version"
         private const val K_SETTINGS = "app_settings"
+        private const val K_MONITOR_PRINT_STATES = "monitor_print_states"
+        private const val K_MAINTENANCE_NOTIFIED_IDS = "maintenance_notified_ids"
         private const val K_NEEDS_CLIENT_CERT_REIMPORT = "migrated_needs_client_cert"
         private const val K_NEEDS_EDGE_REIMPORT = "migrated_needs_edge_access"
 

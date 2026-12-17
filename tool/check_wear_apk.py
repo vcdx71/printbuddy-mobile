@@ -60,6 +60,7 @@ WEAR_FORBIDDEN_COMPONENTS = [
     "tech.printbuddy.mobile.wear.WearRelayListenerService",
     "tech.printbuddy.mobile.AlarmActivity",
     "tech.printbuddy.mobile.AlarmStopReceiver",
+    "tech.printbuddy.mobile.PackageReplacedReceiver",
     "tech.printbuddy.mobile.ShareImportActivity",
 ]
 
@@ -73,6 +74,7 @@ MOBILE_REQUIRED_COMPONENTS = [
     "tech.printbuddy.mobile.ShareImportActivity",
     "tech.printbuddy.mobile.AlarmActivity",
     "tech.printbuddy.mobile.AlarmStopReceiver",
+    "tech.printbuddy.mobile.PackageReplacedReceiver",
     "tech.printbuddy.mobile.PrintbuddyWidgetProvider",
     "tech.printbuddy.mobile.PrintbuddyMultiWidgetProvider",
     "tech.printbuddy.mobile.phone.bg.PrintMonitorService",

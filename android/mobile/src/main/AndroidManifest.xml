@@ -87,6 +87,15 @@
             android:name=".AlarmStopReceiver"
             android:exported="false" />
 
+        <!-- Restarts background monitoring after an in-place app update (no permission required). -->
+        <receiver
+            android:name=".PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Background WebSocket monitor; survives swipe-away from recents. -->
         <service
             android:name=".phone.bg.PrintMonitorService"

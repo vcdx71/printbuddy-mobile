@@ -57,6 +57,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -96,6 +97,7 @@ import kotlinx.coroutines.launch
 import tech.printbuddy.mobile.PrintAlarm
 import tech.printbuddy.mobile.R
 import tech.printbuddy.mobile.phone.PrintbuddyContainer
+import tech.printbuddy.mobile.phone.bg.NotificationHelper
 import tech.printbuddy.mobile.phone.data.store.NotificationPrefs
 import tech.printbuddy.mobile.phone.data.store.ThemeMode
 import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
@@ -144,7 +146,20 @@ fun AppSettingsScreen(
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
-        hasNotifPermission = container.notificationHelper.hasPermission()
+        val granted = container.notificationHelper.hasPermission()
+        hasNotifPermission = granted
+        if (!granted) {
+            scope.launch {
+                val res = snackbarHostState.showSnackbar(
+                    message = "Notifications are still blocked.",
+                    actionLabel = "Open settings",
+                    withDismissAction = true,
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    openNotificationSettings(context)
+                }
+            }
+        }
     }
 
     fun requestOrOpenNotificationPermission() {
@@ -637,6 +652,36 @@ fun AppSettingsScreen(
                             title = "Notification channels",
                             subtitle = "Adjust Android sound, vibration, and importance",
                             onClick = { openNotificationSettings(context) },
+                        )
+                        ActionRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = "Send test notification",
+                            subtitle = "Verify Android permission and the Print alerts channel",
+                            onClick = {
+                                val helper = container.notificationHelper
+                                hasNotifPermission = helper.hasPermission()
+                                when {
+                                    !hasNotifPermission -> {
+                                        // On API 33+, notifPermissionLauncher shows the "Open settings"
+                                        // snackbar if permission remains denied or is permanently suppressed.
+                                        requestOrOpenNotificationPermission()
+                                    }
+                                    helper.isChannelBlocked(NotificationHelper.CHANNEL_PRINT_ALERTS) -> {
+                                        openNotificationSettings(context)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                "Print alerts channel is blocked in Android settings.",
+                                            )
+                                        }
+                                    }
+                                    helper.postTestAlert() -> {
+                                        scope.launch { snackbarHostState.showSnackbar("Test notification sent.") }
+                                    }
+                                    else -> {
+                                        scope.launch { snackbarHostState.showSnackbar("Could not post test notification.") }
+                                    }
+                                }
+                            },
                         )
                     }
                 }

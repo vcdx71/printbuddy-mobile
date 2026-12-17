@@ -28,6 +28,7 @@ import tech.printbuddy.mobile.phone.data.model.parseJsonObjectOrNull
 import tech.printbuddy.mobile.phone.data.model.toMap
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import java.io.Closeable
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToLong
 import kotlin.random.Random
@@ -60,7 +61,11 @@ sealed interface WsEvent {
     data class PrintStarted(val printerId: Int) : WsEvent
 
     /** User-initiated stops arrive as `print_complete` with `FAILED` status. */
-    data class PrintCompleted(val printerId: Int) : WsEvent
+    data class PrintCompleted(
+        val printerId: Int,
+        val status: String? = null,
+        val printName: String? = null,
+    ) : WsEvent
 
     /** Emitted when an archive gains metadata or an asynchronous finish photo. */
     data class ArchiveUpdated(
@@ -136,7 +141,8 @@ class PrintbuddyWsClient private constructor(
     private var stableJob: Job? = null
     private var backoffAttempt: Int = 0
     private var wsTokenRetried: Boolean = false
-    private var authRefreshed: Boolean = false
+    private var authRefreshGen: Long? = null
+    private var lastAuthRefreshAttemptMs: Long = 0L
 
     private val _statuses = MutableStateFlow<Map<Int, PrinterStatus>>(emptyMap())
     val statuses: StateFlow<Map<Int, PrinterStatus>> = _statuses.asStateFlow()
@@ -161,7 +167,8 @@ class PrintbuddyWsClient private constructor(
             running = true
             backoffAttempt = 0
             wsTokenRetried = false
-            authRefreshed = false
+            authRefreshGen = null
+            lastAuthRefreshAttemptMs = 0L
             generation.incrementAndGet()
         }
         launchConnect(gen)
@@ -187,6 +194,49 @@ class PrintbuddyWsClient private constructor(
     fun reconnect() {
         stop()
         start()
+    }
+
+    /**
+     * Nudges the socket after Android reports a default-network change or recovery.
+     * Cancels backoff when disconnected, and replaces half-open sockets immediately
+     * when the active route switched (e.g. Wi-Fi <-> cellular) instead of waiting
+     * for the idle watchdog.
+     */
+    fun onNetworkChanged(networkSwitched: Boolean) {
+        val (genToConnect, socketToClose) = synchronized(stateLock) {
+            if (!running || closed) return
+            val existing = activeSocket
+            if (existing == null) {
+                if (connectJob?.isActive == true && !networkSwitched) return
+                retryJob?.cancel()
+                retryJob = null
+                if (connectJob?.isActive == true) {
+                    connectJob?.cancel()
+                    connectJob = null
+                    backoffAttempt = 0
+                    wsTokenRetried = false
+                    generation.incrementAndGet() to null
+                } else {
+                    backoffAttempt = 0
+                    wsTokenRetried = false
+                    generation.incrementAndGet() to null
+                }
+            } else if (networkSwitched) {
+                val closedSocket = teardownConnectionLocked()
+                retryJob?.cancel()
+                retryJob = null
+                backoffAttempt = 0
+                wsTokenRetried = false
+                generation.incrementAndGet() to closedSocket
+            } else {
+                return
+            }
+        }
+        if (socketToClose != null) {
+            socketToClose.cancel()
+            _connected.value = false
+        }
+        launchConnect(genToConnect)
     }
 
     /**
@@ -325,8 +375,6 @@ class PrintbuddyWsClient private constructor(
                 if (!isCurrentRunningLocked(gen) || activeSocket !== webSocket) {
                     false
                 } else {
-                    wsTokenRetried = false
-                    authRefreshed = false
                     startHeartbeatLocked(gen)
                     resetWatchdogLocked(gen)
                     startStableTimerLocked(gen)
@@ -359,6 +407,22 @@ class PrintbuddyWsClient private constructor(
                     }
                     _events.tryEmit(WsEvent.PrinterStatusUpdated(event.printerId, mergedStatus))
                 }
+                is WsEvent.PrintCompleted -> {
+                    val terminal = terminalStateFor(event.status)
+                    if (terminal != null) {
+                        _statuses.update { current ->
+                            val existing = current[event.printerId]
+                            if (existing == null || !existing.isPrinting) {
+                                current
+                            } else {
+                                val next = LinkedHashMap(current)
+                                next[event.printerId] = existing.copy(state = terminal)
+                                next
+                            }
+                        }
+                    }
+                    _events.tryEmit(event)
+                }
                 else -> _events.tryEmit(event)
             }
         }
@@ -375,7 +439,18 @@ class PrintbuddyWsClient private constructor(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            handleDisconnect(gen, expectedSocket = webSocket)
+            if (code == CLOSE_UNAUTHORIZED) {
+                handleFailure(
+                    gen = gen,
+                    httpStatus = 401,
+                    isAuthError = true,
+                    fromHandshakeWithToken = hadToken,
+                    attemptedJwt = attemptedJwt,
+                    expectedSocket = webSocket,
+                )
+            } else {
+                handleDisconnect(gen, expectedSocket = webSocket)
+            }
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -423,13 +498,22 @@ class PrintbuddyWsClient private constructor(
                 return
             }
             val closedSocket = teardownConnectionLocked()
+            val now = System.currentTimeMillis()
+            val cooldownElapsed = lastAuthRefreshAttemptMs == 0L ||
+                now < lastAuthRefreshAttemptMs ||
+                now - lastAuthRefreshAttemptMs >= AUTH_REFRESH_COOLDOWN_MS
+            val canRetryAuthRefresh = authRefreshGen == null && cooldownElapsed
             val next = if (!running || closed) {
                 FailureAction.STOP
-            } else if (httpStatus == 401 && fromHandshakeWithToken && !wsTokenRetried) {
+            } else if ((httpStatus == 401 || httpStatus == 403) &&
+                fromHandshakeWithToken &&
+                !wsTokenRetried
+            ) {
+                // Starlette/uvicorn returns HTTP 403 when closing a socket with 4401 before accept().
                 wsTokenRetried = true
                 FailureAction.RETRY_IMMEDIATE
-            } else if (isAuthError && api.authMode == AuthMode.JWT && !authRefreshed) {
-                authRefreshed = true
+            } else if (isAuthError && api.authMode == AuthMode.JWT && canRetryAuthRefresh) {
+                authRefreshGen = gen
                 FailureAction.REFRESH_JWT
             } else {
                 FailureAction.BACKOFF
@@ -446,10 +530,22 @@ class PrintbuddyWsClient private constructor(
             FailureAction.RETRY_IMMEDIATE -> launchConnect(gen)
             FailureAction.REFRESH_JWT -> {
                 synchronized(stateLock) {
-                    if (!isCurrentRunningLocked(gen)) return
+                    if (!isCurrentRunningLocked(gen)) {
+                        if (authRefreshGen == gen) authRefreshGen = null
+                        return
+                    }
                     connectJob?.cancel()
-                    connectJob = scope.launch(Dispatchers.IO) {
+                    val job = scope.launch(Dispatchers.IO) {
                         val refreshed = try {
+                            val shouldAttempt = synchronized(stateLock) {
+                                if (!isCurrentRunningLocked(gen)) {
+                                    false
+                                } else {
+                                    lastAuthRefreshAttemptMs = System.currentTimeMillis()
+                                    true
+                                }
+                            }
+                            if (!shouldAttempt) return@launch
                             api.tryRefreshJwt(attemptedJwt)
                         } catch (e: CancellationException) {
                             throw e
@@ -467,6 +563,12 @@ class PrintbuddyWsClient private constructor(
                             scheduleRetry(gen)
                         }
                     }
+                    job.invokeOnCompletion {
+                        synchronized(stateLock) {
+                            if (authRefreshGen == gen) authRefreshGen = null
+                        }
+                    }
+                    connectJob = job
                 }
             }
             FailureAction.BACKOFF -> scheduleRetry(gen)
@@ -542,6 +644,7 @@ class PrintbuddyWsClient private constructor(
             synchronized(stateLock) {
                 if (isCurrentRunningLocked(gen) && activeSocket != null) {
                     backoffAttempt = 0
+                    wsTokenRetried = false
                 }
             }
         }
@@ -580,6 +683,8 @@ class PrintbuddyWsClient private constructor(
 
         private const val DEFAULT_JITTER_FRACTION = 0.15
         private const val CLOSE_NORMAL = 1000
+        private const val CLOSE_UNAUTHORIZED = 4401
+        private const val AUTH_REFRESH_COOLDOWN_MS = 5 * 60_000L
         private const val PING_FRAME = """{"type":"ping"}"""
 
         private val SECRET_KEYS = setOf(
@@ -628,7 +733,13 @@ class PrintbuddyWsClient private constructor(
                 }
                 "print_complete" -> {
                     val printerId = map["printer_id"].asIntOrNull() ?: return null
-                    WsEvent.PrintCompleted(printerId)
+                    val data = map["data"].asStringMap()
+                    WsEvent.PrintCompleted(
+                        printerId = printerId,
+                        status = data?.get("status").asNonBlankString(),
+                        printName = data?.get("subtask_name").asNonBlankString()
+                            ?: data?.get("filename").asNonBlankString(),
+                    )
                 }
                 "archive_updated" -> {
                     val data = map["data"].asStringMap() ?: return null
@@ -656,6 +767,13 @@ class PrintbuddyWsClient private constructor(
                 else -> null
             }
         }
+
+        private fun terminalStateFor(status: String?): String? =
+            when (status?.trim()?.lowercase(Locale.US)) {
+                "completed", "finish", "finished" -> "FINISH"
+                "failed", "error" -> "FAILED"
+                else -> null
+            }
 
         private fun stripSecrets(value: Any?): Any? = when (value) {
             is Map<*, *> -> {

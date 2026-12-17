@@ -521,6 +521,37 @@ class AuthAndApiTest {
     }
 
     @Test
+    fun apiClient_wsTokenDoesNotLatchNonJsonProxy404() = runTest {
+        val wsHits = AtomicInteger(0)
+        val proxyDown = AtomicInteger(1)
+
+        withLocalServer({ exchange ->
+            if (exchange.requestURI.path == "/api/v1/auth/ws-token") {
+                wsHits.incrementAndGet()
+                if (proxyDown.get() == 1) {
+                    exchange.send(404, "text/plain; charset=utf-8", "404 page not found".toByteArray())
+                } else {
+                    sendJson(exchange, 200, """{"token":"ws-recovered"}""")
+                }
+            } else {
+                sendJson(exchange, 404, "{}")
+            }
+        }) { baseUrl ->
+            PrintbuddyApiClient.forProbe(baseUrl = baseUrl, jwt = "jwt-ws").use { api ->
+                try {
+                    api.wsToken()
+                    fail("Expected ApiException on proxy plain-text 404")
+                } catch (e: ApiException) {
+                    assertEquals(404, e.statusCode)
+                }
+                proxyDown.set(0)
+                assertEquals("ws-recovered", api.wsToken())
+                assertEquals(2, wsHits.get())
+            }
+        }
+    }
+
+    @Test
     fun apiClient_preservesTrailingSlashesRepeatedQueryAndBareJsonArrayContentType() = runTest {
         val seenPath = AtomicReference<String?>()
         val seenQuery = AtomicReference<String?>()
@@ -783,6 +814,18 @@ class AuthAndApiTest {
         assertEquals(
             WsEvent.PrintCompleted(4),
             PrintbuddyWsClient.parseEvent("""{"type":"print_complete","printer_id":4}"""),
+        )
+        assertEquals(
+            WsEvent.PrintCompleted(4, status = "completed", printName = "pixelsnap"),
+            PrintbuddyWsClient.parseEvent(
+                """{"type":"print_complete","printer_id":4,"data":{"status":"completed","subtask_name":"pixelsnap","filename":"/data/Metadata/plate_1.gcode"}}""",
+            ),
+        )
+        assertEquals(
+            WsEvent.PrintCompleted(4, status = null, printName = "part.gcode"),
+            PrintbuddyWsClient.parseEvent(
+                """{"type":"print_complete","printer_id":4,"data":{"status":123,"subtask_name":false,"filename":"part.gcode"}}""",
+            ),
         )
         assertEquals(
             WsEvent.ArchiveUpdated(42, "finish_42.jpg"),
