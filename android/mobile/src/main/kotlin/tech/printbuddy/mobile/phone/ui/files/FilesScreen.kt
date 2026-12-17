@@ -3,11 +3,13 @@ package tech.printbuddy.mobile.phone.ui.files
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,15 +34,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
@@ -48,17 +58,24 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,8 +108,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -110,13 +129,13 @@ import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.FilamentMapping
 import tech.printbuddy.mobile.phone.data.model.LibraryFile
 import tech.printbuddy.mobile.phone.data.model.LibraryFolder
+import tech.printbuddy.mobile.phone.data.model.LibraryTag
 import tech.printbuddy.mobile.phone.data.model.PlateInfo
 import tech.printbuddy.mobile.phone.data.model.Printer
 import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.net.WebImportUrl
-import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
@@ -124,6 +143,7 @@ import tech.printbuddy.mobile.phone.ui.common.EmptyState
 import tech.printbuddy.mobile.phone.ui.common.ErrorState
 import tech.printbuddy.mobile.phone.ui.common.LoadingState
 import tech.printbuddy.mobile.phone.ui.common.SearchField
+import tech.printbuddy.mobile.phone.ui.printers.hasPermission as userHasPermission
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -147,17 +167,17 @@ fun FilesScreen(
     onOpenWebImport: () -> Unit = {},
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPrinterFiles: ((Int, String) -> Unit)? = null,
+    onOpenTrash: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val authMode = session.profile.authMode
 
-    fun hasPermission(permission: String): Boolean {
-        if (authMode == AuthMode.NONE) return true
-        if (authMode == AuthMode.API_KEY && Permissions.isDeniedForApiKey(permission)) return false
-        return currentUser?.can(permission, authMode) ?: true
-    }
+    fun hasPermission(permission: String): Boolean =
+        userHasPermission(currentUser, authMode, permission)
 
     var currentFolderId by remember(session) { mutableStateOf<Int?>(null) }
     var folderTree by remember(session) { mutableStateOf<List<LibraryFolder>>(emptyList()) }
@@ -183,6 +203,26 @@ fun FilesScreen(
     var queueTarget by remember { mutableStateOf<QueueRequestTarget?>(null) }
     var dialogBusy by remember { mutableStateOf(false) }
     var dialogError by remember { mutableStateOf<String?>(null) }
+
+    var availableTags by remember(session) { mutableStateOf<List<LibraryTag>?>(null) }
+    var selectedTagIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var tagsRefreshNonce by remember(session) { mutableIntStateOf(0) }
+
+    var selectionMode by remember(session) { mutableStateOf(false) }
+    var selectedFileIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var topOverflowExpanded by remember { mutableStateOf(false) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
+
+    var showManageTagsDialog by remember { mutableStateOf(false) }
+    var showBulkTagsDialog by remember { mutableStateOf(false) }
+    var showBulkMoveDialog by remember { mutableStateOf(false) }
+    var showBulkQueueDialog by remember { mutableStateOf(false) }
+    var showCreateVariantDialog by remember { mutableStateOf(false) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var showPrinterPicker by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
+    var detailFile by remember { mutableStateOf<LibraryFile?>(null) }
+    var variantGroupTarget by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
 
     fun showSnack(
         message: String,
@@ -212,8 +252,27 @@ fun FilesScreen(
         }
     }
 
-    LaunchedEffect(session, currentFolderId, refreshNonce) {
+    LaunchedEffect(session, refreshNonce, tagsRefreshNonce) {
+        try {
+            val loaded = session.files.listTags()
+            availableTags = loaded
+            if (loaded == null) {
+                if (selectedTagIds.isNotEmpty()) selectedTagIds = emptySet()
+            } else {
+                val validIds = loaded.mapTo(HashSet()) { it.id }
+                val pruned = selectedTagIds.intersect(validIds)
+                if (pruned.size != selectedTagIds.size) selectedTagIds = pruned
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Preserve previously loaded tags (or null when absent) on transient failure.
+        }
+    }
+
+    LaunchedEffect(session, currentFolderId, selectedTagIds, refreshNonce) {
         val targetFolder = currentFolderId
+        val tagFilter = selectedTagIds
         if (hasLoaded) {
             refreshing = true
         } else {
@@ -221,9 +280,27 @@ fun FilesScreen(
         }
         error = null
         try {
-            val listing = session.files.listFolder(targetFolder)
-            folderTree = listing.folders
-            files = listing.files
+            if (tagFilter.isNotEmpty()) {
+                if (folderTree.isEmpty()) {
+                    folderTree = try {
+                        session.files.listFolders()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        folderTree
+                    }
+                }
+                files = session.files.listFilesByTags(tagFilter.toList())
+            } else {
+                val listing = session.files.listFolder(targetFolder)
+                folderTree = listing.folders
+                files = listing.files
+            }
+            val validFileIds = files.mapTo(HashSet()) { it.id }
+            val prunedSelection = selectedFileIds.intersect(validFileIds)
+            if (prunedSelection.size != selectedFileIds.size) {
+                selectedFileIds = prunedSelection
+            }
             hasLoaded = true
         } catch (e: CancellationException) {
             throw e
@@ -282,6 +359,12 @@ fun FilesScreen(
     val canUpload = hasPermission(Permissions.LIBRARY_UPLOAD) && folderWritable
     val canCreateFolder = hasPermission(Permissions.LIBRARY_UPLOAD) && folderWritable
     val canQueue = hasPermission(Permissions.QUEUE_CREATE)
+    val canEditLibrary = hasPermission(Permissions.LIBRARY_UPDATE_ALL) ||
+        hasPermission(Permissions.LIBRARY_UPLOAD)
+    val canOpenPrinterStorage = onOpenPrinterFiles != null &&
+        hasPermission(Permissions.PRINTERS_FILES)
+    val isTagFiltered = selectedTagIds.isNotEmpty()
+    val displayedFolders = if (isTagFiltered) emptyList() else filteredFolders
 
     fun canMoveFile(file: LibraryFile): Boolean {
         if (file.isExternal) return false
@@ -313,6 +396,26 @@ fun FilesScreen(
         if (folder.isExternal || folder.externalReadonly) return false
         return (folder.canDelete ?: folder.canWrite) &&
             (hasPermission(Permissions.LIBRARY_DELETE_ALL) || hasPermission(Permissions.LIBRARY_DELETE_OWN))
+    }
+
+    val selectedFiles = remember(files, selectedFileIds) {
+        files.filter { it.id in selectedFileIds }
+    }
+    val movableSelectedIds = selectedFiles.filter(::canMoveFile).map { it.id }
+    val deletableSelectedIds = selectedFiles.filter(::canDeleteFile).map { it.id }
+
+    fun toggleFileSelection(fileId: Int) {
+        if (!selectionMode) selectionMode = true
+        selectedFileIds = if (fileId in selectedFileIds) {
+            selectedFileIds - fileId
+        } else {
+            selectedFileIds + fileId
+        }
+    }
+
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedFileIds = emptySet()
     }
 
     DisposableEffect(session) {
@@ -405,7 +508,13 @@ fun FilesScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Library") },
+                title = {
+                    Text(
+                        text = "Library",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
                         Icon(
@@ -436,11 +545,90 @@ fun FilesScreen(
                             contentDescription = "Refresh",
                         )
                     }
+                    Box {
+                        IconButton(onClick = { topOverflowExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = topOverflowExpanded,
+                            onDismissRequest = { topOverflowExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (selectionMode) "Exit selection" else "Select files")
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Checklist, contentDescription = null)
+                                },
+                                onClick = {
+                                    topOverflowExpanded = false
+                                    if (selectionMode) {
+                                        selectionMode = false
+                                        selectedFileIds = emptySet()
+                                    } else {
+                                        selectionMode = true
+                                    }
+                                },
+                            )
+                            if (availableTags != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Manage tags") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.Label,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        topOverflowExpanded = false
+                                        showManageTagsDialog = true
+                                    },
+                                )
+                            }
+                            if (canOpenPrinterStorage) {
+                                DropdownMenuItem(
+                                    text = { Text("Printer storage") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.SdStorage, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        topOverflowExpanded = false
+                                        showPrinterPicker = true
+                                    },
+                                )
+                            }
+                            if (onOpenTrash != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Trash") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        topOverflowExpanded = false
+                                        onOpenTrash()
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Library stats") },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.BarChart, contentDescription = null)
+                                },
+                                onClick = {
+                                    topOverflowExpanded = false
+                                    showStatsDialog = true
+                                },
+                            )
+                        }
+                    }
                 },
             )
         },
         floatingActionButton = {
-            if (canUpload || canCreateFolder) {
+            if (!selectionMode && (canUpload || canCreateFolder)) {
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -488,8 +676,11 @@ fun FilesScreen(
             BreadcrumbBar(
                 breadcrumbs = breadcrumbs,
                 onSelectFolder = { folderId ->
-                    if (folderId != currentFolderId) {
+                    if (folderId != currentFolderId || selectedTagIds.isNotEmpty()) {
                         searchQuery = ""
+                        selectedTagIds = emptySet()
+                        selectionMode = false
+                        selectedFileIds = emptySet()
                         currentFolderId = folderId
                     }
                 },
@@ -498,13 +689,63 @@ fun FilesScreen(
             SearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
-                placeholder = if (currentFolder != null) {
-                    "Search in ${currentFolder.name}…"
-                } else {
-                    "Search library…"
+                placeholder = when {
+                    isTagFiltered -> "Search matching files…"
+                    currentFolder != null -> "Search in ${currentFolder.name}…"
+                    else -> "Search library…"
                 },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
+
+            val loadedTags = availableTags
+            if (loadedTags != null) {
+                TagFilterStrip(
+                    tags = loadedTags,
+                    selectedTagIds = selectedTagIds,
+                    onToggleTag = { tagId ->
+                        selectedTagIds = if (tagId in selectedTagIds) {
+                            selectedTagIds - tagId
+                        } else {
+                            selectedTagIds + tagId
+                        }
+                    },
+                    onClearTags = { selectedTagIds = emptySet() },
+                    onManageTags = { showManageTagsDialog = true },
+                )
+            }
+
+            if (selectionMode) {
+                val allVisibleSelected = filteredFiles.isNotEmpty() &&
+                    filteredFiles.all { it.id in selectedFileIds }
+                FilesSelectionBar(
+                    selectedCount = selectedFileIds.size,
+                    allSelected = allVisibleSelected,
+                    showQueue = canQueue,
+                    canMove = movableSelectedIds.isNotEmpty(),
+                    showTags = availableTags != null && canEditLibrary,
+                    showGroupVariants = canEditLibrary,
+                    canGroupVariants = selectedFileIds.size >= 2,
+                    canDelete = deletableSelectedIds.isNotEmpty(),
+                    busy = bulkBusy,
+                    onToggleSelectAll = {
+                        selectedFileIds = if (allVisibleSelected) {
+                            emptySet()
+                        } else {
+                            filteredFiles.mapTo(LinkedHashSet()) { it.id }
+                        }
+                    },
+                    onQueue = { showBulkQueueDialog = true },
+                    onMove = { showBulkMoveDialog = true },
+                    onTags = { showBulkTagsDialog = true },
+                    onGroupVariants = { showCreateVariantDialog = true },
+                    onDelete = { confirmBulkDelete = true },
+                    onClear = {
+                        selectionMode = false
+                        selectedFileIds = emptySet()
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
 
             val activeUploadName = uploadingFileName
             if (activeUploadName != null) {
@@ -528,8 +769,8 @@ fun FilesScreen(
                         onRefresh = { refreshNonce++ },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val isFolderEmpty = childFolders.isEmpty() && files.isEmpty()
-                        val isSearchEmpty = filteredFolders.isEmpty() && filteredFiles.isEmpty()
+                        val isFolderEmpty = !isTagFiltered && childFolders.isEmpty() && files.isEmpty()
+                        val isSearchEmpty = displayedFolders.isEmpty() && filteredFiles.isEmpty()
                         when {
                             isFolderEmpty -> {
                                 Box(
@@ -560,9 +801,19 @@ fun FilesScreen(
                                     EmptyState(
                                         icon = Icons.Rounded.SearchOff,
                                         title = "No matching items",
-                                        subtitle = "Try a different search in this folder.",
-                                        actionLabel = "Clear search",
-                                        onAction = { searchQuery = "" },
+                                        subtitle = when {
+                                            isTagFiltered && searchQuery.isNotBlank() ->
+                                                "Try clearing your search or tag filters."
+                                            isTagFiltered ->
+                                                "No files match all selected tags."
+                                            else ->
+                                                "Try a different search in this folder."
+                                        },
+                                        actionLabel = if (isTagFiltered) "Clear filters" else "Clear search",
+                                        onAction = {
+                                            searchQuery = ""
+                                            selectedTagIds = emptySet()
+                                        },
                                         modifier = Modifier.padding(top = 48.dp, bottom = 140.dp),
                                     )
                                 }
@@ -578,7 +829,7 @@ fun FilesScreen(
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    items(filteredFolders, key = { "folder_${it.id}" }) { folder ->
+                                    items(displayedFolders, key = { "folder_${it.id}" }) { folder ->
                                         FolderRow(
                                             folder = folder,
                                             canRename = canRenameFolder(folder),
@@ -586,6 +837,8 @@ fun FilesScreen(
                                             canDelete = canDeleteFolder(folder),
                                             onOpen = {
                                                 searchQuery = ""
+                                                selectionMode = false
+                                                selectedFileIds = emptySet()
                                                 currentFolderId = folder.id
                                             },
                                             onRename = {
@@ -600,6 +853,7 @@ fun FilesScreen(
                                         )
                                     }
                                     items(filteredFiles, key = { "file_${it.id}" }) { file ->
+                                        val groupId = file.variantGroupId
                                         LibraryFileRow(
                                             file = file,
                                             thumbnailUrl = if (file.hasThumbnail) {
@@ -608,9 +862,25 @@ fun FilesScreen(
                                                 null
                                             },
                                             imageLoader = session.imageLoader,
+                                            selectionMode = selectionMode,
+                                            selected = file.id in selectedFileIds,
                                             canQueue = canQueue,
                                             canMove = canMoveFile(file),
                                             canDelete = canDeleteFile(file),
+                                            onToggleSelect = { toggleFileSelection(file.id) },
+                                            onLongPress = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectionMode = true
+                                                selectedFileIds = selectedFileIds + file.id
+                                            },
+                                            onOpenDetails = { detailFile = file },
+                                            onOpenVariantGroup = groupId?.let { gid ->
+                                                {
+                                                    variantGroupTarget = gid to (
+                                                        file.variantGroupEditable != false && canEditLibrary
+                                                        )
+                                                }
+                                            },
                                             onQueue = {
                                                 queueTarget = QueueRequestTarget(file, insertAtTop = false)
                                             },
@@ -830,6 +1100,205 @@ fun FilesScreen(
             },
         )
     }
+
+    if (showManageTagsDialog) {
+        ManageTagsDialog(
+            session = session,
+            tags = availableTags.orEmpty(),
+            canEdit = canEditLibrary,
+            onTagsChanged = {
+                tagsRefreshNonce++
+                refreshNonce++
+            },
+            onDismiss = { showManageTagsDialog = false },
+        )
+    }
+
+    if (showBulkTagsDialog) {
+        BulkAssignTagsDialog(
+            session = session,
+            fileIds = selectedFileIds.toList(),
+            tags = availableTags.orEmpty(),
+            onDone = {
+                showBulkTagsDialog = false
+                selectionMode = false
+                selectedFileIds = emptySet()
+                tagsRefreshNonce++
+                refreshNonce++
+                showSnack("Tags updated.")
+            },
+            onDismiss = { showBulkTagsDialog = false },
+        )
+    }
+
+    if (showBulkMoveDialog) {
+        BulkMoveDialog(
+            folders = folderTree,
+            onDismiss = { showBulkMoveDialog = false },
+            onPickFolder = { destinationId ->
+                showBulkMoveDialog = false
+                val idsToMove = movableSelectedIds
+                if (idsToMove.isEmpty()) return@BulkMoveDialog
+                scope.launch {
+                    bulkBusy = true
+                    try {
+                        val result = session.files.moveFiles(idsToMove, destinationId)
+                        selectionMode = false
+                        selectedFileIds = emptySet()
+                        refreshNonce++
+                        val label = if (result.moved == 1) "1 file" else "${result.moved} files"
+                        val message = if (result.skipped > 0) {
+                            val reason = result.skippedReasons.firstOrNull()?.reason
+                            if (reason != null) {
+                                "Moved $label (${result.skipped} skipped: $reason)."
+                            } else {
+                                "Moved $label (${result.skipped} skipped)."
+                            }
+                        } else {
+                            "Moved $label."
+                        }
+                        showSnack(message)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatFilesError(e, "Could not move selected files."))
+                    } finally {
+                        bulkBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    if (showBulkQueueDialog) {
+        BulkQueueDialog(
+            session = session,
+            fileIds = selectedFileIds.toList(),
+            onDismiss = { showBulkQueueDialog = false },
+            onQueued = {
+                showBulkQueueDialog = false
+                selectionMode = false
+                selectedFileIds = emptySet()
+                showSnack(
+                    message = "Added to queue.",
+                    actionLabel = "View queue",
+                    onAction = onOpenQueue,
+                )
+            },
+        )
+    }
+
+    if (showCreateVariantDialog) {
+        CreateVariantGroupDialog(
+            session = session,
+            fileIds = selectedFileIds.toList(),
+            onDismiss = { showCreateVariantDialog = false },
+            onCreated = {
+                showCreateVariantDialog = false
+                selectionMode = false
+                selectedFileIds = emptySet()
+                refreshNonce++
+                showSnack("Variant group created.")
+            },
+        )
+    }
+
+    if (confirmBulkDelete) {
+        val idsToDelete = deletableSelectedIds
+        val count = idsToDelete.size
+        val body = if (count < selectedFiles.size) {
+            "Move $count of ${selectedFiles.size} selected files to trash? External or read-only files will be skipped."
+        } else {
+            "Move $count selected file${if (count == 1) "" else "s"} to trash?"
+        }
+        ConfirmDialog(
+            title = if (count == 1) "Delete file?" else "Delete $count files?",
+            body = body,
+            confirmLabel = "Delete",
+            destructive = true,
+            onDismiss = { confirmBulkDelete = false },
+            onConfirm = {
+                confirmBulkDelete = false
+                if (idsToDelete.isEmpty()) return@ConfirmDialog
+                scope.launch {
+                    bulkBusy = true
+                    try {
+                        session.files.bulkDelete(fileIds = idsToDelete)
+                        selectionMode = false
+                        selectedFileIds = emptySet()
+                        refreshNonce++
+                        showSnack(
+                            if (count == 1) "File moved to trash." else "$count files moved to trash.",
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatFilesError(e, "Could not delete selected files."))
+                    } finally {
+                        bulkBusy = false
+                    }
+                }
+            },
+        )
+    }
+
+    if (showPrinterPicker) {
+        PrinterPickerDialog(
+            session = session,
+            onDismiss = { showPrinterPicker = false },
+            onPick = { id, name ->
+                showPrinterPicker = false
+                onOpenPrinterFiles?.invoke(id, name)
+            },
+        )
+    }
+
+    if (showStatsDialog) {
+        LibraryStatsDialog(
+            session = session,
+            onDismiss = { showStatsDialog = false },
+        )
+    }
+
+    val currentDetailFile = detailFile
+    if (currentDetailFile != null) {
+        val variantLabel = currentDetailFile.variantGroupName?.takeIf { it.isNotBlank() }
+            ?: if (currentDetailFile.variantCount > 0) {
+                "${currentDetailFile.variantCount} variants"
+            } else {
+                null
+            }
+        FileDetailDialog(
+            session = session,
+            fileId = currentDetailFile.id,
+            canEdit = canMoveFile(currentDetailFile),
+            fileName = currentDetailFile.displayName,
+            variantGroupId = currentDetailFile.variantGroupId,
+            variantGroupLabel = variantLabel,
+            onOpenVariantGroup = currentDetailFile.variantGroupId?.let { gid ->
+                {
+                    detailFile = null
+                    variantGroupTarget = gid to (
+                        currentDetailFile.variantGroupEditable != false && canEditLibrary
+                        )
+                }
+            },
+            onChanged = { refreshNonce++ },
+            onDismiss = { detailFile = null },
+        )
+    }
+
+    val groupTarget = variantGroupTarget
+    if (groupTarget != null) {
+        VariantGroupDialog(
+            session = session,
+            groupId = groupTarget.first,
+            availableFiles = files,
+            canEdit = groupTarget.second,
+            onChanged = { refreshNonce++ },
+            onDismiss = { variantGroupTarget = null },
+        )
+    }
 }
 
 @Composable
@@ -922,16 +1391,229 @@ private fun BreadcrumbBar(
 }
 
 @Composable
-private fun UploadProgressBanner(
+private fun TagFilterStrip(
+    tags: List<LibraryTag>,
+    selectedTagIds: Set<Int>,
+    onToggleTag: (Int) -> Unit,
+    onClearTags: () -> Unit,
+    onManageTags: () -> Unit,
+) {
+    val sorted = remember(tags) { tags.sortedBy { it.name.lowercase(Locale.US) } }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selectedTagIds.isNotEmpty()) {
+            AssistChip(
+                onClick = onClearTags,
+                label = { Text("Clear") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize),
+                    )
+                },
+            )
+        }
+        sorted.forEach { tag ->
+            val selected = tag.id in selectedTagIds
+            FilterChip(
+                selected = selected,
+                onClick = { onToggleTag(tag.id) },
+                label = {
+                    Text(
+                        text = if (tag.fileCount > 0) "${tag.name} (${tag.fileCount})" else tag.name,
+                        maxLines = 1,
+                    )
+                },
+                leadingIcon = if (selected) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        AssistChip(
+            onClick = onManageTags,
+            label = { Text("Manage tags") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Label,
+                    contentDescription = null,
+                    modifier = Modifier.size(AssistChipDefaults.IconSize),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun FilesSelectionBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    showQueue: Boolean,
+    canMove: Boolean,
+    showTags: Boolean,
+    showGroupVariants: Boolean,
+    canGroupVariants: Boolean,
+    canDelete: Boolean,
+    busy: Boolean,
+    onToggleSelectAll: () -> Unit,
+    onQueue: () -> Unit,
+    onMove: () -> Unit,
+    onTags: () -> Unit,
+    onGroupVariants: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasSelection = selectedCount > 0 && !busy
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    enabled = !busy,
+                    onClick = onToggleSelectAll,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SelectAll,
+                        contentDescription = if (allSelected) "Deselect all" else "Select all",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    enabled = !busy,
+                    onClick = onClear,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear selection",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (showQueue) {
+                    AssistChip(
+                        onClick = onQueue,
+                        enabled = hasSelection,
+                        label = { Text("Queue") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(AssistChipDefaults.IconSize),
+                            )
+                        },
+                    )
+                }
+                AssistChip(
+                    onClick = onMove,
+                    enabled = hasSelection && canMove,
+                    label = { Text("Move") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                            contentDescription = null,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                        )
+                    },
+                )
+                if (showTags) {
+                    AssistChip(
+                        onClick = onTags,
+                        enabled = hasSelection,
+                        label = { Text("Tags") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Label,
+                                contentDescription = null,
+                                modifier = Modifier.size(AssistChipDefaults.IconSize),
+                            )
+                        },
+                    )
+                }
+                if (showGroupVariants) {
+                    AssistChip(
+                        onClick = onGroupVariants,
+                        enabled = !busy && canGroupVariants,
+                        label = { Text("Group variants") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = null,
+                                modifier = Modifier.size(AssistChipDefaults.IconSize),
+                            )
+                        },
+                    )
+                }
+                AssistChip(
+                    onClick = onDelete,
+                    enabled = hasSelection && canDelete,
+                    label = { Text("Delete") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UploadProgressBanner(
     fileName: String,
     progress: Pair<Long, Long>?,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    titleOverride: String? = null,
+    subtitleOverride: String? = null,
+    fractionOverride: Float? = null,
 ) {
     val written = progress?.first ?: 0L
     val total = progress?.second ?: -1L
     val hasTotal = total > 0L
-    val fraction = if (hasTotal) (written.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+    val byteFraction = if (hasTotal) (written.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+    val fraction = fractionOverride ?: byteFraction
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -946,14 +1628,14 @@ private fun UploadProgressBanner(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Uploading $fileName",
+                        text = titleOverride ?: "Uploading $fileName",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val detail = if (hasTotal && fraction != null) {
-                        "${formatFileSize(written)} / ${formatFileSize(total)} (${(fraction * 100f).roundToInt()}%)"
+                    val detail = subtitleOverride ?: if (hasTotal && byteFraction != null) {
+                        "${formatFileSize(written)} / ${formatFileSize(total)} (${(byteFraction * 100f).roundToInt()}%)"
                     } else {
                         formatFileSize(written)
                     }
@@ -1139,9 +1821,15 @@ private fun LibraryFileRow(
     file: LibraryFile,
     thumbnailUrl: String?,
     imageLoader: ImageLoader,
+    selectionMode: Boolean,
+    selected: Boolean,
     canQueue: Boolean,
     canMove: Boolean,
     canDelete: Boolean,
+    onToggleSelect: () -> Unit,
+    onLongPress: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onOpenVariantGroup: (() -> Unit)?,
     onQueue: () -> Unit,
     onPrint: () -> Unit,
     onMove: () -> Unit,
@@ -1149,18 +1837,44 @@ private fun LibraryFileRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val showPrint = canQueue && file.isPrintable
-    val hasActions = canQueue || canMove || canDelete
     val fromGyroidVault = file.folderName.equals("GyroidVault", ignoreCase = true) ||
         file.externalUrl?.contains("gyroidvault", ignoreCase = true) == true
+    val variantLabel = if (file.variantGroupId != null) {
+        file.variantGroupName?.takeIf { it.isNotBlank() }
+            ?: if (file.variantCount > 0) "${file.variantCount} variants" else "Variants"
+    } else {
+        null
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = canQueue, onClick = onQueue),
+            .combinedClickable(
+                hapticFeedbackEnabled = false,
+                onClick = {
+                    when {
+                        selectionMode -> onToggleSelect()
+                        canQueue -> onQueue()
+                        else -> onOpenDetails()
+                    }
+                },
+                onLongClick = if (!selectionMode) onLongPress else null,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -1168,6 +1882,13 @@ private fun LibraryFileRow(
                 .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelect() },
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             LibraryThumbnail(
                 url = thumbnailUrl,
                 imageLoader = imageLoader,
@@ -1205,8 +1926,9 @@ private fun LibraryFileRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (fromGyroidVault || file.fileType.isNotBlank() || file.isExternal) {
+                if (fromGyroidVault || file.fileType.isNotBlank() || file.isExternal || variantLabel != null) {
                     Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1216,6 +1938,35 @@ private fun LibraryFileRow(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        if (variantLabel != null && onOpenVariantGroup != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !selectionMode) { onOpenVariantGroup() },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Layers,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(11.dp),
+                                    )
+                                    Text(
+                                        text = variantLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                         if (fromGyroidVault) {
                             SmallFileBadge(
@@ -1233,7 +1984,7 @@ private fun LibraryFileRow(
                     }
                 }
             }
-            if (hasActions) {
+            if (!selectionMode) {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
@@ -1245,6 +1996,24 @@ private fun LibraryFileRow(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Details & photos") },
+                            leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenDetails()
+                            },
+                        )
+                        if (onOpenVariantGroup != null) {
+                            DropdownMenuItem(
+                                text = { Text("Variant group") },
+                                leadingIcon = { Icon(Icons.Rounded.Layers, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenVariantGroup()
+                                },
+                            )
+                        }
                         if (canQueue) {
                             DropdownMenuItem(
                                 text = { Text("Add to queue") },
@@ -1286,7 +2055,7 @@ private fun LibraryFileRow(
                             )
                         }
                         if (canDelete) {
-                            if (canQueue || canMove) HorizontalDivider()
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = {
@@ -1312,7 +2081,7 @@ private fun LibraryFileRow(
 }
 
 @Composable
-private fun LibraryThumbnail(
+internal fun LibraryThumbnail(
     url: String?,
     imageLoader: ImageLoader,
     isModel: Boolean,
@@ -1352,7 +2121,7 @@ private fun LibraryThumbnail(
 }
 
 @Composable
-private fun SmallFileBadge(
+internal fun SmallFileBadge(
     text: String,
     containerColor: Color,
     contentColor: Color,
@@ -1428,7 +2197,7 @@ private fun FolderNameDialog(
 }
 
 @Composable
-private fun MoveToFolderDialog(
+internal fun MoveToFolderDialog(
     title: String,
     destinations: List<Pair<LibraryFolder, Int>>,
     currentParentId: Int?,
@@ -1506,7 +2275,7 @@ private fun MoveToFolderDialog(
 }
 
 @Composable
-private fun DestinationRow(
+internal fun DestinationRow(
     label: String,
     depth: Int,
     isCurrent: Boolean,
@@ -1826,7 +2595,7 @@ private fun buildBreadcrumbs(
     return path.asReversed()
 }
 
-private fun flattenFoldersWithDepth(tree: List<LibraryFolder>): List<Pair<LibraryFolder, Int>> {
+internal fun flattenFoldersWithDepth(tree: List<LibraryFolder>): List<Pair<LibraryFolder, Int>> {
     val out = ArrayList<Pair<LibraryFolder, Int>>()
     val visited = HashSet<Int>()
     fun visit(nodes: List<LibraryFolder>, depth: Int) {
@@ -1893,7 +2662,7 @@ internal fun resolveDocumentMeta(
     return resolvedName to size
 }
 
-private fun formatFileSize(bytes: Long): String {
+internal fun formatFileSize(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
     val kb = bytes / 1024.0
     if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
@@ -1902,7 +2671,7 @@ private fun formatFileSize(bytes: Long): String {
     return String.format(Locale.US, "%.2f GB", mb / 1024.0)
 }
 
-private fun formatFilesError(error: Throwable, fallback: String): String {
+internal fun formatFilesError(error: Throwable, fallback: String): String {
     val api = error as? ApiException ?: return fallback
     val detail = api.detail?.trim()?.takeIf { it.isNotEmpty() }
     if (detail != null) return detail

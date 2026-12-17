@@ -506,7 +506,19 @@ class PrintbuddyApiClient internal constructor(
      * `403`, and enforces an 8 MiB cap.
      */
     suspend fun fetchCameraSnapshot(printerId: Int): ByteArray =
-        fetchCameraSnapshotInternal(printerId, forceTokenRefresh = false)
+        fetchCameraImageInternal(
+            path = "/api/v1/printers/$printerId/camera/snapshot",
+            cacheBust = true,
+            forceTokenRefresh = false,
+        )
+
+    /**
+     * Fetches a JPEG/PNG image from a camera-token-authenticated server-relative
+     * [path] (such as plate-detection reference thumbnails) without leaking the
+     * token into image cache keys. Retries once on `401`, never on `403`.
+     */
+    suspend fun fetchCameraImage(path: String): ByteArray =
+        fetchCameraImageInternal(path = path, cacheBust = false, forceTokenRefresh = false)
 
     private suspend fun streamCameraInternal(
         printerId: Int,
@@ -578,17 +590,19 @@ class PrintbuddyApiClient internal constructor(
         }
     }
 
-    private suspend fun fetchCameraSnapshotInternal(
-        printerId: Int,
+    private suspend fun fetchCameraImageInternal(
+        path: String,
+        cacheBust: Boolean,
         forceTokenRefresh: Boolean,
     ): ByteArray {
         val token = cameraStreamToken(forceRefresh = forceTokenRefresh)
-        val seq = snapshotSeq.incrementAndGet()
-        val httpUrl = buildUrl("/api/v1/printers/$printerId/camera/snapshot", null)
+        val urlBuilder = buildUrl(path, null)
             .newBuilder()
             .setQueryParameter("token", token)
-            .setQueryParameter("n", seq.toString())
-            .build()
+        if (cacheBust) {
+            urlBuilder.setQueryParameter("n", snapshotSeq.incrementAndGet().toString())
+        }
+        val httpUrl = urlBuilder.build()
         val edge = credsSnapshot.edge
         val reqBuilder = Request.Builder()
             .url(httpUrl)
@@ -643,7 +657,7 @@ class PrintbuddyApiClient internal constructor(
                 activeCall.get()?.cancel()
             }
         }
-        return result ?: fetchCameraSnapshotInternal(printerId, forceTokenRefresh = true)
+        return result ?: fetchCameraImageInternal(path = path, cacheBust = cacheBust, forceTokenRefresh = true)
     }
 
     private suspend fun fetchMediaBytesInto(

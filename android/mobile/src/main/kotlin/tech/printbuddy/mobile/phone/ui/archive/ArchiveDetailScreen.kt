@@ -35,13 +35,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Payments
@@ -54,10 +57,13 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -97,7 +103,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import java.util.Locale
 import kotlin.math.abs
@@ -118,6 +126,7 @@ import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.net.WsEvent
 import tech.printbuddy.mobile.phone.data.repo.ArchiveRepository
+import tech.printbuddy.mobile.phone.data.repo.No3mfWarning
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.Permissions
@@ -129,6 +138,7 @@ import tech.printbuddy.mobile.phone.ui.common.LoadingState
 import tech.printbuddy.mobile.phone.ui.common.MetricTile
 import tech.printbuddy.mobile.phone.ui.common.SectionHeader
 import tech.printbuddy.mobile.phone.ui.common.StatusChip
+import tech.printbuddy.mobile.phone.ui.common.parseFilamentColor
 
 private const val MAX_REPRINT_QUANTITY = 99
 
@@ -137,6 +147,7 @@ private data class ArchiveDetailSnapshot(
     val printers: List<Printer>?,
     val plates: List<PlateInfo>,
     val currency: String?,
+    val no3mfWarning: No3mfWarning,
 )
 
 private data class MetricEntry(
@@ -165,6 +176,8 @@ fun ArchiveDetailScreen(
     var printers by remember { mutableStateOf<List<Printer>>(emptyList()) }
     var plates by remember { mutableStateOf<List<PlateInfo>>(emptyList()) }
     var currency by remember { mutableStateOf<String?>(null) }
+    var no3mfWarning by remember { mutableStateOf(No3mfWarning.NONE) }
+    var no3mfDismissed by remember(session, archiveId) { mutableStateOf(false) }
 
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -176,6 +189,10 @@ fun ArchiveDetailScreen(
 
     var showReprintDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var overflowMenuExpanded by remember { mutableStateOf(false) }
+    var showRunsAndMediaDialog by remember { mutableStateOf(false) }
+    var showMergeDialog by remember { mutableStateOf(false) }
+    var showTimelapseToolsDialog by remember { mutableStateOf(false) }
     var wsReloadNonce by remember { mutableIntStateOf(0) }
 
     // Draft fields restricted strictly to ArchiveUpdateRequest (verdict, failure_reason, filament_used_grams).
@@ -224,11 +241,27 @@ fun ArchiveDetailScreen(
                             null
                         }
                     }
+                    val no3mfDeferred = async {
+                        try {
+                            session.archive.getNo3mfWarning()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: ApiException) {
+                            if (e.isRouteAbsent) {
+                                No3mfWarning.NONE
+                            } else if (e.isUnauthorized || e.isEdgeAccessError) {
+                                throw e
+                            } else {
+                                No3mfWarning.NONE
+                            }
+                        }
+                    }
                     ArchiveDetailSnapshot(
                         archive = archiveDeferred.await(),
                         printers = printersDeferred.await(),
                         plates = platesDeferred.await(),
                         currency = currencyDeferred.await(),
+                        no3mfWarning = no3mfDeferred.await(),
                     )
                 }
             }
@@ -237,6 +270,7 @@ fun ArchiveDetailScreen(
             snapshot.printers?.let { printers = it }
             plates = snapshot.plates
             if (snapshot.currency != null) currency = snapshot.currency
+            no3mfWarning = snapshot.no3mfWarning
             if (wasNull || resetDrafts) syncDrafts(snapshot.archive)
             errorMessage = null
         } catch (e: CancellationException) {
@@ -297,14 +331,17 @@ fun ArchiveDetailScreen(
     val canDelete = remember(currentUser, authMode) {
         currentUser == null || currentUser.can(Permissions.ARCHIVES_DELETE_ALL, authMode)
     }
+    val canMerge = remember(currentUser, authMode) {
+        archiveCanMerge(currentUser, authMode)
+    }
 
-    fun openTimelapse(item: ArchiveItem) {
+    fun openTimelapse(item: ArchiveItem, runId: Int? = null) {
         if (isOpeningTimelapse) return
         scope.launch {
             isOpeningTimelapse = true
             try {
                 val (url, headers) = withContext(Dispatchers.IO) {
-                    session.archive.authorizedTimelapseUrl(item.id)
+                    session.archive.authorizedTimelapseUrl(item.id, runId = runId)
                 }
                 val uri = Uri.parse(url)
                 val scheme = uri.scheme?.lowercase(Locale.US)
@@ -487,6 +524,64 @@ fun ArchiveDetailScreen(
                             contentDescription = "Refresh",
                         )
                     }
+                    if (currentArchive != null) {
+                        Box {
+                            IconButton(onClick = { overflowMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More options",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowMenuExpanded,
+                                onDismissRequest = { overflowMenuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Runs & media") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuExpanded = false
+                                        showRunsAndMediaDialog = true
+                                    },
+                                )
+                                if (currentArchive.hasTimelapse) {
+                                    DropdownMenuItem(
+                                        text = { Text("Timelapse tools") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Tune,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            showTimelapseToolsDialog = true
+                                        },
+                                    )
+                                }
+                                if (canMerge) {
+                                    DropdownMenuItem(
+                                        text = { Text("Merge archive") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.MergeType,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            showMergeDialog = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 },
             )
         },
@@ -600,6 +695,15 @@ fun ArchiveDetailScreen(
                             }
                         }
 
+                        if (no3mfWarning.hasFallback && !no3mfDismissed) {
+                            item(key = "no-3mf-warning") {
+                                No3mfWarningBanner(
+                                    warning = no3mfWarning,
+                                    onDismiss = { no3mfDismissed = true },
+                                )
+                            }
+                        }
+
                         if (!currentArchive.failureReason.isNullOrBlank() &&
                             (isFailedStatus(currentArchive.status) || currentArchive.userVerdict == "reject")
                         ) {
@@ -678,6 +782,18 @@ fun ArchiveDetailScreen(
                                         Text(text = "Timelapse")
                                     }
                                 }
+                                OutlinedButton(
+                                    onClick = { showRunsAndMediaDialog = true },
+                                    enabled = !isDeleting,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                                    )
+                                    Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                                    Text(text = "Runs & media")
+                                }
                                 if (canDelete) {
                                     OutlinedButton(
                                         onClick = { showDeleteConfirm = true },
@@ -724,6 +840,97 @@ fun ArchiveDetailScreen(
                                         }
                                         if (pair.size == 1) {
                                             Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (plates.size > 1) {
+                            item(key = "plates-section") {
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "Plates (${plates.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        plates.forEach { plate ->
+                                            val thumbUrl = remember(session, plate.index, plate.thumbnailUrl) {
+                                                session.archive.plateThumbnailUrl(plate)
+                                            }
+                                            val title = plate.name?.trim()?.takeIf { it.isNotEmpty() }
+                                                ?.let { "Plate ${plate.index}: $it" }
+                                                ?: "Plate ${plate.index}"
+                                            val meta = buildList {
+                                                if (plate.objectCount > 0) {
+                                                    add(
+                                                        "${plate.objectCount} " +
+                                                            if (plate.objectCount == 1) "object" else "objects",
+                                                    )
+                                                }
+                                                plate.printTimeSeconds?.takeIf { it > 0 }?.let {
+                                                    add(DateTimeUtils.formatDurationSeconds(it.toLong()))
+                                                }
+                                                plate.filamentUsedGrams?.takeIf { it > 0.0 }?.let {
+                                                    add(archiveFormatGrams(it))
+                                                }
+                                                plate.bedType?.takeIf { it.isNotBlank() }?.let(::add)
+                                            }.joinToString(" · ")
+                                            val swatches = remember(plate.filaments) {
+                                                plate.filaments
+                                                    .filter { it.usedInPlate }
+                                                    .ifEmpty { plate.filaments }
+                                                    .mapNotNull { it.color?.takeIf { c -> parseFilamentColor(c) != null } }
+                                                    .distinct()
+                                                    .take(6)
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                PlateThumbnail(
+                                                    url = thumbUrl,
+                                                    imageLoader = session.imageLoader,
+                                                    contentDescription = title,
+                                                    size = 48.dp,
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = title,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    if (meta.isNotEmpty()) {
+                                                        Text(
+                                                            text = meta,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    if (swatches.isNotEmpty()) {
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                            swatches.forEach { FilamentSwatch(hex = it, size = 12.dp) }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -937,6 +1144,7 @@ fun ArchiveDetailScreen(
 
     if (showReprintDialog && currentArchive != null) {
         ReprintDialog(
+            session = session,
             archive = currentArchive,
             printers = printers,
             plates = plates,
@@ -977,6 +1185,59 @@ fun ArchiveDetailScreen(
                 deleteArchive(currentArchive)
             },
             onDismiss = { showDeleteConfirm = false },
+        )
+    }
+
+    if (showRunsAndMediaDialog && currentArchive != null) {
+        ArchiveRunsAndMediaDialog(
+            session = session,
+            archive = currentArchive,
+            currency = currency,
+            onOpenRunTimelapse = { runId -> openTimelapse(currentArchive, runId = runId) },
+            onDismiss = { showRunsAndMediaDialog = false },
+        )
+    }
+
+    if (showMergeDialog && currentArchive != null && canMerge) {
+        ArchiveMergeDialog(
+            session = session,
+            sourceArchiveId = currentArchive.id,
+            onMerged = { outcome ->
+                if (currentArchive.id in outcome.absorbedArchiveIds) {
+                    showMergeDialog = false
+                    onBack()
+                } else {
+                    scope.launch {
+                        loadDetail(silent = true, resetDrafts = false)
+                        val msg = if (outcome.skippedGroupCount == 0) {
+                            if (outcome.mergedGroupCount == 1) {
+                                "Merged 1 duplicate group."
+                            } else {
+                                "Merged ${outcome.mergedGroupCount} duplicate groups."
+                            }
+                        } else {
+                            "Merged ${outcome.mergedGroupCount}; ${outcome.skippedGroupCount} left out."
+                        }
+                        showMessage(msg)
+                    }
+                }
+            },
+            onDismiss = { showMergeDialog = false },
+        )
+    }
+
+    if (showTimelapseToolsDialog && currentArchive != null && currentArchive.hasTimelapse) {
+        TimelapseToolsDialog(
+            session = session,
+            archiveId = currentArchive.id,
+            canEdit = canUpdate,
+            onProcessed = { message ->
+                scope.launch {
+                    loadDetail(silent = true, resetDrafts = false)
+                    showMessage(message)
+                }
+            },
+            onDismiss = { showTimelapseToolsDialog = false },
         )
     }
 }
@@ -1103,9 +1364,41 @@ private fun ReadOnlyTag(text: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlateThumbnail(
+    url: String?,
+    imageLoader: ImageLoader,
+    contentDescription: String,
+    size: Dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Layers,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            modifier = Modifier.size(size * 0.45f),
+        )
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = contentDescription,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ReprintDialog(
+    session: Session,
     archive: ArchiveItem,
     printers: List<Printer>,
     plates: List<PlateInfo>,
@@ -1200,18 +1493,57 @@ private fun ReprintDialog(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         plates.forEach { plate ->
-                            val label = plate.name?.takeIf { it.isNotBlank() }
+                            val label = plate.name?.trim()?.takeIf { it.isNotEmpty() }
+                                ?.let { "Plate ${plate.index}: $it" }
                                 ?: "Plate ${plate.index}"
-                            FilterChip(
-                                selected = selectedPlateId == plate.index,
-                                onClick = { selectedPlateId = plate.index },
-                                label = { Text(label) },
-                            )
+                            val meta = buildList {
+                                plate.printTimeSeconds?.takeIf { it > 0 }?.let {
+                                    add(DateTimeUtils.formatDurationSeconds(it.toLong()))
+                                }
+                                plate.filamentUsedGrams?.takeIf { it > 0.0 }?.let {
+                                    add(archiveFormatGrams(it))
+                                }
+                            }.joinToString(" · ")
+                            val thumbUrl = remember(session, plate.index, plate.thumbnailUrl) {
+                                session.archive.plateThumbnailUrl(plate)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { selectedPlateId = plate.index }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                RadioButton(
+                                    selected = selectedPlateId == plate.index,
+                                    onClick = { selectedPlateId = plate.index },
+                                )
+                                PlateThumbnail(
+                                    url = thumbUrl,
+                                    imageLoader = session.imageLoader,
+                                    contentDescription = label,
+                                    size = 34.dp,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (meta.isNotEmpty()) {
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

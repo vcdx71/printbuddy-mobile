@@ -21,10 +21,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MergeType
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
@@ -47,6 +51,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -106,7 +111,6 @@ private enum class ArchiveStatusFilter(val label: String) {
     STOPPED("Stopped"),
 }
 
-@Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveScreen(
@@ -137,6 +141,16 @@ fun ArchiveScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var loadedOnce by remember { mutableStateOf(false) }
     var wsRefreshNonce by remember { mutableIntStateOf(0) }
+
+    val authMode = session.profile.authMode
+    val canMerge = remember(currentUser, authMode) { archiveCanMerge(currentUser, authMode) }
+    val canPurge = remember(currentUser, authMode) { archiveCanPurge(currentUser, authMode) }
+    var overflowMenuExpanded by remember { mutableStateOf(false) }
+    var mergeCount by remember(session) { mutableIntStateOf(0) }
+    var dismissedMergeCount by remember(session) { mutableStateOf<Int?>(null) }
+    var mergeCountNonce by remember(session) { mutableIntStateOf(0) }
+    var showMergeDialog by remember { mutableStateOf(false) }
+    var showPurgeDialog by remember { mutableStateOf(false) }
 
     val printersById = remember(printers) { printers.associateBy { it.id } }
 
@@ -255,6 +269,21 @@ fun ArchiveScreen(
         if (wsRefreshNonce > 0 && items.size <= ARCHIVE_PAGE_SIZE) {
             delay(WS_ARCHIVE_DEBOUNCE_MS)
             loadPage(reset = true, silent = true)
+            if (canMerge) mergeCountNonce++
+        }
+    }
+
+    LaunchedEffect(session, canMerge, mergeCountNonce) {
+        if (!canMerge) {
+            mergeCount = 0
+            return@LaunchedEffect
+        }
+        mergeCount = try {
+            withContext(Dispatchers.IO) { session.archive.getMergeCount() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            0
         }
     }
 
@@ -306,13 +335,66 @@ fun ArchiveScreen(
                 title = { Text(text = "Archive") },
                 actions = {
                     IconButton(
-                        onClick = { scope.launch { loadPage(reset = true, isRefresh = true) } },
+                        onClick = {
+                            if (canMerge) mergeCountNonce++
+                            scope.launch { loadPage(reset = true, isRefresh = true) }
+                        },
                         enabled = !isLoading && !isRefreshing,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refresh",
                         )
+                    }
+                    if (canMerge || canPurge) {
+                        Box {
+                            IconButton(onClick = { overflowMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More options",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowMenuExpanded,
+                                onDismissRequest = { overflowMenuExpanded = false },
+                            ) {
+                                if (canMerge) {
+                                    val mergeLabel = if (mergeCount > 0) {
+                                        "Merge duplicates ($mergeCount)"
+                                    } else {
+                                        "Merge duplicates"
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(mergeLabel) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.MergeType,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            showMergeDialog = true
+                                        },
+                                    )
+                                }
+                                if (canPurge) {
+                                    DropdownMenuItem(
+                                        text = { Text("Purge archives") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteSweep,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowMenuExpanded = false
+                                            showPurgeDialog = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )
@@ -414,6 +496,59 @@ fun ArchiveScreen(
                 )
             }
 
+            if (canMerge && mergeCount > 0 && (dismissedMergeCount == null || mergeCount > (dismissedMergeCount ?: 0))) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MergeType,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (mergeCount == 1) {
+                                "1 group of duplicate archives"
+                            } else {
+                                "$mergeCount groups of duplicate archives"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { showMergeDialog = true }) {
+                            Text("Merge")
+                        }
+                        IconButton(
+                            onClick = { dismissedMergeCount = mergeCount },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             when {
                 isLoading && !loadedOnce -> LoadingState(message = "Loading archive…")
                 errorMessage != null && items.isEmpty() -> ErrorState(
@@ -422,7 +557,10 @@ fun ArchiveScreen(
                 )
                 else -> PullToRefreshBox(
                     isRefreshing = isRefreshing || (isLoading && loadedOnce),
-                    onRefresh = { scope.launch { loadPage(reset = true, isRefresh = true) } },
+                    onRefresh = {
+                        if (canMerge) mergeCountNonce++
+                        scope.launch { loadPage(reset = true, isRefresh = true) }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (visibleItems.isEmpty()) {
@@ -503,6 +641,49 @@ fun ArchiveScreen(
                 }
             }
         }
+    }
+
+    if (showMergeDialog && canMerge) {
+        ArchiveMergeDialog(
+            session = session,
+            onMerged = { outcome ->
+                dismissedMergeCount = null
+                mergeCountNonce++
+                scope.launch {
+                    loadPage(reset = true, silent = true)
+                    val msg = if (outcome.skippedGroupCount == 0) {
+                        if (outcome.mergedGroupCount == 1) {
+                            "Merged 1 duplicate group."
+                        } else {
+                            "Merged ${outcome.mergedGroupCount} duplicate groups."
+                        }
+                    } else {
+                        "Merged ${outcome.mergedGroupCount}; ${outcome.skippedGroupCount} left out."
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            },
+            onDismiss = { showMergeDialog = false },
+        )
+    }
+
+    if (showPurgeDialog && canPurge) {
+        ArchivePurgeDialog(
+            session = session,
+            onPurged = { result ->
+                if (canMerge) mergeCountNonce++
+                scope.launch {
+                    loadPage(reset = true, silent = true)
+                    val msg = when (result.deleted) {
+                        0 -> "No archives purged."
+                        1 -> "Purged 1 archive."
+                        else -> "Purged ${result.deleted} archives."
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            },
+            onDismiss = { showPurgeDialog = false },
+        )
     }
 }
 

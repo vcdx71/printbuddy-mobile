@@ -40,6 +40,7 @@ import tech.printbuddy.mobile.phone.data.repo.MakerWorldRepository
 import tech.printbuddy.mobile.phone.data.repo.InventoryRepository
 import tech.printbuddy.mobile.phone.data.repo.PrintersRepository
 import tech.printbuddy.mobile.phone.data.repo.QueueRepository
+import tech.printbuddy.mobile.phone.data.repo.ServerIntegrationsRepository
 import tech.printbuddy.mobile.phone.data.store.AppSettings
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
@@ -71,6 +72,7 @@ data class Session(
     val gyroidVault: GyroidVaultRepository,
     val makerWorld: MakerWorldRepository,
     val extras: ExtrasRepository,
+    val integrations: ServerIntegrationsRepository,
     val watchQueue: WatchQueueGateway,
     val imageLoader: ImageLoader,
 ) : Closeable {
@@ -556,6 +558,7 @@ class PrintbuddyContainer(context: Context) {
             gyroidVault = GyroidVaultRepository(api),
             makerWorld = MakerWorldRepository(api),
             extras = ExtrasRepository(api),
+            integrations = ServerIntegrationsRepository(api),
             watchQueue = WatchQueueGateway(api, store),
             imageLoader = imageLoader,
         )

@@ -1,5 +1,8 @@
 package tech.printbuddy.mobile.phone.ui.extras
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,11 +27,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -58,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -66,7 +75,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.Project
 import tech.printbuddy.mobile.phone.data.model.ProjectCreateUpdate
@@ -81,6 +92,7 @@ import tech.printbuddy.mobile.phone.ui.common.ErrorState
 import tech.printbuddy.mobile.phone.ui.common.LoadingState
 import tech.printbuddy.mobile.phone.ui.common.StatusChip
 import tech.printbuddy.mobile.phone.ui.common.parseFilamentColor
+import tech.printbuddy.mobile.phone.ui.files.resolveDocumentMeta
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
@@ -112,6 +124,7 @@ fun ProjectsScreen(
     onOpenProject: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val canCreate = remember(session.profile.authMode, currentUser) {
@@ -130,6 +143,9 @@ fun ProjectsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var isCreating by remember { mutableStateOf(false) }
     var createError by remember { mutableStateOf<String?>(null) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(false) }
 
     suspend fun loadProjects(filter: ProjectFilter, refreshing: Boolean, reset: Boolean) {
         val reqId = ++activeRequestId
@@ -171,6 +187,41 @@ fun ProjectsScreen(
         snackbarError?.let { snackbarHostState.showSnackbar(it) }
     }
 
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null || isImporting) return@rememberLauncherForActivityResult
+        scope.launch {
+            isImporting = true
+            try {
+                val (fileName, fileSize) = withContext(Dispatchers.IO) {
+                    resolveDocumentMeta(context, uri, fallbackName = "project.zip")
+                }
+                val contentType = withContext(Dispatchers.IO) {
+                    context.contentResolver.getType(uri)
+                }
+                val imported = withContext(Dispatchers.IO) {
+                    session.extras.importProjectFile(
+                        contentResolver = context.contentResolver,
+                        uri = uri,
+                        fileName = fileName,
+                        contentType = contentType,
+                        contentLength = fileSize,
+                    )
+                }
+                isImporting = false
+                loadProjects(filter = selectedFilter, refreshing = false, reset = false)
+                snackbarHostState.showSnackbar("Imported \"${imported.name}\".")
+                onOpenProject(imported.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                isImporting = false
+                snackbarHostState.showSnackbar(extrasErrorMessage(e, "Failed to import project."))
+            }
+        }
+    }
+
     LaunchedEffect(session, currentUser?.id, selectedFilter) {
         loadProjects(filter = selectedFilter, refreshing = false, reset = true)
     }
@@ -206,12 +257,58 @@ fun ProjectsScreen(
                                 )
                             }
                         },
-                        enabled = !isLoading && !isRefreshing,
+                        enabled = !isLoading && !isRefreshing && !isImporting,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refresh",
                         )
+                    }
+                    if (canCreate) {
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                enabled = !isImporting,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More actions",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(text = "New from template") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showTemplatesDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = "Import project") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.UploadFile,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        importLauncher.launch(
+                                            arrayOf("application/zip", "application/json", "*/*"),
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -239,6 +336,9 @@ fun ProjectsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (isImporting) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -347,6 +447,21 @@ fun ProjectsScreen(
                 }
             }
         }
+    }
+
+    if (showTemplatesDialog) {
+        ProjectTemplatesDialog(
+            session = session,
+            onDismiss = { showTemplatesDialog = false },
+            onCreated = { created ->
+                showTemplatesDialog = false
+                scope.launch {
+                    loadProjects(filter = selectedFilter, refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Created \"${created.name}\".")
+                }
+                onOpenProject(created.id)
+            },
+        )
     }
 
     if (showCreateDialog) {
@@ -754,10 +869,10 @@ internal fun allowsProjectUpdate(session: Session, currentUser: CurrentUser?): B
     return currentUser.can(Permissions.PROJECTS_UPDATE, mode)
 }
 
-private fun allowsProjectCreate(session: Session, currentUser: CurrentUser?): Boolean {
+internal fun allowsProjectCreate(session: Session, currentUser: CurrentUser?): Boolean {
     val mode = session.profile.authMode
     if (mode == AuthMode.NONE || currentUser == null || !currentUser.permissionsKnown) return true
-    return currentUser.can("projects:create", mode)
+    return currentUser.can(Permissions.PROJECTS_CREATE, mode)
 }
 
 internal fun extrasErrorMessage(error: Throwable, fallback: String): String = when (error) {

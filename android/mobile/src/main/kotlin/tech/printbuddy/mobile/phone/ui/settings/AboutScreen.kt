@@ -1,8 +1,11 @@
 package tech.printbuddy.mobile.phone.ui.settings
 
-import androidx.compose.foundation.background
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,7 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,8 +49,11 @@ import tech.printbuddy.mobile.BuildConfig
 import tech.printbuddy.mobile.R
 import tech.printbuddy.mobile.phone.PrintbuddyContainer
 import tech.printbuddy.mobile.phone.data.store.AuthMode
+import tech.printbuddy.mobile.phone.ui.common.PrintbuddyAppLogo
 import tech.printbuddy.mobile.phone.ui.common.SectionHeader
-import tech.printbuddy.mobile.phone.ui.setup.displayLabel
+
+private const val REPO_URL = "https://github.com/vcdx71/printbuddy-mobile"
+private const val ISSUES_URL = "$REPO_URL/issues"
 
 /** App version, connected server metadata, and open-source license notice. */
 @Composable
@@ -51,6 +62,7 @@ fun AboutScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val profile by container.profile.collectAsStateWithLifecycle()
     val serverInfo by container.serverInfo.collectAsStateWithLifecycle()
     val serverVersion by container.serverVersion.collectAsStateWithLifecycle()
@@ -88,20 +100,7 @@ fun AboutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Print,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+                PrintbuddyAppLogo(size = 72.dp, cornerRadius = 18.dp)
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineSmall,
@@ -143,16 +142,6 @@ fun AboutScreen(
                             )
                             HorizontalDivider()
                             InfoRow(
-                                label = "Flavor",
-                                value = serverInfo?.flavor.displayLabel(),
-                            )
-                            val repo = serverInfo?.repo
-                            if (!repo.isNullOrBlank()) {
-                                HorizontalDivider()
-                                InfoRow(label = "Repository", value = repo)
-                            }
-                            HorizontalDivider()
-                            InfoRow(
                                 label = "Authentication",
                                 value = when (activeProfile.authMode) {
                                     AuthMode.NONE -> "None"
@@ -169,6 +158,27 @@ fun AboutScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(title = "Source & support")
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        ExternalLinkRow(
+                            icon = Icons.Rounded.Code,
+                            title = "GitHub repository",
+                            subtitle = "github.com/vcdx71/printbuddy-mobile",
+                            onClick = { openExternalUrl(context, REPO_URL) },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                        ExternalLinkRow(
+                            icon = Icons.Rounded.BugReport,
+                            title = "Report an issue",
+                            subtitle = "Browse bugs or open a new issue on GitHub",
+                            onClick = { openExternalUrl(context, ISSUES_URL) },
+                        )
                     }
                 }
             }
@@ -223,5 +233,59 @@ private fun InfoRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(0.6f),
         )
+    }
+}
+
+@Composable
+private fun ExternalLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        if (context !is Activity) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        // Ignore if no browser is installed to handle HTTPS links.
     }
 }

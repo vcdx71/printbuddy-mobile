@@ -14,9 +14,11 @@ sealed interface PhoneRoute : NavKey {
 
     @Serializable data class PrinterDetail(val printerId: Int) : PhoneRoute
     @Serializable data class PrinterCamera(val printerId: Int, val printerName: String) : PhoneRoute
+    @Serializable data class PrinterFiles(val printerId: Int, val printerName: String) : PhoneRoute
     @Serializable data class QueueMapping(val itemId: Int) : PhoneRoute
     @Serializable data class ArchiveDetail(val archiveId: Int) : PhoneRoute
     @Serializable data object OfdBrowser : PhoneRoute
+    @Serializable data object LibraryTrash : PhoneRoute
     @Serializable data object GyroidVault : PhoneRoute
     @Serializable data object WebImport : PhoneRoute
     @Serializable data object Projects : PhoneRoute
@@ -24,7 +26,9 @@ sealed interface PhoneRoute : NavKey {
     @Serializable data object Maintenance : PhoneRoute
     @Serializable data object Stats : PhoneRoute
     @Serializable data object AppSettings : PhoneRoute
+    @Serializable data object AppNotifications : PhoneRoute
     @Serializable data object ServerSettings : PhoneRoute
+    @Serializable data object ServerNotifications : PhoneRoute
     @Serializable data object About : PhoneRoute
 }
 

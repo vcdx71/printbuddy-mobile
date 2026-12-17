@@ -1,5 +1,8 @@
 package tech.printbuddy.mobile.phone.ui.extras
 
+import android.app.SearchManager
+import android.content.Context
+import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,17 +26,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -72,16 +82,25 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.MaintenanceHistoryEntry
 import tech.printbuddy.mobile.phone.data.model.MaintenanceInterval
 import tech.printbuddy.mobile.phone.data.model.MaintenanceItem
 import tech.printbuddy.mobile.phone.data.model.MaintenanceOverview
 import tech.printbuddy.mobile.phone.data.model.MaintenanceSeverity
+import tech.printbuddy.mobile.phone.data.model.MaintenanceType
+import tech.printbuddy.mobile.phone.data.model.Printer
+import tech.printbuddy.mobile.phone.data.model.PrinterProvider
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
+import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
+import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.ui.common.EmptyState
 import tech.printbuddy.mobile.phone.ui.common.ErrorState
 import tech.printbuddy.mobile.phone.ui.common.LoadingState
@@ -110,9 +129,25 @@ fun MaintenanceScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val canCreate = remember(session.profile.authMode, currentUser) {
+        allowsMaintenancePermission(session, currentUser, Permissions.MAINTENANCE_CREATE)
+    }
+    val canUpdate = remember(session.profile.authMode, currentUser) {
+        allowsMaintenancePermission(session, currentUser, Permissions.MAINTENANCE_UPDATE)
+    }
+    val canDelete = remember(session.profile.authMode, currentUser) {
+        allowsMaintenancePermission(session, currentUser, Permissions.MAINTENANCE_DELETE)
+    }
 
+    var printers by remember(session, currentUser?.id) { mutableStateOf<List<Printer>>(emptyList()) }
+    val printersById = remember(printers) { printers.associateBy { it.id } }
+    var selectedPrinterId by remember(session, currentUser?.id) { mutableStateOf<Int?>(null) }
+    var maintenanceTypes by remember(session, currentUser?.id) {
+        mutableStateOf<List<MaintenanceType>>(emptyList())
+    }
     var overviews by remember { mutableStateOf<List<MaintenanceOverview>>(emptyList()) }
     var selectedFilter by remember { mutableStateOf(MaintenanceFilter.ALL) }
     var isLoading by remember { mutableStateOf(true) }
@@ -121,12 +156,23 @@ fun MaintenanceScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var activeRequestId by remember { mutableIntStateOf(0) }
 
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var showTypesDialog by remember { mutableStateOf(false) }
+    var showAssignDialog by remember { mutableStateOf(false) }
+    var isLoadingAssignData by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<MaintenanceItem?>(null) }
+
     var completingItem by remember { mutableStateOf<Pair<MaintenanceItem, String>?>(null) }
     var isCompleting by remember { mutableStateOf(false) }
     var completeError by remember { mutableStateOf<String?>(null) }
     var historyTarget by remember { mutableStateOf<Pair<MaintenanceItem, String>?>(null) }
 
-    suspend fun loadOverview(refreshing: Boolean, reset: Boolean) {
+    suspend fun loadOverview(
+        refreshing: Boolean,
+        reset: Boolean,
+        printerId: Int? = selectedPrinterId,
+        refreshPrinters: Boolean = false,
+    ) {
         val reqId = ++activeRequestId
         if (reset) {
             overviews = emptyList()
@@ -142,9 +188,47 @@ fun MaintenanceScreen(
 
         var snackbarError: String? = null
         try {
-            val loaded = session.extras.getMaintenanceOverview()
+            val (loaded, fetchedPrinters) = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val overviewsDef = async {
+                        if (printerId == null) {
+                            session.extras.getMaintenanceOverview()
+                        } else {
+                            listOfNotNull(session.extras.getPrinterMaintenance(printerId))
+                        }
+                    }
+                    val printersDef = async {
+                        if (!refreshPrinters && printers.isNotEmpty()) {
+                            null
+                        } else {
+                            try {
+                                session.printers.list()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: ApiException) {
+                                if (e.isAuthError || e.isEdgeAccessError) throw e
+                                null
+                            }
+                        }
+                    }
+                    overviewsDef.await() to printersDef.await()
+                }
+            }
             if (reqId != activeRequestId) return
             overviews = loaded.sortedBy { it.printerName.lowercase(Locale.US) }
+            val mergedPrinters = LinkedHashMap<Int, Printer>()
+            for (p in (fetchedPrinters ?: printers)) {
+                mergedPrinters[p.id] = p
+            }
+            for (ov in loaded) {
+                mergedPrinters.putIfAbsent(
+                    ov.printerId,
+                    Printer(id = ov.printerId, name = ov.printerName, model = ov.printerModel),
+                )
+            }
+            if (mergedPrinters.isNotEmpty()) {
+                printers = mergedPrinters.values.sortedBy { it.name.lowercase(Locale.US) }
+            }
             hasLoaded = true
             errorMessage = null
         } catch (e: CancellationException) {
@@ -166,8 +250,13 @@ fun MaintenanceScreen(
         snackbarError?.let { snackbarHostState.showSnackbar(it) }
     }
 
-    LaunchedEffect(session, currentUser?.id) {
-        loadOverview(refreshing = false, reset = true)
+    LaunchedEffect(session, currentUser?.id, selectedPrinterId) {
+        loadOverview(
+            refreshing = false,
+            reset = true,
+            printerId = selectedPrinterId,
+            refreshPrinters = printers.isEmpty(),
+        )
     }
 
     val counts = remember(overviews) {
@@ -243,7 +332,13 @@ fun MaintenanceScreen(
                 actions = {
                     IconButton(
                         onClick = {
-                            scope.launch { loadOverview(refreshing = true, reset = false) }
+                            scope.launch {
+                                loadOverview(
+                                    refreshing = true,
+                                    reset = false,
+                                    refreshPrinters = true,
+                                )
+                            }
                         },
                         enabled = !isLoading && !isRefreshing,
                     ) {
@@ -252,19 +347,142 @@ fun MaintenanceScreen(
                             contentDescription = "Refresh",
                         )
                     }
+                    Box {
+                        IconButton(
+                            onClick = { overflowExpanded = true },
+                            enabled = !isLoadingAssignData,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More actions",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = overflowExpanded,
+                            onDismissRequest = { overflowExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(text = "Manage types") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    overflowExpanded = false
+                                    showTypesDialog = true
+                                },
+                            )
+                            if (canCreate || canUpdate) {
+                                DropdownMenuItem(
+                                    text = { Text(text = "Assign to printer") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        scope.launch {
+                                            isLoadingAssignData = true
+                                            try {
+                                                val (fetchedTypes, fetchedPrinters) = withContext(Dispatchers.IO) {
+                                                    coroutineScope {
+                                                        val tDef = async {
+                                                            session.extras.listMaintenanceTypes()
+                                                        }
+                                                        val pDef = async {
+                                                            try {
+                                                                session.printers.list()
+                                                            } catch (e: CancellationException) {
+                                                                throw e
+                                                            } catch (e: ApiException) {
+                                                                if (e.isAuthError || e.isEdgeAccessError) throw e
+                                                                null
+                                                            }
+                                                        }
+                                                        tDef.await() to pDef.await()
+                                                    }
+                                                }
+                                                maintenanceTypes = fetchedTypes
+                                                if (!fetchedPrinters.isNullOrEmpty()) {
+                                                    printers = fetchedPrinters.sortedBy {
+                                                        it.name.lowercase(Locale.US)
+                                                    }
+                                                }
+                                                showAssignDialog = true
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                snackbarHostState.showSnackbar(
+                                                    extrasErrorMessage(
+                                                        e,
+                                                        "Failed to load maintenance types.",
+                                                    ),
+                                                )
+                                            } finally {
+                                                isLoadingAssignData = false
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = {
-                scope.launch { loadOverview(refreshing = true, reset = false) }
-            },
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (printers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = selectedPrinterId == null,
+                        onClick = { selectedPrinterId = null },
+                        label = { Text(text = "All printers") },
+                    )
+                    for (printer in printers) {
+                        FilterChip(
+                            selected = selectedPrinterId == printer.id,
+                            onClick = { selectedPrinterId = printer.id },
+                            label = {
+                                Text(
+                                    text = printer.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    scope.launch {
+                        loadOverview(
+                            refreshing = true,
+                            reset = false,
+                            refreshPrinters = true,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
             val err = errorMessage
             when {
                 isLoading && !hasLoaded -> {
@@ -286,7 +504,17 @@ fun MaintenanceScreen(
                         EmptyState(
                             icon = Icons.Rounded.Build,
                             title = "No maintenance tasks",
-                            subtitle = "Assigned maintenance schedules for your printers will appear here.",
+                            subtitle = if (selectedPrinterId != null) {
+                                "No maintenance tasks are assigned to this printer."
+                            } else {
+                                "Assigned maintenance schedules for your printers will appear here."
+                            },
+                            actionLabel = if (selectedPrinterId != null) "Show all printers" else null,
+                            onAction = if (selectedPrinterId != null) {
+                                { selectedPrinterId = null }
+                            } else {
+                                null
+                            },
                             modifier = it,
                         )
                     }
@@ -401,6 +629,10 @@ fun MaintenanceScreen(
                                     items = group.items,
                                     key = { "item_${it.id}" },
                                 ) { item ->
+                                    val matchedPrinter = printersById[item.printerId]
+                                    val resolvedModel = item.printerModel
+                                        ?: matchedPrinter?.model
+                                        ?: group.overview.printerModel
                                     MaintenanceItemCard(
                                         item = item,
                                         printerName = item.printerName ?: printerLabel,
@@ -409,6 +641,18 @@ fun MaintenanceScreen(
                                             completeError = null
                                             completingItem = item to (item.printerName ?: printerLabel)
                                         },
+                                        onSearchGuide = {
+                                            val query = buildMaintenanceSearchQuery(
+                                                taskName = item.maintenanceTypeName,
+                                                printerModel = resolvedModel,
+                                                printerProvider = matchedPrinter?.provider,
+                                            )
+                                            launchMaintenanceWebSearch(context, query) { msg ->
+                                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                                            }
+                                        },
+                                        canEdit = canUpdate || canDelete,
+                                        onEdit = { editingItem = item },
                                     )
                                 }
                             }
@@ -416,7 +660,56 @@ fun MaintenanceScreen(
                     }
                 }
             }
+            }
         }
+    }
+
+    if (showTypesDialog) {
+        MaintenanceTypesDialog(
+            session = session,
+            canCreate = canCreate,
+            canUpdate = canUpdate,
+            canDelete = canDelete,
+            onChanged = {
+                scope.launch { loadOverview(refreshing = false, reset = false) }
+            },
+            onDismiss = { showTypesDialog = false },
+        )
+    }
+
+    if (showAssignDialog) {
+        AssignMaintenanceDialog(
+            session = session,
+            types = maintenanceTypes,
+            printers = printers,
+            initialPrinterId = selectedPrinterId,
+            onAssigned = {
+                showAssignDialog = false
+                scope.launch {
+                    loadOverview(refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Maintenance task assigned.")
+                }
+            },
+            onDismiss = { showAssignDialog = false },
+        )
+    }
+
+    val itemToEdit = editingItem
+    if (itemToEdit != null) {
+        EditMaintenanceItemDialog(
+            session = session,
+            item = itemToEdit,
+            canDelete = canDelete,
+            canUpdate = canUpdate,
+            onChanged = {
+                editingItem = null
+                scope.launch {
+                    loadOverview(refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Maintenance updated.")
+                }
+            },
+            onDismiss = { editingItem = null },
+        )
     }
 
     val pendingComplete = completingItem
@@ -474,6 +767,9 @@ private fun MaintenanceItemCard(
     printerName: String,
     onOpenHistory: () -> Unit,
     onComplete: () -> Unit,
+    onSearchGuide: (() -> Unit)? = null,
+    canEdit: Boolean = false,
+    onEdit: () -> Unit = {},
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val (statusLabel, statusColor) = when {
@@ -531,7 +827,36 @@ private fun MaintenanceItemCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                StatusChip(label = statusLabel, color = statusColor)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    StatusChip(label = statusLabel, color = statusColor)
+                    if (onSearchGuide != null && item.maintenanceTypeName.isNotBlank()) {
+                        IconButton(
+                            onClick = onSearchGuide,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search how to do this task",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    if (canEdit) {
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit task",
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             if (item.enabled && item.intervalHours > 0.0) {
@@ -859,7 +1184,17 @@ private fun formatCompactHours(hours: Double): String {
     }
 }
 
-private fun formatIntervalSpan(interval: MaintenanceInterval, value: Double): String {
+private fun allowsMaintenancePermission(
+    session: Session,
+    currentUser: CurrentUser?,
+    permission: String,
+): Boolean {
+    val mode = session.profile.authMode
+    if (mode == AuthMode.NONE || currentUser == null || !currentUser.permissionsKnown) return true
+    return currentUser.can(permission, mode)
+}
+
+internal fun formatIntervalSpan(interval: MaintenanceInterval, value: Double): String {
     val safe = if (value.isFinite() && value > 0.0) value else 0.0
     val rounded = safe.roundToInt()
     return when (interval) {
@@ -905,5 +1240,59 @@ private fun formatMaintenanceUsage(item: MaintenanceItem): String = when (item.i
     MaintenanceInterval.DAYS -> {
         val done = item.daysSinceMaintenance?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         "${done.roundToInt()}d / ${item.intervalHours.roundToInt()}d"
+    }
+}
+
+private val MAINTENANCE_WHITESPACE_RE = Regex("\\s+")
+
+internal fun buildMaintenanceSearchQuery(
+    taskName: String,
+    printerModel: String?,
+    printerProvider: PrinterProvider? = null,
+): String {
+    val model = printerModel?.trim()?.takeIf { it.isNotEmpty() }
+    var cleaned = taskName.trim()
+    if (model != null) {
+        val suffix = "($model)"
+        if (cleaned.endsWith(suffix, ignoreCase = true)) {
+            cleaned = cleaned.dropLast(suffix.length).trim()
+        }
+    }
+    cleaned = MAINTENANCE_WHITESPACE_RE.replace(cleaned.replace(':', ' '), " ").trim()
+    if (cleaned.isEmpty()) return model?.let { "how to maintain $it" }.orEmpty()
+
+    val qualifiedModel = if (model != null) {
+        val lower = model.lowercase(Locale.US)
+        when {
+            printerProvider == PrinterProvider.BAMBU && "bambu" !in lower -> "Bambu Lab $model"
+            (printerProvider == PrinterProvider.PRUSALINK || printerProvider == PrinterProvider.PRUSACONNECT) &&
+                "prusa" !in lower -> "Prusa $model"
+            printerProvider == PrinterProvider.ELEGOO_SDCP && "elegoo" !in lower -> "Elegoo $model"
+            else -> model
+        }
+    } else {
+        null
+    }
+
+    val prefix = if (cleaned.lowercase(Locale.US).startsWith("how to ")) "" else "how to "
+    return when {
+        qualifiedModel == null -> "$prefix$cleaned"
+        cleaned.contains(qualifiedModel, ignoreCase = true) -> "$prefix$cleaned"
+        else -> "$prefix$cleaned $qualifiedModel"
+    }
+}
+
+private fun launchMaintenanceWebSearch(
+    context: Context,
+    query: String,
+    onError: (String) -> Unit,
+) {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return
+    val intent = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, trimmed)
+    runCatching {
+        context.startActivity(intent)
+    }.onFailure {
+        onError("No browser or search app available.")
     }
 }

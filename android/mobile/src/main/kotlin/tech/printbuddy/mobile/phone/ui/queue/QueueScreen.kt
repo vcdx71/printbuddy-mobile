@@ -25,7 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -35,6 +38,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
@@ -45,6 +49,8 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
@@ -100,6 +106,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tech.printbuddy.mobile.phone.Session
+import tech.printbuddy.mobile.phone.data.model.ArchiveItem
 import tech.printbuddy.mobile.phone.data.model.FilamentMapping
 import tech.printbuddy.mobile.phone.data.model.GateBlockedModel
 import tech.printbuddy.mobile.phone.data.model.GateBlockedPrinter
@@ -109,6 +116,8 @@ import tech.printbuddy.mobile.phone.data.model.QueueItem
 import tech.printbuddy.mobile.phone.data.model.QueueItemStatusKind
 import tech.printbuddy.mobile.phone.data.model.QueueRemoval
 import tech.printbuddy.mobile.phone.data.model.QueueUpdateRequest
+import tech.printbuddy.mobile.phone.data.model.asBoolOrNull
+import tech.printbuddy.mobile.phone.data.model.asNonBlankString
 import tech.printbuddy.mobile.phone.data.model.queueRemovalFor
 import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
@@ -144,6 +153,13 @@ private sealed interface AssignmentTarget {
     data class SpecificPrinter(val printerId: Int) : AssignmentTarget
     data class AnyModel(val model: String) : AssignmentTarget
 }
+
+private data class ActiveQueueSnapshot(
+    val items: List<QueueItem>,
+    val printers: List<Printer>?,
+    val gates: QueueResumeGates,
+    val recentArchives: List<ArchiveItem>?,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -210,10 +226,92 @@ fun QueueScreen(
     var pendingConfirm by remember { mutableStateOf<PendingQueueConfirm?>(null) }
     var editingItem by remember { mutableStateOf<QueueItem?>(null) }
     var startPickerItem by remember { mutableStateOf<QueueItem?>(null) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var showEnqueueDialog by remember { mutableStateOf(false) }
+    var showCrossModelDialog by remember { mutableStateOf(false) }
+
+    // Multi-select & bulk update state
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var showBulkUpdateDialog by remember { mutableStateOf(false) }
+    var isBulkUpdating by remember { mutableStateOf(false) }
+    var bulkUpdateError by remember { mutableStateOf<String?>(null) }
+
+    // Print-outcome confirmation state (WS print_confirm_request + recent archives)
+    var restOutcomeConfirms by remember(session) {
+        mutableStateOf<List<PendingOutcomeConfirm>>(emptyList())
+    }
+    var wsOutcomeConfirms by remember(session) {
+        mutableStateOf<Map<Int, PendingOutcomeConfirm>>(emptyMap())
+    }
+    var confirmedArchiveIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var busyConfirmArchiveIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var rejectingConfirm by remember { mutableStateOf<PendingOutcomeConfirm?>(null) }
+    var isSubmittingReject by remember { mutableStateOf(false) }
+    var rejectError by remember { mutableStateOf<String?>(null) }
 
     var wsRefreshNonce by remember { mutableIntStateOf(0) }
 
     val printersById = remember(printers) { printers.associateBy { it.id } }
+    val selectableIds = remember(activeItems, currentUser, authMode) {
+        activeItems
+            .filter { item ->
+                item.isWaiting && !item.isCrossModel && queueCanModifyOwned(
+                    me = currentUser,
+                    all = Permissions.QUEUE_UPDATE_ALL,
+                    own = Permissions.QUEUE_UPDATE_OWN,
+                    createdById = item.createdById,
+                    authMode = authMode,
+                )
+            }
+            .map { it.id }
+            .toSet()
+    }
+    LaunchedEffect(selectableIds, selectedTab) {
+        if (selectedTab != 0 || selectableIds.isEmpty()) {
+            selectionMode = false
+            selectedIds = emptySet()
+        } else {
+            selectedIds = selectedIds.intersect(selectableIds)
+        }
+    }
+    fun canConfirmOutcome(req: PendingOutcomeConfirm): Boolean {
+        if (authMode == AuthMode.NONE || currentUser == null || !currentUser.permissionsKnown) {
+            return true
+        }
+        if (currentUser.can(Permissions.ARCHIVES_UPDATE_ALL, authMode)) return true
+        if (!currentUser.can(Permissions.ARCHIVES_UPDATE_OWN, authMode)) return false
+        return req.createdById == null || req.createdById == currentUser.id
+    }
+    val pendingOutcomeConfirms = remember(
+        restOutcomeConfirms,
+        wsOutcomeConfirms,
+        confirmedArchiveIds,
+        currentUser,
+        authMode,
+    ) {
+        val merged = LinkedHashMap<Int, PendingOutcomeConfirm>()
+        for (req in wsOutcomeConfirms.values) {
+            if (req.archiveId !in confirmedArchiveIds) merged[req.archiveId] = req
+        }
+        for (req in restOutcomeConfirms) {
+            if (req.archiveId !in confirmedArchiveIds) {
+                val existing = merged[req.archiveId]
+                merged[req.archiveId] = if (existing == null) {
+                    req
+                } else {
+                    existing.copy(
+                        createdById = existing.createdById ?: req.createdById,
+                        printerId = existing.printerId ?: req.printerId,
+                    )
+                }
+            }
+        }
+        merged.values.filter(::canConfirmOutcome)
+    }
+    val pendingConfirmByArchiveId = remember(pendingOutcomeConfirms) {
+        pendingOutcomeConfirms.associateBy { it.archiveId }
+    }
     val plateBlockedPrinters = remember(printers, wsStatuses, canClearPlate) {
         if (!canClearPlate) {
             emptyList()
@@ -249,8 +347,19 @@ fun QueueScreen(
                             null
                         }
                     }
+                    val archivesDeferred = async {
+                        try {
+                            session.archive.list(limit = 30)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: ApiException) {
+                            if (e.isAuthError || e.isEdgeAccessError) throw e
+                            null
+                        }
+                    }
                     val items = itemsDeferred.await()
                     val fetchedPrinters = printersDeferred.await()
+                    val recentArchives = archivesDeferred.await()
                     val lookup = (fetchedPrinters ?: fallbackPrinters).associateBy { it.id }
                     val gates = if (canResume) {
                         session.queue.fetchResumeGates(
@@ -260,12 +369,38 @@ fun QueueScreen(
                     } else {
                         QueueResumeGates()
                     }
-                    Triple(items, fetchedPrinters, gates)
+                    ActiveQueueSnapshot(items, fetchedPrinters, gates, recentArchives)
                 }
             }
-            activeItems = result.first
-            result.second?.let { printers = it }
-            resumeGates = result.third
+            activeItems = result.items
+            result.printers?.let { printers = it }
+            resumeGates = result.gates
+            result.recentArchives?.let { recent ->
+                val byId = recent.associateBy { it.id }
+                restOutcomeConfirms = recent
+                    .filter { it.confirmRequested && it.userVerdict.isNullOrBlank() }
+                    .map { archive ->
+                        PendingOutcomeConfirm(
+                            archiveId = archive.id,
+                            printName = archive.displayName,
+                            printerId = archive.printerId,
+                            createdById = archive.createdById,
+                        )
+                    }
+                val resolvedIds = recent
+                    .filter { !it.confirmRequested || !it.userVerdict.isNullOrBlank() }
+                    .map { it.id }
+                    .toSet()
+                if (resolvedIds.isNotEmpty()) {
+                    wsOutcomeConfirms = wsOutcomeConfirms - resolvedIds
+                }
+                // Clear optimistic lock if the server no longer marks the archive confirmed.
+                val stillAwaiting = byId.values
+                    .filter { it.confirmRequested && it.userVerdict.isNullOrBlank() }
+                    .map { it.id }
+                    .toSet()
+                confirmedArchiveIds = confirmedArchiveIds - (resolvedIds - stillAwaiting)
+            }
             activeError = null
             activeLoadedOnce = true
         } catch (e: CancellationException) {
@@ -359,6 +494,23 @@ fun QueueScreen(
                 is WsEvent.PrintStarted,
                 is WsEvent.PrintCompleted,
                 -> wsRefreshNonce++
+                is WsEvent.PrintConfirmRequest -> {
+                    val req = PendingOutcomeConfirm(
+                        archiveId = event.archiveId,
+                        printName = event.printName ?: "Archive #${event.archiveId}",
+                        printerId = event.printerId,
+                    )
+                    confirmedArchiveIds = confirmedArchiveIds - event.archiveId
+                    wsOutcomeConfirms = wsOutcomeConfirms + (event.archiveId to req)
+                    wsRefreshNonce++
+                }
+                is WsEvent.ArchiveUpdated -> {
+                    if (event.archiveId in wsOutcomeConfirms ||
+                        restOutcomeConfirms.any { it.archiveId == event.archiveId }
+                    ) {
+                        wsRefreshNonce++
+                    }
+                }
                 else -> Unit
             }
         }
@@ -368,6 +520,34 @@ fun QueueScreen(
         if (wsRefreshNonce > 0) {
             delay(WS_REFRESH_DEBOUNCE_MS)
             loadActive(silent = true)
+        }
+    }
+
+    fun confirmOutcomeGood(req: PendingOutcomeConfirm) {
+        if (req.archiveId in busyConfirmArchiveIds) return
+        scope.launch {
+            busyConfirmArchiveIds = busyConfirmArchiveIds + req.archiveId
+            try {
+                withContext(Dispatchers.IO) {
+                    session.queue.confirmPrintOutcome(
+                        archiveId = req.archiveId,
+                        verdict = "good",
+                        runId = req.runId,
+                    )
+                }
+                confirmedArchiveIds = confirmedArchiveIds + req.archiveId
+                wsOutcomeConfirms = wsOutcomeConfirms - req.archiveId
+                restOutcomeConfirms = restOutcomeConfirms.filterNot { it.archiveId == req.archiveId }
+                showMessage("Confirmed \"${req.printName}\" as succeeded")
+                loadActive(silent = true)
+                if (historyLoadedOnce) loadHistory(reset = true, isRefresh = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showMessage(queueFormatError(e, "Failed to confirm print outcome"))
+            } finally {
+                busyConfirmArchiveIds = busyConfirmArchiveIds - req.archiveId
+            }
         }
     }
 
@@ -614,47 +794,149 @@ fun QueueScreen(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Open menu",
-                        )
-                    }
-                },
-                title = { Text(text = "Queue") },
-                actions = {
-                    if (selectedTab == 1 && historyItems.isNotEmpty() && canClearHistory) {
+            if (selectedTab == 0 && selectionMode) {
+                TopAppBar(
+                    navigationIcon = {
                         IconButton(
-                            onClick = { pendingConfirm = PendingQueueConfirm.ClearHistory },
-                            enabled = !isClearingHistory,
+                            onClick = {
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            },
+                            enabled = !isBulkUpdating,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = "Clear history",
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Exit selection",
                             )
                         }
-                    }
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                if (selectedTab == 0) {
-                                    loadActive(isRefresh = true)
-                                } else {
-                                    loadHistory(reset = true, isRefresh = true)
+                    },
+                    title = { Text(text = "${selectedIds.size} selected") },
+                    actions = {
+                        val allSelected = selectableIds.isNotEmpty() && selectedIds.size == selectableIds.size
+                        IconButton(
+                            onClick = {
+                                selectedIds = if (allSelected) emptySet() else selectableIds
+                            },
+                            enabled = selectableIds.isNotEmpty() && !isBulkUpdating,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Checklist,
+                                contentDescription = if (allSelected) "Deselect all" else "Select all",
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                bulkUpdateError = null
+                                showBulkUpdateDialog = true
+                            },
+                            enabled = selectedIds.isNotEmpty() && !isBulkUpdating,
+                        ) {
+                            Text(text = "Update")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = "Open menu",
+                            )
+                        }
+                    },
+                    title = { Text(text = "Queue") },
+                    actions = {
+                        if (selectedTab == 1 && historyItems.isNotEmpty() && canClearHistory) {
+                            IconButton(
+                                onClick = { pendingConfirm = PendingQueueConfirm.ClearHistory },
+                                enabled = !isClearingHistory,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = "Clear history",
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    if (selectedTab == 0) {
+                                        loadActive(isRefresh = true)
+                                    } else {
+                                        loadHistory(reset = true, isRefresh = true)
+                                    }
+                                }
+                            },
+                            enabled = if (selectedTab == 0) !activeLoading && !activeRefreshing else !historyLoading && !historyRefreshing,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh",
+                            )
+                        }
+                        if (selectedTab == 0 && (canCreate || selectableIds.isNotEmpty())) {
+                            Box {
+                                IconButton(onClick = { overflowExpanded = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "More actions",
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = overflowExpanded,
+                                    onDismissRequest = { overflowExpanded = false },
+                                ) {
+                                    if (selectableIds.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text(text = "Select items") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Checklist,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                selectedIds = emptySet()
+                                                selectionMode = true
+                                            },
+                                        )
+                                    }
+                                    if (canCreate) {
+                                        DropdownMenuItem(
+                                            text = { Text(text = "Add to queue") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                showEnqueueDialog = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(text = "Cross-model job") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Layers,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                showCrossModelDialog = true
+                                            },
+                                        )
+                                    }
                                 }
                             }
-                        },
-                        enabled = if (selectedTab == 0) !activeLoading && !activeRefreshing else !historyLoading && !historyRefreshing,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
-                        )
-                    }
-                },
-            )
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
@@ -688,6 +970,13 @@ fun QueueScreen(
                     wsStatuses = wsStatuses,
                     resumeGates = resumeGates,
                     plateBlockedPrinters = plateBlockedPrinters,
+                    outcomeConfirms = pendingOutcomeConfirms,
+                    pendingConfirmByArchiveId = pendingConfirmByArchiveId,
+                    confirmedArchiveIds = confirmedArchiveIds,
+                    busyConfirmArchiveIds = busyConfirmArchiveIds,
+                    selectionMode = selectionMode,
+                    selectedIds = selectedIds,
+                    selectableIds = selectableIds,
                     isLoading = activeLoading && !activeLoadedOnce,
                     isRefreshing = activeRefreshing,
                     errorMessage = activeError,
@@ -762,6 +1051,17 @@ fun QueueScreen(
                         pendingConfirm = PendingQueueConfirm.Stop(item, abandoned)
                     },
                     onRequestDelete = { pendingConfirm = PendingQueueConfirm.DeleteActive(it) },
+                    onToggleSelect = { id ->
+                        if (id in selectableIds) {
+                            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                        }
+                    },
+                    canConfirmOutcome = ::canConfirmOutcome,
+                    onConfirmGood = ::confirmOutcomeGood,
+                    onRequestReject = { req ->
+                        rejectError = null
+                        rejectingConfirm = req
+                    },
                 )
             } else {
                 QueueHistoryTab(
@@ -770,6 +1070,9 @@ fun QueueScreen(
                     authMode = authMode,
                     items = historyItems,
                     printersById = printersById,
+                    pendingConfirmByArchiveId = pendingConfirmByArchiveId,
+                    confirmedArchiveIds = confirmedArchiveIds,
+                    busyConfirmArchiveIds = busyConfirmArchiveIds,
                     isLoading = historyLoading && !historyLoadedOnce,
                     isRefreshing = historyRefreshing,
                     isLoadingMore = historyLoadingMore,
@@ -784,6 +1087,12 @@ fun QueueScreen(
                     onLoadMore = { scope.launch { loadHistory(reset = false) } },
                     onRequestDelete = { pendingConfirm = PendingQueueConfirm.DeleteHistory(it) },
                     onRequestClearHistory = { pendingConfirm = PendingQueueConfirm.ClearHistory },
+                    canConfirmOutcome = ::canConfirmOutcome,
+                    onConfirmGood = ::confirmOutcomeGood,
+                    onRequestReject = { req ->
+                        rejectError = null
+                        rejectingConfirm = req
+                    },
                 )
             }
         }
@@ -877,6 +1186,113 @@ fun QueueScreen(
             },
         )
     }
+
+    val pendingReject = rejectingConfirm
+    if (pendingReject != null) {
+        RejectOutcomeDialog(
+            printName = pendingReject.printName,
+            isSubmitting = isSubmittingReject,
+            errorMessage = rejectError,
+            onDismiss = { if (!isSubmittingReject) rejectingConfirm = null },
+            onConfirm = { failureReason ->
+                scope.launch {
+                    isSubmittingReject = true
+                    rejectError = null
+                    busyConfirmArchiveIds = busyConfirmArchiveIds + pendingReject.archiveId
+                    try {
+                        withContext(Dispatchers.IO) {
+                            session.queue.confirmPrintOutcome(
+                                archiveId = pendingReject.archiveId,
+                                verdict = "reject",
+                                failureReason = failureReason,
+                                runId = pendingReject.runId,
+                            )
+                        }
+                        confirmedArchiveIds = confirmedArchiveIds + pendingReject.archiveId
+                        wsOutcomeConfirms = wsOutcomeConfirms - pendingReject.archiveId
+                        restOutcomeConfirms = restOutcomeConfirms.filterNot {
+                            it.archiveId == pendingReject.archiveId
+                        }
+                        rejectingConfirm = null
+                        showMessage("Marked \"${pendingReject.printName}\" as failed")
+                        loadActive(silent = true)
+                        if (historyLoadedOnce) loadHistory(reset = true, isRefresh = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        rejectError = queueFormatError(e, "Failed to save outcome")
+                    } finally {
+                        isSubmittingReject = false
+                        busyConfirmArchiveIds = busyConfirmArchiveIds - pendingReject.archiveId
+                    }
+                }
+            },
+        )
+    }
+
+    if (showBulkUpdateDialog) {
+        val targetIds = selectedIds.toList()
+        BulkUpdateQueueDialog(
+            selectedCount = targetIds.size,
+            printers = printers,
+            isSubmitting = isBulkUpdating,
+            errorMessage = bulkUpdateError,
+            onDismiss = { if (!isBulkUpdating) showBulkUpdateDialog = false },
+            onConfirm = { changes ->
+                scope.launch {
+                    isBulkUpdating = true
+                    bulkUpdateError = null
+                    try {
+                        val res = withContext(Dispatchers.IO) {
+                            session.queue.bulkUpdate(targetIds, changes)
+                        }
+                        showBulkUpdateDialog = false
+                        selectionMode = false
+                        selectedIds = emptySet()
+                        val word = if (res.updatedCount == 1) "item" else "items"
+                        val msg = if (res.skippedCount > 0) {
+                            "Updated ${res.updatedCount} $word (${res.skippedCount} skipped)"
+                        } else {
+                            "Updated ${res.updatedCount} $word"
+                        }
+                        showMessage(msg)
+                        loadActive(silent = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        bulkUpdateError = queueFormatError(e, "Failed to update selected items")
+                    } finally {
+                        isBulkUpdating = false
+                    }
+                }
+            },
+        )
+    }
+
+    if (showCrossModelDialog) {
+        CrossModelEnqueueDialog(
+            session = session,
+            onDismiss = { showCrossModelDialog = false },
+            onEnqueued = {
+                showCrossModelDialog = false
+                showMessage("Added cross-model job to queue")
+                scope.launch { loadActive(silent = true) }
+            },
+        )
+    }
+
+    if (showEnqueueDialog) {
+        EnqueueItemDialog(
+            session = session,
+            printers = printers,
+            onDismiss = { showEnqueueDialog = false },
+            onEnqueued = {
+                showEnqueueDialog = false
+                showMessage("Added item to queue")
+                scope.launch { loadActive(silent = true) }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -890,6 +1306,13 @@ private fun ActiveQueueTab(
     wsStatuses: Map<Int, PrinterStatus>,
     resumeGates: QueueResumeGates,
     plateBlockedPrinters: List<Printer>,
+    outcomeConfirms: List<PendingOutcomeConfirm>,
+    pendingConfirmByArchiveId: Map<Int, PendingOutcomeConfirm>,
+    confirmedArchiveIds: Set<Int>,
+    busyConfirmArchiveIds: Set<Int>,
+    selectionMode: Boolean,
+    selectedIds: Set<Int>,
+    selectableIds: Set<Int>,
     isLoading: Boolean,
     isRefreshing: Boolean,
     errorMessage: String?,
@@ -915,6 +1338,10 @@ private fun ActiveQueueTab(
     onRequestCancel: (QueueItem) -> Unit,
     onRequestStop: (QueueItem, Boolean) -> Unit,
     onRequestDelete: (QueueItem) -> Unit,
+    onToggleSelect: (Int) -> Unit,
+    canConfirmOutcome: (PendingOutcomeConfirm) -> Boolean,
+    onConfirmGood: (PendingOutcomeConfirm) -> Unit,
+    onRequestReject: (PendingOutcomeConfirm) -> Unit,
 ) {
     when {
         isLoading -> LoadingState(message = "Loading queue…")
@@ -926,7 +1353,9 @@ private fun ActiveQueueTab(
                     .toMap()
             }
             val waitingCount = waitingIndexById.size
-            val hasBanners = !resumeGates.isEmpty || plateBlockedPrinters.isNotEmpty()
+            val hasBanners = !resumeGates.isEmpty ||
+                plateBlockedPrinters.isNotEmpty() ||
+                outcomeConfirms.isNotEmpty()
 
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -953,6 +1382,21 @@ private fun ActiveQueueTab(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        items(
+                            items = outcomeConfirms,
+                            key = { "outcome-confirm-${it.archiveId}" },
+                        ) { req ->
+                            val printerLabel = req.printerId?.let {
+                                printersById[it]?.name ?: "Printer #$it"
+                            }
+                            OutcomeConfirmBanner(
+                                request = req,
+                                printerName = printerLabel,
+                                busy = req.archiveId in busyConfirmArchiveIds,
+                                onConfirmGood = { onConfirmGood(req) },
+                                onRequestReject = { onRequestReject(req) },
+                            )
+                        }
                         items(
                             items = resumeGates.printers,
                             key = { "printer-gate-${it.printerId}" },
@@ -1009,6 +1453,11 @@ private fun ActiveQueueTab(
                                 item = item,
                                 authMode = authMode,
                             )
+                            val itemConfirm = resolveItemOutcomeConfirm(
+                                item = item,
+                                pendingByArchiveId = pendingConfirmByArchiveId,
+                                confirmedArchiveIds = confirmedArchiveIds,
+                            )?.takeIf(canConfirmOutcome)
                             ActiveQueueCard(
                                 session = session,
                                 item = item,
@@ -1035,6 +1484,14 @@ private fun ActiveQueueTab(
                                 onRequestCancel = { onRequestCancel(item) },
                                 onRequestStop = { abandoned -> onRequestStop(item, abandoned) },
                                 onRequestDelete = { onRequestDelete(item) },
+                                selectionMode = selectionMode,
+                                selected = item.id in selectedIds,
+                                selectable = item.id in selectableIds,
+                                onToggleSelect = { onToggleSelect(item.id) },
+                                awaitingOutcomeConfirm = itemConfirm != null,
+                                isConfirmBusy = itemConfirm != null && itemConfirm.archiveId in busyConfirmArchiveIds,
+                                onConfirmGood = { itemConfirm?.let(onConfirmGood) },
+                                onConfirmFailed = { itemConfirm?.let(onRequestReject) },
                             )
                         }
                         if (items.isEmpty()) {
@@ -1135,6 +1592,14 @@ internal fun ActiveQueueCard(
     onRequestCancel: () -> Unit,
     onRequestStop: (Boolean) -> Unit,
     onRequestDelete: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    selectable: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    awaitingOutcomeConfirm: Boolean = false,
+    isConfirmBusy: Boolean = false,
+    onConfirmGood: () -> Unit = {},
+    onConfirmFailed: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isPreview = LocalInspectionMode.current
@@ -1160,8 +1625,22 @@ internal fun ActiveQueueCard(
     val colorScheme = MaterialTheme.colorScheme
 
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (selectionMode && selectable) {
+                    Modifier.clickable(onClick = onToggleSelect)
+                } else {
+                    Modifier
+                },
+            ),
         shape = RoundedCornerShape(14.dp),
+        border = if (selectionMode && selected) {
+            BorderStroke(1.5.dp, colorScheme.primary)
+        } else {
+            CardDefaults.outlinedCardBorder()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -1174,6 +1653,14 @@ internal fun ActiveQueueCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onToggleSelect() },
+                        enabled = selectable,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
                 QueueThumbnail(
                     session = session,
                     url = thumbUrl,
@@ -1307,6 +1794,15 @@ internal fun ActiveQueueCard(
                 )
             }
 
+            if (!selectionMode && awaitingOutcomeConfirm) {
+                OutcomeConfirmButtons(
+                    busy = isConfirmBusy,
+                    onConfirmGood = onConfirmGood,
+                    onRequestReject = onConfirmFailed,
+                )
+            }
+
+            if (!selectionMode) {
             HorizontalDivider()
 
             Row(
@@ -1536,6 +2032,7 @@ internal fun ActiveQueueCard(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1548,6 +2045,9 @@ private fun QueueHistoryTab(
     authMode: AuthMode,
     items: List<QueueItem>,
     printersById: Map<Int, Printer>,
+    pendingConfirmByArchiveId: Map<Int, PendingOutcomeConfirm>,
+    confirmedArchiveIds: Set<Int>,
+    busyConfirmArchiveIds: Set<Int>,
     isLoading: Boolean,
     isRefreshing: Boolean,
     isLoadingMore: Boolean,
@@ -1562,6 +2062,9 @@ private fun QueueHistoryTab(
     onLoadMore: () -> Unit,
     onRequestDelete: (QueueItem) -> Unit,
     onRequestClearHistory: () -> Unit,
+    canConfirmOutcome: (PendingOutcomeConfirm) -> Boolean,
+    onConfirmGood: (PendingOutcomeConfirm) -> Unit,
+    onRequestReject: (PendingOutcomeConfirm) -> Unit,
 ) {
     when {
         isLoading -> LoadingState(message = "Loading history…")
@@ -1632,6 +2135,11 @@ private fun QueueHistoryTab(
                             createdById = item.createdById,
                             authMode = authMode,
                         )
+                        val itemConfirm = resolveItemOutcomeConfirm(
+                            item = item,
+                            pendingByArchiveId = pendingConfirmByArchiveId,
+                            confirmedArchiveIds = confirmedArchiveIds,
+                        )?.takeIf(canConfirmOutcome)
                         HistoryQueueCard(
                             session = session,
                             item = item,
@@ -1642,6 +2150,10 @@ private fun QueueHistoryTab(
                             canDelete = canDelete,
                             is24Hour = is24Hour,
                             onDelete = { onRequestDelete(item) },
+                            awaitingOutcomeConfirm = itemConfirm != null,
+                            isConfirmBusy = itemConfirm != null && itemConfirm.archiveId in busyConfirmArchiveIds,
+                            onConfirmGood = { itemConfirm?.let(onConfirmGood) },
+                            onConfirmFailed = { itemConfirm?.let(onRequestReject) },
                         )
                     }
                     if (hasMore) {
@@ -1685,6 +2197,10 @@ private fun HistoryQueueCard(
     canDelete: Boolean,
     is24Hour: Boolean,
     onDelete: () -> Unit,
+    awaitingOutcomeConfirm: Boolean = false,
+    isConfirmBusy: Boolean = false,
+    onConfirmGood: () -> Unit = {},
+    onConfirmFailed: () -> Unit = {},
 ) {
     val thumbUrl = remember(session, item.archiveId, item.archiveDeleted, item.archiveThumbnail, item.libraryFileId, item.libraryFileThumbnail) {
         queueThumbnailUrl(session, item)
@@ -1698,13 +2214,17 @@ private fun HistoryQueueCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             QueueThumbnail(
                 session = session,
                 url = thumbUrl,
@@ -1782,6 +2302,14 @@ private fun HistoryQueueCard(
                         )
                     }
                 }
+            }
+            }
+            if (awaitingOutcomeConfirm) {
+                OutcomeConfirmButtons(
+                    busy = isConfirmBusy,
+                    onConfirmGood = onConfirmGood,
+                    onRequestReject = onConfirmFailed,
+                )
             }
         }
     }
@@ -2218,6 +2746,26 @@ internal fun queueFormatError(error: Throwable, fallback: String): String {
         ApiErrorCode.BAD_CERTIFICATE, ApiErrorCode.CLIENT_CERT_REFUSED -> "TLS certificate error."
         else -> fallback
     }
+}
+
+private fun resolveItemOutcomeConfirm(
+    item: QueueItem,
+    pendingByArchiveId: Map<Int, PendingOutcomeConfirm>,
+    confirmedArchiveIds: Set<Int>,
+): PendingOutcomeConfirm? {
+    val archiveId = item.archiveId ?: return null
+    if (archiveId in confirmedArchiveIds) return null
+    pendingByArchiveId[archiveId]?.let { return it }
+    val raw = item.rawMap ?: return null
+    val requested = raw["confirm_requested"].asBoolOrNull() ?: return null
+    if (!requested) return null
+    if (raw["user_verdict"].asNonBlankString() != null) return null
+    return PendingOutcomeConfirm(
+        archiveId = archiveId,
+        printName = item.displayName,
+        printerId = item.printerId,
+        createdById = item.createdById,
+    )
 }
 
 private fun queueCanModifyOwned(

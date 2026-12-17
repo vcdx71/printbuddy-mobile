@@ -107,13 +107,16 @@ private val BED_COOLED_STEPS = listOf(30, 35, 40, 45)
 
 /**
  * Local phone settings: appearance (theme mode, Material You dynamic color,
- * Wear-synced accent preset), Wear OS sync, background monitoring, notification
- * and alarm preferences, and server sign-out.
+ * Wear-synced accent preset), Wear OS sync, background monitoring, a link to
+ * local notifications, and server sign-out. When [notificationsOnly] is true,
+ * shows only the local notification and print alarm controls.
  */
 @Composable
 fun AppSettingsScreen(
     container: PrintbuddyContainer,
     onBack: () -> Unit,
+    onOpenNotifications: (() -> Unit)? = null,
+    notificationsOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -158,11 +161,20 @@ fun AppSettingsScreen(
         }
     }
 
+    fun toggleBackgroundMonitoring(enabled: Boolean) {
+        container.updateSettings { it.copy(bgMonitoringEnabled = enabled) }
+        if (enabled && !hasNotifPermission &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(text = "App settings") },
+                title = { Text(text = if (notificationsOnly) "Notifications" else "App settings") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -184,6 +196,7 @@ fun AppSettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!notificationsOnly) {
             // Appearance
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Appearance")
@@ -359,35 +372,69 @@ fun AppSettingsScreen(
                 }
             }
 
-            // Background monitoring
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = "Background monitoring")
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        SwitchRow(
-                            title = "Monitor in background",
-                            subtitle = "Runs a connected-device foreground service for live alerts and widgets without wakelocks.",
-                            checked = settings.bgMonitoringEnabled,
-                            onCheckedChange = { enabled ->
-                                container.updateSettings { it.copy(bgMonitoringEnabled = enabled) }
-                                if (enabled && !hasNotifPermission &&
-                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                                ) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-                        ActionRow(
-                            icon = Icons.Rounded.BatteryAlert,
-                            title = "Battery optimization settings",
-                            subtitle = "Prevent Android from restricting background monitoring",
-                            onClick = { openBatteryOptimizationSettings(context) },
-                        )
+            BackgroundMonitoringSection(
+                enabled = settings.bgMonitoringEnabled,
+                onToggle = ::toggleBackgroundMonitoring,
+                onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+            )
+
+            if (onOpenNotifications != null) {
+                val notifSummary = when {
+                    !hasNotifPermission -> "Permission off · Tap to configure"
+                    !prefs.enabled -> "Off"
+                    prefs.anyAlarmEnabled -> "On · Print alarm on"
+                    else -> "On · Print alerts and channels"
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = "Notifications")
+                    OutlinedCard(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (hasNotifPermission) {
+                                    Icons.Rounded.Notifications
+                                } else {
+                                    Icons.Rounded.NotificationsOff
+                                },
+                                contentDescription = null,
+                                tint = if (hasNotifPermission) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "App notifications",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = notifSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+            }
 
+            if (notificationsOnly) {
             // Notifications
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Notifications")
@@ -755,7 +802,7 @@ fun AppSettingsScreen(
                     }
                 }
             }
-
+            } else {
             // Server
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(title = "Server")
@@ -800,6 +847,8 @@ fun AppSettingsScreen(
                 }
             }
 
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
@@ -816,6 +865,34 @@ fun AppSettingsScreen(
             },
             onDismiss = { showSignOutConfirm = false },
         )
+    }
+}
+
+@Composable
+private fun BackgroundMonitoringSection(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onOpenBatterySettings: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(title = "Background monitoring")
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                SwitchRow(
+                    title = "Monitor in background",
+                    subtitle = "Runs a connected-device foreground service for live alerts and widgets without wakelocks.",
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                ActionRow(
+                    icon = Icons.Rounded.BatteryAlert,
+                    title = "Battery optimization settings",
+                    subtitle = "Prevent Android from restricting background monitoring",
+                    onClick = onOpenBatterySettings,
+                )
+            }
+        }
     }
 }
 

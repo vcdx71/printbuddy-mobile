@@ -1,5 +1,9 @@
 package tech.printbuddy.mobile.phone.ui.extras
 
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,24 +21,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +83,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -75,9 +93,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.ArchivePreview
 import tech.printbuddy.mobile.phone.data.model.ProjectBomItem
@@ -94,6 +114,8 @@ import tech.printbuddy.mobile.phone.ui.common.LoadingState
 import tech.printbuddy.mobile.phone.ui.common.MetricTile
 import tech.printbuddy.mobile.phone.ui.common.SectionHeader
 import tech.printbuddy.mobile.phone.ui.common.StatusChip
+import tech.printbuddy.mobile.phone.ui.files.resolveDocumentMeta
+import java.io.IOException
 import java.util.Locale
 
 private sealed interface OptionalListResult<out T> {
@@ -129,6 +151,7 @@ fun ProjectDetailScreen(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val canEdit = remember(session.profile.authMode, currentUser) {
@@ -155,6 +178,14 @@ fun ProjectDetailScreen(
     var bomDialogError by remember { mutableStateOf<String?>(null) }
     var deletingBomItem by remember { mutableStateOf<ProjectBomItem?>(null) }
     var unlinkingArchive by remember { mutableStateOf<ArchivePreview?>(null) }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    var showAttachmentsDialog by remember { mutableStateOf(false) }
+    var showTimelineDialog by remember { mutableStateOf(false) }
+    var showFilesDialog by remember { mutableStateOf(false) }
+    var showAddArchivesDialog by remember { mutableStateOf(false) }
+    var showAddQueueDialog by remember { mutableStateOf(false) }
+    var showSaveTemplateDialog by remember { mutableStateOf(false) }
+    var showDeleteCoverDialog by remember { mutableStateOf(false) }
 
     suspend fun loadDetail(refreshing: Boolean, reset: Boolean) {
         val reqId = ++activeRequestId
@@ -276,6 +307,85 @@ fun ProjectDetailScreen(
         }
     }
 
+    val coverUploadLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null || isMutating) return@rememberLauncherForActivityResult
+        scope.launch {
+            isMutating = true
+            var errText: String? = null
+            var uploaded = false
+            try {
+                val (fileName, fileSize) = withContext(Dispatchers.IO) {
+                    resolveDocumentMeta(context, uri, fallbackName = "cover.jpg")
+                }
+                val contentType = withContext(Dispatchers.IO) {
+                    context.contentResolver.getType(uri) ?: "image/*"
+                }
+                withContext(Dispatchers.IO) {
+                    session.extras.uploadProjectCoverImage(
+                        projectId = projectId,
+                        contentResolver = context.contentResolver,
+                        uri = uri,
+                        fileName = fileName,
+                        contentType = contentType,
+                        contentLength = fileSize,
+                    )
+                }
+                uploaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errText = extrasErrorMessage(e, "Failed to upload cover image.")
+            } finally {
+                isMutating = false
+            }
+            if (uploaded) {
+                loadDetail(refreshing = false, reset = false)
+                snackbarHostState.showSnackbar("Cover image updated.")
+            } else if (errText != null) {
+                snackbarHostState.showSnackbar(errText)
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri == null || isMutating) return@rememberLauncherForActivityResult
+        scope.launch {
+            isMutating = true
+            var errText: String? = null
+            var exported = false
+            try {
+                withContext(Dispatchers.IO) {
+                    val out = context.contentResolver.openOutputStream(uri)
+                        ?: throw IOException("Could not open destination file.")
+                    try {
+                        out.use { stream ->
+                            session.extras.exportProjectTo(
+                                projectId = projectId,
+                                output = stream,
+                                format = "zip",
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                        throw t
+                    }
+                }
+                exported = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errText = extrasErrorMessage(e, "Failed to export project.")
+            } finally {
+                isMutating = false
+            }
+            snackbarHostState.showSnackbar(if (exported) "Project exported." else errText.orEmpty())
+        }
+    }
+
     LaunchedEffect(session, projectId, currentUser?.id) {
         loadDetail(refreshing = false, reset = true)
     }
@@ -336,19 +446,176 @@ fun ProjectDetailScreen(
                             )
                         }
                     }
+                    if (currentProject != null) {
+                        Box {
+                            IconButton(
+                                onClick = { overflowExpanded = true },
+                                enabled = !isMutating,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More actions",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(text = "Attachments") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showAttachmentsDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = "Timeline") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showTimelineDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = "Files & folders") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FolderOpen,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showFilesDialog = true
+                                    },
+                                )
+                                if (canEdit) {
+                                    DropdownMenuItem(
+                                        text = { Text(text = "Add archives") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Inventory2,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showAddArchivesDialog = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(text = "Add to queue") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showAddQueueDialog = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (currentProject.hasCover) {
+                                                    "Change cover image"
+                                                } else {
+                                                    "Add cover image"
+                                                },
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Upload,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            coverUploadLauncher.launch(arrayOf("image/*"))
+                                        },
+                                    )
+                                    if (currentProject.hasCover) {
+                                        DropdownMenuItem(
+                                            text = { Text(text = "Remove cover image") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                showDeleteCoverDialog = true
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(text = "Save as template") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ContentCopy,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showSaveTemplateDialog = true
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(text = "Export project") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        exportLauncher.launch(
+                                            "${sanitizeExportFileName(currentProject.name, projectId)}.zip",
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 },
             )
         },
     ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = {
-                scope.launch { loadDetail(refreshing = true, reset = false) }
-            },
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (isMutating) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    scope.launch { loadDetail(refreshing = true, reset = false) }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
             val err = errorMessage
             when {
                 isLoading && currentProject == null -> {
@@ -388,7 +655,74 @@ fun ProjectDetailScreen(
                                 session = session,
                                 bomItems = bomItems,
                                 archiveCount = currentProject.stats?.totalArchives ?: archives.size,
+                                canEdit = canEdit && !isMutating,
+                                onUploadCover = { coverUploadLauncher.launch(arrayOf("image/*")) },
+                                onRemoveCover = { showDeleteCoverDialog = true },
                             )
+                        }
+
+                        item(key = "quick_actions") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val attachLabel = if (currentProject.attachments.isEmpty()) {
+                                    "Attachments"
+                                } else {
+                                    "Attachments (${currentProject.attachments.size})"
+                                }
+                                AssistChip(
+                                    onClick = { showAttachmentsDialog = true },
+                                    label = { Text(text = attachLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                                AssistChip(
+                                    onClick = { showTimelineDialog = true },
+                                    label = { Text(text = "Timeline") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                                AssistChip(
+                                    onClick = { showFilesDialog = true },
+                                    label = { Text(text = "Files & folders") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FolderOpen,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                                AssistChip(
+                                    onClick = {
+                                        exportLauncher.launch(
+                                            "${sanitizeExportFileName(currentProject.name, projectId)}.zip",
+                                        )
+                                    },
+                                    enabled = !isMutating,
+                                    label = { Text(text = "Export") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(AssistChipDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            }
                         }
 
                         if (!bomUnavailable) {
@@ -479,6 +813,24 @@ fun ProjectDetailScreen(
                                 } else {
                                     "Linked archives (${archives.size})"
                                 },
+                                trailing = if (canEdit) {
+                                    {
+                                        TextButton(
+                                            onClick = { showAddArchivesDialog = true },
+                                            enabled = !isMutating,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Add,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(text = "Add")
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                         if (archives.isEmpty()) {
@@ -505,28 +857,56 @@ fun ProjectDetailScreen(
                             }
                         }
 
-                        if (queueItems.isNotEmpty()) {
+                        if (queueItems.isNotEmpty() || canEdit) {
                             item(key = "queue_header") {
                                 SectionHeader(
-                                    title = "Linked queue (${queueItems.size})",
+                                    title = if (queueItems.isEmpty()) {
+                                        "Linked queue"
+                                    } else {
+                                        "Linked queue (${queueItems.size})"
+                                    },
                                     trailing = {
-                                        TextButton(onClick = onOpenQueue) {
-                                            Text(text = "Open queue")
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (canEdit) {
+                                                TextButton(
+                                                    onClick = { showAddQueueDialog = true },
+                                                    enabled = !isMutating,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Add,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(text = "Add")
+                                                }
+                                            }
+                                            if (queueItems.isNotEmpty()) {
+                                                TextButton(onClick = onOpenQueue) {
+                                                    Text(text = "Open queue")
+                                                }
+                                            }
                                         }
                                     },
                                 )
                             }
-                            item(key = "queue_list") {
-                                OutlinedCard(
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    queueItems.forEachIndexed { index, queueItem ->
-                                        if (index > 0) HorizontalDivider()
-                                        LinkedQueueRow(
-                                            item = queueItem,
-                                            onClick = onOpenQueue,
-                                        )
+                            if (queueItems.isEmpty()) {
+                                item(key = "queue_empty") {
+                                    MutedCardMessage(text = "No linked queue items.")
+                                }
+                            } else {
+                                item(key = "queue_list") {
+                                    OutlinedCard(
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        queueItems.forEachIndexed { index, queueItem ->
+                                            if (index > 0) HorizontalDivider()
+                                            LinkedQueueRow(
+                                                item = queueItem,
+                                                onClick = onOpenQueue,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -535,6 +915,123 @@ fun ProjectDetailScreen(
                 }
             }
         }
+    }
+    }
+
+    if (showAttachmentsDialog && currentProject != null) {
+        ProjectAttachmentsDialog(
+            session = session,
+            projectId = projectId,
+            attachments = currentProject.attachments,
+            canEdit = canEdit,
+            onChanged = {
+                scope.launch { loadDetail(refreshing = false, reset = false) }
+            },
+            onDismiss = { showAttachmentsDialog = false },
+        )
+    }
+
+    if (showTimelineDialog) {
+        ProjectTimelineDialog(
+            session = session,
+            projectId = projectId,
+            onDismiss = { showTimelineDialog = false },
+        )
+    }
+
+    if (showFilesDialog) {
+        ProjectFilesAndFoldersDialog(
+            session = session,
+            projectId = projectId,
+            canEdit = canEdit,
+            onChanged = {
+                scope.launch { loadDetail(refreshing = false, reset = false) }
+            },
+            onDismiss = { showFilesDialog = false },
+        )
+    }
+
+    if (showAddArchivesDialog) {
+        AddProjectArchivesDialog(
+            session = session,
+            projectId = projectId,
+            existingArchiveIds = remember(archives) { archives.map { it.id }.toSet() },
+            onAdded = {
+                showAddArchivesDialog = false
+                scope.launch {
+                    loadDetail(refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Archives added to project.")
+                }
+            },
+            onDismiss = { showAddArchivesDialog = false },
+        )
+    }
+
+    if (showAddQueueDialog) {
+        AddProjectQueueDialog(
+            session = session,
+            projectId = projectId,
+            existingQueueItemIds = remember(queueItems) { queueItems.map { it.id }.toSet() },
+            onAdded = {
+                showAddQueueDialog = false
+                scope.launch {
+                    loadDetail(refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Queue items linked to project.")
+                }
+            },
+            onDismiss = { showAddQueueDialog = false },
+        )
+    }
+
+    if (showSaveTemplateDialog && currentProject != null) {
+        SaveAsTemplateDialog(
+            session = session,
+            project = currentProject,
+            onSaved = {
+                showSaveTemplateDialog = false
+                scope.launch {
+                    loadDetail(refreshing = false, reset = false)
+                    snackbarHostState.showSnackbar("Saved as project template.")
+                }
+            },
+            onDismiss = { showSaveTemplateDialog = false },
+        )
+    }
+
+    if (showDeleteCoverDialog) {
+        ConfirmDialog(
+            title = "Remove cover image?",
+            body = "Remove the cover image from this project?",
+            confirmLabel = "Remove",
+            destructive = true,
+            onDismiss = { if (!isMutating) showDeleteCoverDialog = false },
+            onConfirm = {
+                scope.launch {
+                    isMutating = true
+                    var errText: String? = null
+                    var removed = false
+                    try {
+                        withContext(Dispatchers.IO) {
+                            session.extras.deleteProjectCoverImage(projectId)
+                        }
+                        removed = true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        errText = extrasErrorMessage(e, "Failed to remove cover image.")
+                    } finally {
+                        isMutating = false
+                        showDeleteCoverDialog = false
+                    }
+                    if (removed) {
+                        loadDetail(refreshing = false, reset = false)
+                        snackbarHostState.showSnackbar("Cover image removed.")
+                    } else if (errText != null) {
+                        snackbarHostState.showSnackbar(errText)
+                    }
+                }
+            },
+        )
     }
 
     if (showEditDialog && currentProject != null) {
@@ -730,6 +1227,9 @@ private fun ProjectHeaderCard(
     session: Session,
     bomItems: List<ProjectBomItem>,
     archiveCount: Int,
+    canEdit: Boolean,
+    onUploadCover: () -> Unit,
+    onRemoveCover: () -> Unit,
 ) {
     val stats = project.stats
     val progressPct = stats?.progressPercent?.takeIf { it.isFinite() }?.coerceIn(0.0, 100.0)
@@ -750,19 +1250,63 @@ private fun ProjectHeaderCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (project.hasCover) {
-            AsyncImage(
-                model = session.extras.projectCoverUrl(
-                    projectId = project.id,
-                    version = project.coverImageFilename,
-                ),
-                contentDescription = project.name,
-                imageLoader = session.imageLoader,
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(180.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
+            ) {
+                AsyncImage(
+                    model = session.extras.projectCoverUrl(
+                        projectId = project.id,
+                        version = project.coverImageFilename,
+                    ),
+                    contentDescription = project.name,
+                    imageLoader = session.imageLoader,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (canEdit) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        ) {
+                            IconButton(
+                                onClick = onUploadCover,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Upload,
+                                    contentDescription = "Change cover image",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        ) {
+                            IconButton(
+                                onClick = onRemoveCover,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Remove cover image",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1388,6 +1932,14 @@ private fun BomItemDialog(
         },
     )
 }
+
+private val EXPORT_SAFE_CHARS = Regex("[^A-Za-z0-9._-]+")
+
+private fun sanitizeExportFileName(name: String, projectId: Int): String = name.trim()
+    .replace(EXPORT_SAFE_CHARS, "_")
+    .trim('_')
+    .take(64)
+    .ifEmpty { "project-$projectId" }
 
 private fun isBomItemComplete(item: ProjectBomItem): Boolean =
     item.isComplete || (item.quantityNeeded > 0 && item.quantityAcquired >= item.quantityNeeded)

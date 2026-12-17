@@ -147,6 +147,8 @@ data class Printer(
     val nozzleCount: Int? = null,
     val providerOptions: String? = null,
     val wearCostPerHour: Double? = null,
+    val location: String? = null,
+    val plateDetectionEnabled: Boolean? = null,
     val servedKeys: Set<String> = emptySet(),
 ) {
     fun hasCamera(connected: Boolean?): Boolean =
@@ -190,6 +192,8 @@ data class Printer(
                 nozzleCount = map["nozzle_count"].asIntOrNull(),
                 providerOptions = map["provider_options"].asNonBlankString(),
                 wearCostPerHour = map["wear_cost_per_hour"].asDoubleOrNull(),
+                location = map["location"].asNonBlankString(),
+                plateDetectionEnabled = map["plate_detection_enabled"].asBoolOrNull(),
                 servedKeys = map.keys
                     .filterNot { it in SECRET_RESPONSE_KEYS }
                     .toSet(),

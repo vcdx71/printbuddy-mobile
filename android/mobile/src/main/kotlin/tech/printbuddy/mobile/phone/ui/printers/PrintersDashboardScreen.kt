@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +44,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -65,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,16 +76,23 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.AmsType
+import tech.printbuddy.mobile.phone.data.model.FirmwareUpdateInfo
 import tech.printbuddy.mobile.phone.data.model.Printer
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSelectState
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.model.SmartPlug
 import tech.printbuddy.mobile.phone.data.model.SmartPlugReading
@@ -95,9 +101,11 @@ import tech.printbuddy.mobile.phone.data.model.formatSlotLabel
 import tech.printbuddy.mobile.phone.data.model.hmsLabel
 import tech.printbuddy.mobile.phone.data.model.isRackPrinterModel
 import tech.printbuddy.mobile.phone.data.model.unitAmsType
+import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.WsConnectionState
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
+import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.ui.common.AmsTrayPill
 import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
 import tech.printbuddy.mobile.phone.ui.common.EmptyState
@@ -125,8 +133,12 @@ fun PrintersDashboardScreen(
     val canEdit = canEditPrinter(currentUser, authMode)
     val canCamera = canViewCamera(currentUser, authMode)
     val canClear = canClearPlate(currentUser, authMode)
+    val canReadHa = hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_READ)
+    val canControlHa = hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_CONTROL)
+    val canReadFirmware = hasPermission(currentUser, authMode, Permissions.FIRMWARE_READ)
     val isApiKey = authMode == AuthMode.API_KEY
     val is24Hour = rememberIs24Hour()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val wsStatuses by session.ws.statuses.collectAsState()
     val wsState by session.ws.connectionState.collectAsState()
@@ -141,6 +153,25 @@ fun PrintersDashboardScreen(
     var pendingPlugToggle by remember(session.api) { mutableStateOf<Pair<Printer, SmartPlugReading>?>(null) }
     var clearingPrinterIds by remember(session.api) { mutableStateOf<Set<Int>>(emptySet()) }
     var togglingPlugIds by remember(session.api) { mutableStateOf<Set<Int>>(emptySet()) }
+    var haSensorsByPrinter by remember(session.api) {
+        mutableStateOf<Map<Int, List<PrinterHaSensorReading>>>(emptyMap())
+    }
+    var haSelectsByPrinter by remember(session.api) {
+        mutableStateOf<Map<Int, List<PrinterHaSelectState>>>(emptyMap())
+    }
+    var pendingHaSelectIds by remember(session.api) { mutableStateOf<Set<Int>>(emptySet()) }
+    var haSensorsUnsupported by remember(session.api, canReadHa) { mutableStateOf(false) }
+    var haSelectsUnsupported by remember(session.api, canReadHa) { mutableStateOf(false) }
+    var firmwareByPrinter by remember(session.api) {
+        mutableStateOf<Map<Int, FirmwareUpdateInfo>>(emptyMap())
+    }
+    var firmwareUnsupported by remember(session.api, canReadFirmware) { mutableStateOf(false) }
+    var firmwareRefreshNonce by remember(session.api) { mutableIntStateOf(0) }
+    var firmwareDialogInfo by remember(session.api) { mutableStateOf<FirmwareUpdateInfo?>(null) }
+
+    val printerIds = remember(printers) { printers.map { it.id }.sorted() }
+    val currentPendingHaSelectIds by rememberUpdatedState(pendingHaSelectIds)
+    val activeApi by rememberUpdatedState(session.api)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -168,6 +199,9 @@ fun PrintersDashboardScreen(
             }
             val loadedPrinters = rows.map { it.printer }
             printers = loadedPrinters
+            if (isPull && canReadFirmware && !firmwareUnsupported) {
+                firmwareRefreshNonce++
+            }
 
             if (plugs != null) {
                 val matchedByPrinter = LinkedHashMap<Int, SmartPlug>()
@@ -208,6 +242,102 @@ fun PrintersDashboardScreen(
 
     LaunchedEffect(session.api) {
         loadDashboard(isPull = false)
+    }
+
+    LaunchedEffect(lifecycleOwner, session.api, canReadHa, printerIds) {
+        if (!canReadHa || printerIds.isEmpty()) {
+            haSensorsByPrinter = emptyMap()
+            haSelectsByPrinter = emptyMap()
+            return@LaunchedEffect
+        }
+        if (haSensorsUnsupported && haSelectsUnsupported) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!haSensorsUnsupported) {
+                    try {
+                        haSensorsByPrinter = session.integrations.getBulkHaSensorReadings(printerIds)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        if (e.isIntegrationUnsupported() || e.isForbidden) {
+                            haSensorsUnsupported = true
+                            haSensorsByPrinter = emptyMap()
+                        }
+                    } catch (_: Throwable) {
+                        // Keep previously loaded readings on transient failures.
+                    }
+                }
+                if (!haSelectsUnsupported) {
+                    try {
+                        val fetched = session.integrations.getBulkHaSelectStates(printerIds, surface = "card")
+                        val pending = currentPendingHaSelectIds
+                        val previous = haSelectsByPrinter
+                        val merged = LinkedHashMap<Int, List<PrinterHaSelectState>>(fetched.size)
+                        for ((pid, list) in fetched) {
+                            merged[pid] = mergeHaSelectStates(previous[pid].orEmpty(), list, pending)
+                        }
+                        haSelectsByPrinter = merged
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        if (e.isIntegrationUnsupported() || e.isForbidden) {
+                            haSelectsUnsupported = true
+                            haSelectsByPrinter = emptyMap()
+                        }
+                    } catch (_: Throwable) {
+                        // Keep previously loaded select controls on transient failures.
+                    }
+                }
+                if (haSensorsUnsupported && haSelectsUnsupported) return@repeatOnLifecycle
+                delay(HA_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    LaunchedEffect(session.api, canReadFirmware, printerIds, firmwareRefreshNonce) {
+        if (!canReadFirmware || printerIds.isEmpty() || firmwareUnsupported) {
+            if (!canReadFirmware || printerIds.isEmpty()) firmwareByPrinter = emptyMap()
+            return@LaunchedEffect
+        }
+        try {
+            firmwareByPrinter = session.integrations.getBulkFirmwareUpdates(printerIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.isIntegrationUnsupported() || e.isForbidden) {
+                firmwareUnsupported = true
+                firmwareByPrinter = emptyMap()
+            }
+        } catch (_: Throwable) {
+            // Firmware update checks are optional on the dashboard.
+        }
+    }
+
+    fun chooseHaSelectOption(printerId: Int, item: PrinterHaSelectState, option: String) {
+        if (!canControlHa || option == item.activeOption || item.id in pendingHaSelectIds) return
+        val reqApi = session.api
+        pendingHaSelectIds = pendingHaSelectIds + item.id
+        scope.launch {
+            try {
+                val updated = session.extras.chooseHaSelectOption(item.id, option)
+                if (activeApi !== reqApi) return@launch
+                haSelectsByPrinter = haSelectsByPrinter.toMutableMap().apply {
+                    val current = this[printerId].orEmpty()
+                    this[printerId] = current.map { if (it.id == updated.id) updated else it }
+                }
+                snackbarHostState.showSnackbar("${updated.name}: ${updated.state ?: option}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (activeApi === reqApi) {
+                    snackbarHostState.showSnackbar(apiErrorMessage(e, "Could not update ${item.name}"))
+                }
+            } finally {
+                if (activeApi === reqApi) {
+                    pendingHaSelectIds = pendingHaSelectIds - item.id
+                }
+            }
+        }
     }
 
     fun requestEdit(printer: Printer) {
@@ -398,6 +528,7 @@ fun PrintersDashboardScreen(
                             ) { printer ->
                                 val status = wsStatuses[printer.id]
                                 val plugReading = plugReadings[printer.id]
+                                val fwInfo = firmwareByPrinter[printer.id]
                                 PrinterDashboardCard(
                                     printer = printer,
                                     status = status,
@@ -419,6 +550,19 @@ fun PrintersDashboardScreen(
                                         }
                                     },
                                     onRefreshStatus = { refreshSinglePrinter(printer) },
+                                    haSensors = haSensorsByPrinter[printer.id].orEmpty(),
+                                    haSelects = haSelectsByPrinter[printer.id].orEmpty(),
+                                    pendingHaSelectIds = pendingHaSelectIds,
+                                    canControlHaSelects = canControlHa,
+                                    onSelectHaOption = { item, option ->
+                                        chooseHaSelectOption(printer.id, item, option)
+                                    },
+                                    firmwareUpdate = fwInfo,
+                                    onOpenFirmwareUpdate = if (fwInfo != null) {
+                                        { firmwareDialogInfo = fwInfo }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
                         }
@@ -466,6 +610,14 @@ fun PrintersDashboardScreen(
                 togglePlug(printer, reading)
             },
             onDismiss = { pendingPlugToggle = null },
+        )
+    }
+
+    val activeFirmware = firmwareDialogInfo
+    if (activeFirmware != null) {
+        FirmwareUpdateDialog(
+            info = activeFirmware,
+            onDismiss = { firmwareDialogInfo = null },
         )
     }
 
@@ -554,6 +706,13 @@ internal fun PrinterDashboardCard(
     onClearPlate: () -> Unit,
     onRequestTogglePlug: () -> Unit,
     onRefreshStatus: () -> Unit,
+    haSensors: List<PrinterHaSensorReading> = emptyList(),
+    haSelects: List<PrinterHaSelectState> = emptyList(),
+    pendingHaSelectIds: Set<Int> = emptySet(),
+    canControlHaSelects: Boolean = false,
+    onSelectHaOption: (PrinterHaSelectState, String) -> Unit = { _, _ -> },
+    firmwareUpdate: FirmwareUpdateInfo? = null,
+    onOpenFirmwareUpdate: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val traits = remember(printer, status) { printer.traits(status) }
@@ -645,6 +804,7 @@ internal fun PrinterDashboardCard(
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (modelText != null) {
                             CompactTag(label = modelText)
@@ -661,6 +821,12 @@ internal fun PrinterDashboardCard(
                                 label = "Inactive",
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (firmwareUpdate?.updateAvailable == true && onOpenFirmwareUpdate != null) {
+                            FirmwareUpdateBadge(
+                                info = firmwareUpdate,
+                                onClick = onOpenFirmwareUpdate,
                             )
                         }
                     }
@@ -849,11 +1015,25 @@ internal fun PrinterDashboardCard(
                 }
             }
 
+            if (haSensors.isNotEmpty()) {
+                HaSensorChipsRow(readings = haSensors)
+            }
+
+            if (haSelects.isNotEmpty()) {
+                HaSelectChipsRow(
+                    selects = haSelects,
+                    pendingIds = pendingHaSelectIds,
+                    canControl = canControlHaSelects,
+                    onSelectOption = onSelectHaOption,
+                )
+            }
+
             if (showCamera || plugReading != null || showClearPlate) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showCamera) {
                         QuickActionPill(
@@ -904,30 +1084,26 @@ internal fun PrinterDashboardCard(
                         )
                     }
                     if (showClearPlate) {
-                        FilledTonalButton(
-                            onClick = onClearPlate,
+                        QuickActionPill(
+                            label = "Clear plate",
                             enabled = !isClearingPlate,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            if (isClearingPlate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircleOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                            Text(
-                                text = "Clear plate",
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                            tonal = true,
+                            onClick = onClearPlate,
+                            leading = {
+                                if (isClearingPlate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircleOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -1059,13 +1235,25 @@ private fun QuickActionPill(
     onClick: () -> Unit,
     leading: @Composable () -> Unit,
     enabled: Boolean = true,
+    tonal: Boolean = false,
 ) {
+    val containerColor = if (tonal) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (tonal) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = containerColor,
+        contentColor = contentColor,
+        border = if (tonal) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1076,7 +1264,7 @@ private fun QuickActionPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

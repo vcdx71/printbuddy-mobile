@@ -23,22 +23,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -97,12 +111,15 @@ import tech.printbuddy.mobile.phone.data.model.amsUnitName
 import tech.printbuddy.mobile.phone.data.model.externalSlotIndex
 import tech.printbuddy.mobile.phone.data.model.externalTrayId
 import tech.printbuddy.mobile.phone.data.model.hasDualNozzle
+import tech.printbuddy.mobile.phone.data.model.normalizeTagUid
+import tech.printbuddy.mobile.phone.data.model.normalizeTrayUuid
 import tech.printbuddy.mobile.phone.data.model.rackAmsOfModel
 import tech.printbuddy.mobile.phone.data.model.rackExternalLabel
 import tech.printbuddy.mobile.phone.data.model.rackSlotCount
 import tech.printbuddy.mobile.phone.data.model.unitAmsType
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.WsEvent
+import tech.printbuddy.mobile.phone.data.repo.BulkSpoolOutcome
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.Permissions
@@ -148,6 +165,9 @@ fun InventoryScreen(
     var spoolsError by remember(session) { mutableStateOf<String?>(null) }
     var searchQuery by remember(session) { mutableStateOf("") }
     var selectedMaterial by remember(session) { mutableStateOf<String?>(null) }
+    var showArchived by remember(session) { mutableStateOf(false) }
+    var loadedIncludeArchived by remember(session) { mutableStateOf(false) }
+    var spoolsLoadGen by remember(session) { mutableIntStateOf(0) }
 
     var presets by remember(session) { mutableStateOf<List<LocalPreset>>(emptyList()) }
     var hasLoadedPresets by remember(session) { mutableStateOf(false) }
@@ -156,6 +176,11 @@ fun InventoryScreen(
     var presetsError by remember(session) { mutableStateOf<String?>(null) }
     var presetQuery by remember(session) { mutableStateOf("") }
 
+    var topMenuExpanded by remember { mutableStateOf(false) }
+    var selectionMode by remember(session) { mutableStateOf(false) }
+    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkBusy by remember { mutableStateOf(false) }
+
     var showCreateSheet by remember { mutableStateOf(false) }
     var editingSpool by remember { mutableStateOf<FilamentSpool?>(null) }
     var savingSpool by remember { mutableStateOf(false) }
@@ -163,6 +188,16 @@ fun InventoryScreen(
     var assignTarget by remember { mutableStateOf<FilamentSpool?>(null) }
     var assigning by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var adjustWeightTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var usageTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var linksTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var resetConsumedTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var archiveTarget by remember { mutableStateOf<FilamentSpool?>(null) }
+    var showFromSlotDialog by remember { mutableStateOf(false) }
+    var showCatalogDialog by remember { mutableStateOf(false) }
+    var showBulkUpdateDialog by remember { mutableStateOf(false) }
+    var showBulkResetConfirm by remember { mutableStateOf(false) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var busySpoolId by remember { mutableStateOf<Int?>(null) }
 
     val wsStatuses by session.ws.statuses.collectAsState()
@@ -174,7 +209,12 @@ fun InventoryScreen(
         }
     }
 
-    suspend fun loadSpools(forceBackend: Boolean = false, silent: Boolean = false) {
+    suspend fun loadSpools(
+        forceBackend: Boolean = false,
+        silent: Boolean = false,
+        includeArchived: Boolean = showArchived,
+    ) {
+        val gen = ++spoolsLoadGen
         if (!silent) {
             if (hasLoadedSpools) {
                 refreshingSpools = true
@@ -200,7 +240,10 @@ fun InventoryScreen(
                     }
                 }
                 val spoolsDeferred = async {
-                    session.inventory.listSpools(includeArchived = false, backend = detected)
+                    session.inventory.listSpools(
+                        includeArchived = includeArchived,
+                        backend = detected,
+                    )
                 }
                 val assignmentsDeferred = async {
                     try {
@@ -228,17 +271,20 @@ fun InventoryScreen(
                     printers = printersDeferred.await(),
                 )
             }
-            backend = result.backend
-            spoolmanStatus = result.spoolmanStatus
-            spools = result.spools
-            assignments = result.assignments
-            printers = result.printers
-            hasLoadedSpools = true
-            spoolsError = null
+            if (gen == spoolsLoadGen) {
+                backend = result.backend
+                spoolmanStatus = result.spoolmanStatus
+                spools = result.spools
+                assignments = result.assignments
+                printers = result.printers
+                loadedIncludeArchived = includeArchived
+                hasLoadedSpools = true
+                spoolsError = null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!silent) {
+            if (!silent && gen == spoolsLoadGen) {
                 val msg = formatInventoryError(e, "Could not load filament inventory.")
                 if (hasLoadedSpools) {
                     showSnack(msg)
@@ -247,7 +293,7 @@ fun InventoryScreen(
                 }
             }
         } finally {
-            if (!silent) {
+            if (!silent && gen == spoolsLoadGen) {
                 loadingSpools = false
                 refreshingSpools = false
             }
@@ -304,13 +350,31 @@ fun InventoryScreen(
     }
 
     LaunchedEffect(session, selectedTab) {
+        if (selectedTab != TAB_SPOOLS && selectionMode) {
+            selectionMode = false
+            selectedIds = emptySet()
+        }
         if (selectedTab == TAB_PRESETS && !hasLoadedPresets && !loadingPresets) {
             loadPresets()
         }
     }
 
-    val materials = remember(spools) {
-        spools.map { it.material.trim() }
+    val visibilitySpools = remember(spools, showArchived) {
+        spools.filter { if (showArchived) it.isArchived else !it.isArchived }
+    }
+
+    LaunchedEffect(visibilitySpools) {
+        if (selectedIds.isNotEmpty()) {
+            val valid = visibilitySpools.mapTo(HashSet()) { it.id }
+            val pruned = selectedIds.filterTo(LinkedHashSet()) { it in valid }
+            if (pruned.size != selectedIds.size) {
+                selectedIds = pruned
+            }
+        }
+    }
+
+    val materials = remember(visibilitySpools) {
+        visibilitySpools.map { it.material.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.uppercase(Locale.US) }
             .sortedBy { it.lowercase(Locale.US) }
@@ -330,10 +394,10 @@ fun InventoryScreen(
         printers.associate { it.printer.id to it.printer.name }
     }
 
-    val filteredSpools = remember(spools, searchQuery, selectedMaterial) {
+    val filteredSpools = remember(visibilitySpools, searchQuery, selectedMaterial) {
         val q = searchQuery.trim().lowercase(Locale.US)
         val mat = selectedMaterial
-        spools.filter { spool ->
+        visibilitySpools.filter { spool ->
             val matOk = mat == null || spool.material.equals(mat, ignoreCase = true)
             if (!matOk) return@filter false
             if (q.isEmpty()) return@filter true
@@ -360,52 +424,194 @@ fun InventoryScreen(
         }
     }
 
+    fun finishBulkOutcome(
+        verbPast: String,
+        outcome: BulkSpoolOutcome,
+        skippedLabel: String? = null,
+    ) {
+        showSnack(formatBulkOutcome(verbPast, outcome, skippedLabel))
+        val remaining = (outcome.errorIds + outcome.notFound).toSet()
+        if (outcome.isComplete || remaining.isEmpty()) {
+            selectionMode = false
+            selectedIds = emptySet()
+        } else {
+            selectedIds = selectedIds.intersect(remaining)
+        }
+    }
+
+    fun runBulkAction(
+        verbPast: String,
+        fallbackError: String,
+        skippedLabel: String? = null,
+        action: suspend (List<Int>) -> BulkSpoolOutcome,
+    ) {
+        val ids = selectedIds.toList()
+        if (ids.isEmpty() || bulkBusy) return
+        scope.launch {
+            bulkBusy = true
+            try {
+                val outcome = action(ids)
+                finishBulkOutcome(verbPast, outcome, skippedLabel)
+                loadSpools(silent = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showSnack(formatInventoryError(e, fallbackError))
+            } finally {
+                bulkBusy = false
+            }
+        }
+    }
+
+    val inSelectionBar = selectionMode && selectedTab == TAB_SPOOLS
+    val allFilteredSelected = filteredSpools.isNotEmpty() &&
+        filteredSpools.all { it.id in selectedIds }
+    val selectedSpools = remember(visibilitySpools, selectedIds) {
+        if (selectedIds.isEmpty()) emptyList() else visibilitySpools.filter { it.id in selectedIds }
+    }
+
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("Filaments") },
-                navigationIcon = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "Open navigation menu",
-                        )
-                    }
-                },
-                actions = {
-                    TextButton(onClick = onOpenOfdBrowser) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.IconSize),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Catalog")
-                    }
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                if (selectedTab == TAB_SPOOLS) {
-                                    loadSpools(forceBackend = true)
+            if (inSelectionBar) {
+                TopAppBar(
+                    title = { Text("${selectedIds.size} selected") },
+                    navigationIcon = {
+                        IconButton(
+                            enabled = !bulkBusy,
+                            onClick = {
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Exit selection",
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            enabled = !bulkBusy && filteredSpools.isNotEmpty(),
+                            onClick = {
+                                selectedIds = if (allFilteredSelected) {
+                                    emptySet()
                                 } else {
-                                    loadPresets(isRefresh = true)
+                                    filteredSpools.mapTo(LinkedHashSet()) { it.id }
                                 }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (allFilteredSelected) {
+                                    Icons.Rounded.Deselect
+                                } else {
+                                    Icons.Rounded.SelectAll
+                                },
+                                contentDescription = if (allFilteredSelected) {
+                                    "Deselect all"
+                                } else {
+                                    "Select all"
+                                },
+                            )
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("Filaments") },
+                    navigationIcon = {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = "Open navigation menu",
+                            )
+                        }
+                    },
+                    actions = {
+                        TextButton(onClick = onOpenOfdBrowser) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoStories,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Catalog")
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    if (selectedTab == TAB_SPOOLS) {
+                                        loadSpools(forceBackend = true)
+                                    } else {
+                                        loadPresets(isRefresh = true)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh",
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { topMenuExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More options",
+                                )
                             }
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
-                        )
-                    }
-                },
-            )
+                            DropdownMenu(
+                                expanded = topMenuExpanded,
+                                onDismissRequest = { topMenuExpanded = false },
+                            ) {
+                                if (selectedTab == TAB_SPOOLS && canEdit) {
+                                    DropdownMenuItem(
+                                        text = { Text("Select spools") },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Checklist, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            selectionMode = true
+                                            selectedIds = emptySet()
+                                        },
+                                    )
+                                }
+                                if (selectedTab == TAB_SPOOLS &&
+                                    backend == InventoryBackend.SPOOLMAN &&
+                                    canEdit
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("From AMS slot") },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Sensors, contentDescription = null)
+                                        },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            showFromSlotDialog = true
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Catalog & core weights") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.MenuBook, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        topMenuExpanded = false
+                                        showCatalogDialog = true
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         floatingActionButton = {
-            if (selectedTab == TAB_SPOOLS && canEdit) {
+            if (selectedTab == TAB_SPOOLS && canEdit && !selectionMode) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         sheetError = null
@@ -439,26 +645,64 @@ fun InventoryScreen(
                 SpoolsTabContent(
                     backend = backend,
                     spoolmanStatus = spoolmanStatus,
-                    spools = spools,
+                    spools = visibilitySpools,
                     filteredSpools = filteredSpools,
                     materials = materials,
                     selectedMaterial = selectedMaterial,
+                    showArchived = showArchived,
+                    loadingArchivedSwitch = showArchived && !loadedIncludeArchived && refreshingSpools,
                     searchQuery = searchQuery,
                     loading = loadingSpools,
                     refreshing = refreshingSpools,
                     error = spoolsError,
                     canEdit = canEdit,
                     busySpoolId = busySpoolId,
+                    selectionMode = selectionMode,
+                    selectedIds = selectedIds,
+                    hasActiveSelected = selectedSpools.any { !it.isArchived },
+                    hasArchivedSelected = selectedSpools.any { it.isArchived },
+                    bulkBusy = bulkBusy,
                     assignmentsBySpool = assignmentsBySpool,
                     printerNameById = printerNameById,
                     onSearchChange = { searchQuery = it },
                     onSelectMaterial = { selectedMaterial = it },
+                    onToggleArchived = {
+                        val next = !showArchived
+                        showArchived = next
+                        selectedIds = emptySet()
+                        scope.launch { loadSpools(includeArchived = next) }
+                    },
                     onClearFilters = {
                         searchQuery = ""
                         selectedMaterial = null
                     },
                     onRefresh = { scope.launch { loadSpools(forceBackend = true) } },
                     onOpenOfdBrowser = onOpenOfdBrowser,
+                    onToggleSelectSpool = { spool ->
+                        selectedIds = if (spool.id in selectedIds) {
+                            selectedIds - spool.id
+                        } else {
+                            selectedIds + spool.id
+                        }
+                    },
+                    onBulkUpdate = { showBulkUpdateDialog = true },
+                    onBulkArchive = {
+                        runBulkAction(
+                            verbPast = "Archived",
+                            fallbackError = "Could not archive spools.",
+                            skippedLabel = "already archived",
+                        ) { ids -> session.inventory.bulkArchive(ids, backend = backend) }
+                    },
+                    onBulkRestore = {
+                        runBulkAction(
+                            verbPast = "Restored",
+                            fallbackError = "Could not restore spools.",
+                            skippedLabel = "already active",
+                        ) { ids -> session.inventory.bulkRestore(ids, backend = backend) }
+                    },
+                    onBulkReset = { showBulkResetConfirm = true },
+                    onBulkDelete = { showBulkDeleteConfirm = true },
+                    onClearSelection = { selectedIds = emptySet() },
                     onEditSpool = { spool ->
                         sheetError = null
                         editingSpool = spool
@@ -487,6 +731,27 @@ fun InventoryScreen(
                         }
                     },
                     onDeleteSpool = { spool -> deleteTarget = spool },
+                    onAdjustWeight = { spool -> adjustWeightTarget = spool },
+                    onViewUsage = { spool -> usageTarget = spool },
+                    onManageLinks = { spool -> linksTarget = spool },
+                    onResetConsumed = { spool -> resetConsumedTarget = spool },
+                    onArchiveSpool = { spool -> archiveTarget = spool },
+                    onRestoreSpool = { spool ->
+                        scope.launch {
+                            busySpoolId = spool.id
+                            try {
+                                session.inventory.restoreSpool(spool.id, backend = backend)
+                                showSnack("Spool restored.")
+                                loadSpools(silent = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                showSnack(formatInventoryError(e, "Could not restore spool."))
+                            } finally {
+                                busySpoolId = null
+                            }
+                        }
+                    },
                 )
             } else {
                 PresetsTabContent(
@@ -621,6 +886,168 @@ fun InventoryScreen(
             },
         )
     }
+
+    val toAdjust = adjustWeightTarget
+    if (toAdjust != null) {
+        AdjustWeightDialog(
+            session = session,
+            spool = toAdjust,
+            backend = backend,
+            onDismiss = { adjustWeightTarget = null },
+            onUpdated = {
+                adjustWeightTarget = null
+                showSnack("Spool weight updated.")
+                scope.launch { loadSpools(silent = true) }
+            },
+        )
+    }
+
+    val toInspectUsage = usageTarget
+    if (toInspectUsage != null) {
+        SpoolUsageDialog(
+            session = session,
+            spool = toInspectUsage,
+            backend = backend,
+            onDismiss = { usageTarget = null },
+        )
+    }
+
+    val toManageLinks = linksTarget
+    if (toManageLinks != null) {
+        SpoolLinksDialog(
+            session = session,
+            spool = toManageLinks,
+            canEdit = canEdit,
+            backend = backend,
+            onSaved = { scope.launch { loadSpools(silent = true) } },
+            onDismiss = { linksTarget = null },
+        )
+    }
+
+    val toReset = resetConsumedTarget
+    if (toReset != null) {
+        val label = spoolDisplayTitle(toReset)
+        ConfirmDialog(
+            title = "Reset consumed counter?",
+            body = "Reset the consumed counter baseline for $label to its current weight used? Remaining weight is preserved.",
+            confirmLabel = "Reset",
+            onDismiss = { resetConsumedTarget = null },
+            onConfirm = {
+                resetConsumedTarget = null
+                scope.launch {
+                    busySpoolId = toReset.id
+                    try {
+                        session.inventory.resetConsumedCounter(toReset.id, backend = backend)
+                        showSnack("Consumed counter reset.")
+                        loadSpools(silent = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatInventoryError(e, "Could not reset consumed counter."))
+                    } finally {
+                        busySpoolId = null
+                    }
+                }
+            },
+        )
+    }
+
+    val toArchive = archiveTarget
+    if (toArchive != null) {
+        val label = spoolDisplayTitle(toArchive)
+        ConfirmDialog(
+            title = "Archive spool?",
+            body = "Archive $label? Any slot assignment will be released and it will move to the Archived filter.",
+            confirmLabel = "Archive",
+            onDismiss = { archiveTarget = null },
+            onConfirm = {
+                archiveTarget = null
+                scope.launch {
+                    busySpoolId = toArchive.id
+                    try {
+                        session.inventory.archiveSpool(toArchive.id, backend = backend)
+                        showSnack("Spool archived.")
+                        loadSpools(silent = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatInventoryError(e, "Could not archive spool."))
+                    } finally {
+                        busySpoolId = null
+                    }
+                }
+            },
+        )
+    }
+
+    if (showFromSlotDialog) {
+        CreateSpoolFromSlotDialog(
+            session = session,
+            backend = backend,
+            onDismiss = { showFromSlotDialog = false },
+            onCreated = {
+                showFromSlotDialog = false
+                showSnack("Spool created from slot.")
+                scope.launch { loadSpools(silent = true) }
+            },
+        )
+    }
+
+    if (showCatalogDialog) {
+        FilamentCatalogDialog(
+            session = session,
+            onDismiss = { showCatalogDialog = false },
+        )
+    }
+
+    if (showBulkUpdateDialog && selectedIds.isNotEmpty()) {
+        BulkUpdateSpoolsDialog(
+            session = session,
+            spoolIds = selectedIds.toList(),
+            backend = backend,
+            onDismiss = { showBulkUpdateDialog = false },
+            onUpdated = { outcome ->
+                showBulkUpdateDialog = false
+                finishBulkOutcome("Updated", outcome)
+                scope.launch { loadSpools(silent = true) }
+            },
+        )
+    }
+
+    if (showBulkResetConfirm && selectedIds.isNotEmpty()) {
+        val count = selectedIds.size
+        ConfirmDialog(
+            title = "Reset consumed counters?",
+            body = "Reset the consumed counter baseline for $count selected ${if (count == 1) "spool" else "spools"}? Remaining weights are preserved.",
+            confirmLabel = "Reset",
+            onDismiss = { showBulkResetConfirm = false },
+            onConfirm = {
+                showBulkResetConfirm = false
+                runBulkAction(
+                    verbPast = "Reset",
+                    fallbackError = "Could not reset consumed counters.",
+                ) { ids -> session.inventory.bulkReset(ids, backend = backend) }
+            },
+        )
+    }
+
+    if (showBulkDeleteConfirm && selectedIds.isNotEmpty()) {
+        val count = selectedIds.size
+        ConfirmDialog(
+            title = "Delete spools?",
+            body = "Remove $count selected ${if (count == 1) "spool" else "spools"} from your inventory? This cannot be undone.",
+            confirmLabel = "Delete",
+            destructive = true,
+            onDismiss = { showBulkDeleteConfirm = false },
+            onConfirm = {
+                showBulkDeleteConfirm = false
+                runBulkAction(
+                    verbPast = "Deleted",
+                    fallbackError = "Could not delete spools.",
+                ) { ids -> session.inventory.bulkDelete(ids, backend = backend) }
+            },
+        )
+    }
 }
 
 private data class InventorySnapshot(
@@ -640,29 +1067,64 @@ private fun SpoolsTabContent(
     filteredSpools: List<FilamentSpool>,
     materials: List<String>,
     selectedMaterial: String?,
+    showArchived: Boolean,
+    loadingArchivedSwitch: Boolean,
     searchQuery: String,
     loading: Boolean,
     refreshing: Boolean,
     error: String?,
     canEdit: Boolean,
     busySpoolId: Int?,
+    selectionMode: Boolean,
+    selectedIds: Set<Int>,
+    hasActiveSelected: Boolean,
+    hasArchivedSelected: Boolean,
+    bulkBusy: Boolean,
     assignmentsBySpool: Map<Int, List<SpoolAssignment>>,
     printerNameById: Map<Int, String>,
     onSearchChange: (String) -> Unit,
     onSelectMaterial: (String?) -> Unit,
+    onToggleArchived: () -> Unit,
     onClearFilters: () -> Unit,
     onRefresh: () -> Unit,
     onOpenOfdBrowser: () -> Unit,
+    onToggleSelectSpool: (FilamentSpool) -> Unit,
+    onBulkUpdate: () -> Unit,
+    onBulkArchive: () -> Unit,
+    onBulkRestore: () -> Unit,
+    onBulkReset: () -> Unit,
+    onBulkDelete: () -> Unit,
+    onClearSelection: () -> Unit,
     onEditSpool: (FilamentSpool) -> Unit,
     onAssignSpool: (FilamentSpool) -> Unit,
     onUnassignSpool: (FilamentSpool, SpoolAssignment) -> Unit,
     onDeleteSpool: (FilamentSpool) -> Unit,
+    onAdjustWeight: (FilamentSpool) -> Unit,
+    onViewUsage: (FilamentSpool) -> Unit,
+    onManageLinks: (FilamentSpool) -> Unit,
+    onResetConsumed: (FilamentSpool) -> Unit,
+    onArchiveSpool: (FilamentSpool) -> Unit,
+    onRestoreSpool: (FilamentSpool) -> Unit,
 ) {
     when {
         loading && spools.isEmpty() -> LoadingState(message = "Loading filaments…")
         error != null && spools.isEmpty() -> ErrorState(message = error, onRetry = onRefresh)
         else -> {
             Column(modifier = Modifier.fillMaxSize()) {
+                if (selectionMode && selectedIds.isNotEmpty()) {
+                    BulkSelectionBar(
+                        busy = bulkBusy,
+                        hasActiveSelected = hasActiveSelected,
+                        hasArchivedSelected = hasArchivedSelected,
+                        onUpdate = onBulkUpdate,
+                        onArchive = onBulkArchive,
+                        onRestore = onBulkRestore,
+                        onReset = onBulkReset,
+                        onDelete = onBulkDelete,
+                        onClear = onClearSelection,
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -678,61 +1140,74 @@ private fun SpoolsTabContent(
                     )
                 }
 
-                if (backend == InventoryBackend.SPOOLMAN || materials.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                    ) {
-                        if (backend == InventoryBackend.SPOOLMAN) {
-                            item(key = "spoolman_badge") {
-                                val offline = spoolmanStatus?.connected == false
-                                StatusChip(
-                                    label = if (offline) "Spoolman · Offline" else "Spoolman",
-                                    color = if (offline) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                            }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    if (backend == InventoryBackend.SPOOLMAN) {
+                        item(key = "spoolman_badge") {
+                            val offline = spoolmanStatus?.connected == false
+                            StatusChip(
+                                label = if (offline) "Spoolman · Offline" else "Spoolman",
+                                color = if (offline) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            )
                         }
-                        if (materials.isNotEmpty()) {
-                            item(key = "mat_all") {
-                                FilterChip(
-                                    selected = selectedMaterial == null,
-                                    onClick = { onSelectMaterial(null) },
-                                    label = { Text("All (${spools.size})") },
+                    }
+                    item(key = "filter_archived") {
+                        FilterChip(
+                            selected = showArchived,
+                            onClick = onToggleArchived,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Archive,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
                                 )
-                            }
-                            items(materials, key = { "mat_$it" }) { mat ->
-                                FilterChip(
-                                    selected = selectedMaterial?.equals(mat, ignoreCase = true) == true,
-                                    onClick = {
-                                        onSelectMaterial(
-                                            if (selectedMaterial?.equals(mat, ignoreCase = true) == true) {
-                                                null
-                                            } else {
-                                                mat
-                                            },
-                                        )
-                                    },
-                                    label = { Text(mat) },
-                                )
-                            }
+                            },
+                            label = { Text("Archived") },
+                        )
+                    }
+                    if (materials.isNotEmpty()) {
+                        item(key = "mat_all") {
+                            FilterChip(
+                                selected = selectedMaterial == null,
+                                onClick = { onSelectMaterial(null) },
+                                label = { Text("All (${spools.size})") },
+                            )
+                        }
+                        items(materials, key = { "mat_$it" }) { mat ->
+                            FilterChip(
+                                selected = selectedMaterial?.equals(mat, ignoreCase = true) == true,
+                                onClick = {
+                                    onSelectMaterial(
+                                        if (selectedMaterial?.equals(mat, ignoreCase = true) == true) {
+                                            null
+                                        } else {
+                                            mat
+                                        },
+                                    )
+                                },
+                                label = { Text(mat) },
+                            )
                         }
                     }
                 }
 
                 PullToRefreshBox(
-                    isRefreshing = refreshing,
+                    isRefreshing = refreshing && !loadingArchivedSwitch,
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     when {
+                        loadingArchivedSwitch -> LoadingState(message = "Loading archived spools…")
                         spools.isEmpty() -> {
                             Box(
                                 modifier = Modifier
@@ -740,11 +1215,31 @@ private fun SpoolsTabContent(
                                     .verticalScroll(rememberScrollState()),
                             ) {
                                 EmptyState(
-                                    icon = Icons.Rounded.Inventory2,
-                                    title = "No filament spools",
-                                    subtitle = "Add a spool manually or pick one from the Open Filament Database.",
-                                    actionLabel = "Browse OFD catalog",
-                                    onAction = onOpenOfdBrowser,
+                                    icon = if (showArchived) {
+                                        Icons.Rounded.Archive
+                                    } else {
+                                        Icons.Rounded.Inventory2
+                                    },
+                                    title = if (showArchived) {
+                                        "No archived spools"
+                                    } else {
+                                        "No filament spools"
+                                    },
+                                    subtitle = if (showArchived) {
+                                        "Archived spools appear here and can be restored anytime."
+                                    } else {
+                                        "Add a spool manually or pick one from the Open Filament Database."
+                                    },
+                                    actionLabel = if (showArchived) {
+                                        "Show active spools"
+                                    } else {
+                                        "Browse OFD catalog"
+                                    },
+                                    onAction = if (showArchived) {
+                                        onToggleArchived
+                                    } else {
+                                        onOpenOfdBrowser
+                                    },
                                     modifier = Modifier.padding(top = 48.dp, bottom = 96.dp),
                                 )
                             }
@@ -787,12 +1282,149 @@ private fun SpoolsTabContent(
                                         onAssign = { onAssignSpool(spool) },
                                         onUnassign = { assignment -> onUnassignSpool(spool, assignment) },
                                         onDelete = { onDeleteSpool(spool) },
+                                        selectionMode = selectionMode,
+                                        selected = spool.id in selectedIds,
+                                        onToggleSelect = { onToggleSelectSpool(spool) },
+                                        onAdjustWeight = { onAdjustWeight(spool) },
+                                        onViewUsage = { onViewUsage(spool) },
+                                        onManageLinks = { onManageLinks(spool) },
+                                        onResetConsumed = { onResetConsumed(spool) },
+                                        onArchive = { onArchiveSpool(spool) },
+                                        onRestore = { onRestoreSpool(spool) },
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkSelectionBar(
+    busy: Boolean,
+    hasActiveSelected: Boolean,
+    hasArchivedSelected: Boolean,
+    onUpdate: () -> Unit,
+    onArchive: () -> Unit,
+    onRestore: () -> Unit,
+    onReset: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (busy) {
+                item(key = "bulk_spinner") {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+            item(key = "bulk_update") {
+                AssistChip(
+                    enabled = !busy,
+                    onClick = onUpdate,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text("Update") },
+                )
+            }
+            if (hasActiveSelected) {
+                item(key = "bulk_archive") {
+                    AssistChip(
+                        enabled = !busy,
+                        onClick = onArchive,
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Archive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text("Archive") },
+                    )
+                }
+            }
+            if (hasArchivedSelected) {
+                item(key = "bulk_restore") {
+                    AssistChip(
+                        enabled = !busy,
+                        onClick = onRestore,
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Unarchive,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text("Restore") },
+                    )
+                }
+            }
+            item(key = "bulk_reset") {
+                AssistChip(
+                    enabled = !busy,
+                    onClick = onReset,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.RestartAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text("Reset consumed") },
+                )
+            }
+            item(key = "bulk_delete") {
+                val errColor = if (busy) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.error
+                }
+                AssistChip(
+                    enabled = !busy,
+                    onClick = onDelete,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = errColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text("Delete", color = errColor) },
+                )
+            }
+            item(key = "bulk_clear") {
+                AssistChip(
+                    enabled = !busy,
+                    onClick = onClear,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text("Clear") },
+                )
             }
         }
     }
@@ -809,19 +1441,42 @@ internal fun SpoolCard(
     onAssign: () -> Unit,
     onUnassign: (SpoolAssignment) -> Unit,
     onDelete: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onAdjustWeight: () -> Unit = {},
+    onViewUsage: () -> Unit = {},
+    onManageLinks: () -> Unit = {},
+    onResetConsumed: () -> Unit = {},
+    onArchive: () -> Unit = {},
+    onRestore: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val lowStock = spool.isLowStock()
     val primaryAssignment = assignments.firstOrNull()
+    val highlighted = selectionMode && selected
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (highlighted) 1.5.dp else 1.dp,
+            color = if (highlighted) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = canEdit && !busy, onClick = onEdit),
+            .clickable(enabled = !busy && (selectionMode || canEdit)) {
+                if (selectionMode) onToggleSelect() else onEdit()
+            },
     ) {
         Row(
             modifier = Modifier
@@ -976,7 +1631,12 @@ internal fun SpoolCard(
                         .size(20.dp),
                     strokeWidth = 2.dp,
                 )
-            } else if (canEdit) {
+            } else if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelect() },
+                )
+            } else {
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
@@ -988,57 +1648,128 @@ internal fun SpoolCard(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(if (primaryAssignment != null) "Move to slot" else "Assign to slot")
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onAssign()
-                            },
-                        )
-                        if (primaryAssignment != null) {
+                        if (canEdit) {
                             DropdownMenuItem(
-                                text = { Text("Unassign") },
+                                text = { Text("Edit") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Adjust weight") },
+                                leadingIcon = { Icon(Icons.Rounded.Scale, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAdjustWeight()
+                                },
+                            )
+                            if (!spool.isArchived) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (primaryAssignment != null) {
+                                                "Move to slot"
+                                            } else {
+                                                "Assign to slot"
+                                            },
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onAssign()
+                                    },
+                                )
+                            }
+                            if (primaryAssignment != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Unassign") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.LinkOff, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onUnassign(primaryAssignment)
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Usage history") },
+                            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onViewUsage()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Presets / K-profiles / Suppliers") },
+                            leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onManageLinks()
+                            },
+                        )
+                        if (canEdit) {
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Reset consumed") },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.LinkOff, contentDescription = null)
+                                    Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                                 },
                                 onClick = {
                                     menuExpanded = false
-                                    onUnassign(primaryAssignment)
+                                    onResetConsumed()
+                                },
+                            )
+                            if (spool.isArchived) {
+                                DropdownMenuItem(
+                                    text = { Text("Restore") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Unarchive, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRestore()
+                                    },
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Archive") },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Archive, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onArchive()
+                                    },
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
                                 },
                             )
                         }
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = {
-                                Text("Delete", color = MaterialTheme.colorScheme.error)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                        )
                     }
                 }
-            } else {
-                Spacer(modifier = Modifier.width(8.dp))
             }
         }
     }
@@ -1169,12 +1900,16 @@ private fun PresetsTabContent(
     }
 }
 
-private data class SlotChoice(
+internal data class SlotChoice(
     val amsId: Int,
     val trayId: Int,
     val label: String,
     val occupiedColor: String? = null,
     val occupiedMaterial: String? = null,
+    val occupiedType: String? = null,
+    val occupiedBrand: String? = null,
+    val remainPct: Int? = null,
+    val hasRfid: Boolean = false,
 )
 
 @Composable
@@ -1453,7 +2188,14 @@ private fun AssignSpoolDialog(
     )
 }
 
-private fun buildAmsSlotChoices(status: PrinterStatus?): List<SlotChoice> {
+internal fun hasValidRfidTag(tagUid: String?, trayUuid: String?): Boolean {
+    val uid = normalizeTagUid(tagUid)
+    if (uid.isNotEmpty() && uid.any { it != '0' }) return true
+    val uuid = normalizeTrayUuid(trayUuid)
+    return uuid.isNotEmpty() && uuid.any { it != '0' }
+}
+
+internal fun buildAmsSlotChoices(status: PrinterStatus?): List<SlotChoice> {
     if (status == null || status.ams.isEmpty()) return emptyList()
     val out = ArrayList<SlotChoice>()
     status.ams.forEachIndexed { uIndex, unit ->
@@ -1483,6 +2225,10 @@ private fun buildAmsSlotChoices(status: PrinterStatus?): List<SlotChoice> {
                         label = label,
                         occupiedColor = tray.trayColor,
                         occupiedMaterial = tray.materialLabel,
+                        occupiedType = tray.trayType,
+                        occupiedBrand = tray.traySubBrands,
+                        remainPct = tray.remain,
+                        hasRfid = hasValidRfidTag(tray.tagUid, tray.trayUuid),
                     ),
                 )
             }
@@ -1491,26 +2237,51 @@ private fun buildAmsSlotChoices(status: PrinterStatus?): List<SlotChoice> {
     return out
 }
 
-private fun buildExternalSlotChoices(model: String?, nozzleCount: Int?): List<SlotChoice> {
-    val rackType = rackAmsOfModel(model)
-    if (rackType != null) {
-        val count = rackSlotCount(rackType).coerceAtLeast(1)
-        return (1..count).map { n ->
-            val global = 256 - n
-            SlotChoice(
-                amsId = EXTERNAL_HOLDER_UNIT,
-                trayId = externalSlotIndex(global),
-                label = rackExternalLabel(global),
+internal fun buildExternalSlotChoices(
+    model: String?,
+    nozzleCount: Int?,
+    status: PrinterStatus? = null,
+): List<SlotChoice> {
+    val base = run {
+        val rackType = rackAmsOfModel(model)
+        if (rackType != null) {
+            val count = rackSlotCount(rackType).coerceAtLeast(1)
+            (1..count).map { n ->
+                val global = 256 - n
+                SlotChoice(
+                    amsId = EXTERNAL_HOLDER_UNIT,
+                    trayId = externalSlotIndex(global),
+                    label = rackExternalLabel(global),
+                )
+            }
+        } else if (hasDualNozzle(model) || (nozzleCount ?: 1) >= 2) {
+            listOf(
+                SlotChoice(EXTERNAL_HOLDER_UNIT, 0, "Ext-L"),
+                SlotChoice(EXTERNAL_HOLDER_UNIT, 1, "Ext-R"),
+            )
+        } else {
+            listOf(SlotChoice(EXTERNAL_HOLDER_UNIT, 0, "External spool"))
+        }
+    }
+    val vtTrays = status?.vtTray.orEmpty()
+    if (vtTrays.isEmpty()) return base
+    return base.map { choice ->
+        val globalId = externalTrayId(choice.trayId)
+        val matched = vtTrays.firstOrNull { it.id == globalId || it.id == choice.trayId }
+            ?: if (vtTrays.size == 1 && base.size == 1) vtTrays.first() else null
+        if (matched == null) {
+            choice
+        } else {
+            choice.copy(
+                occupiedColor = matched.trayColor,
+                occupiedMaterial = matched.materialLabel,
+                occupiedType = matched.trayType,
+                occupiedBrand = matched.traySubBrands,
+                remainPct = matched.remain,
+                hasRfid = hasValidRfidTag(matched.tagUid, matched.trayUuid),
             )
         }
     }
-    if (hasDualNozzle(model) || (nozzleCount ?: 1) >= 2) {
-        return listOf(
-            SlotChoice(EXTERNAL_HOLDER_UNIT, 0, "Ext-L"),
-            SlotChoice(EXTERNAL_HOLDER_UNIT, 1, "Ext-R"),
-        )
-    }
-    return listOf(SlotChoice(EXTERNAL_HOLDER_UNIT, 0, "External spool"))
 }
 
 internal fun spoolDisplayTitle(spool: FilamentSpool): String =

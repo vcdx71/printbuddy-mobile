@@ -27,28 +27,40 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -79,6 +91,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,11 +104,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.AmsTray
@@ -104,10 +121,14 @@ import tech.printbuddy.mobile.phone.data.model.AmsUnit
 import tech.printbuddy.mobile.phone.data.model.BedJogSupport
 import tech.printbuddy.mobile.phone.data.model.EXTERNAL_TRAY_ID_BASE
 import tech.printbuddy.mobile.phone.data.model.FilamentMapping
+import tech.printbuddy.mobile.phone.data.model.FirmwareUpdateInfo
 import tech.printbuddy.mobile.phone.data.model.HmsActions
 import tech.printbuddy.mobile.phone.data.model.HmsCatalog
 import tech.printbuddy.mobile.phone.data.model.HmsError
+import tech.printbuddy.mobile.phone.data.model.LocationHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.Printer
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSelectState
+import tech.printbuddy.mobile.phone.data.model.PrinterHaSensorReading
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.model.ServerFlavor
 import tech.printbuddy.mobile.phone.data.model.SmartPlugReading
@@ -115,10 +136,12 @@ import tech.printbuddy.mobile.phone.data.model.formatSlotLabel
 import tech.printbuddy.mobile.phone.data.model.hmsLabel
 import tech.printbuddy.mobile.phone.data.model.isRackPrinterModel
 import tech.printbuddy.mobile.phone.data.model.unitAmsType
+import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
 import tech.printbuddy.mobile.phone.data.repo.PrintersRepository
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
+import tech.printbuddy.mobile.phone.data.store.Permissions
 import tech.printbuddy.mobile.phone.ui.common.AmsTrayPill
 import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
 import tech.printbuddy.mobile.phone.ui.common.ErrorState
@@ -136,6 +159,13 @@ private val SPEED_MODES: List<Pair<Int, String>> = listOf(
 )
 
 private val JOG_STEPS_MM: List<Double> = listOf(0.1, 1.0, 10.0)
+
+private data class AmsSlotTarget(
+    val amsId: Int,
+    val trayId: Int,
+    val isHt: Boolean,
+    val amsType: Int?,
+)
 
 private data class TempEditTarget(
     val title: String,
@@ -173,6 +203,7 @@ fun PrinterDetailScreen(
     onBack: () -> Unit,
     onOpenCamera: (Int, String) -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenPrinterFiles: ((Int, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val authMode = session.profile.authMode
@@ -181,7 +212,17 @@ fun PrinterDetailScreen(
     val canControl = canControlPrinter(currentUser, authMode)
     val canClear = canClearPlate(currentUser, authMode)
     val canCamera = canViewCamera(currentUser, authMode)
+    val canPlateDetection = hasPermission(currentUser, authMode, Permissions.CAMERA_VIEW)
+    val canRfid = hasPermission(currentUser, authMode, Permissions.PRINTERS_AMS_RFID)
+    val canFiles = hasPermission(currentUser, authMode, Permissions.PRINTERS_FILES)
+    val canReadFirmware = hasPermission(currentUser, authMode, Permissions.FIRMWARE_READ)
+    val canReadHa = hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_READ)
+    val canControlHa = hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_CONTROL)
+    val canManageHa = hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_CREATE) ||
+        hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_UPDATE) ||
+        hasPermission(currentUser, authMode, Permissions.SMART_PLUGS_DELETE)
     val is24Hour = rememberIs24Hour()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val wsStatuses by session.ws.statuses.collectAsState()
     val liveStatus = wsStatuses[printerId]
@@ -206,6 +247,40 @@ fun PrinterDetailScreen(
     }
     var tempDialog by remember(session.api, printerId) { mutableStateOf<TempEditTarget?>(null) }
     var jogStepMm by remember(session.api, printerId) { mutableDoubleStateOf(1.0) }
+    var overflowExpanded by remember(session.api, printerId) { mutableStateOf(false) }
+
+    var firmwareUpdate by remember(session.api, printerId) { mutableStateOf<FirmwareUpdateInfo?>(null) }
+    var showFirmwareDialog by remember(session.api, printerId) { mutableStateOf(false) }
+    var firmwareRefreshNonce by remember(session.api, printerId) { mutableIntStateOf(0) }
+
+    var haSensors by remember(session.api, printerId) {
+        mutableStateOf<List<PrinterHaSensorReading>>(emptyList())
+    }
+    var locationHaSensors by remember(session.api, printerId) {
+        mutableStateOf<List<LocationHaSensorReading>>(emptyList())
+    }
+    var haSelects by remember(session.api, printerId) {
+        mutableStateOf<List<PrinterHaSelectState>>(emptyList())
+    }
+    var pendingHaSelectIds by remember(session.api, printerId) { mutableStateOf<Set<Int>>(emptySet()) }
+    var haSensorsUnsupported by remember(session.api, printerId, canReadHa) { mutableStateOf(false) }
+    var haSelectsUnsupported by remember(session.api, printerId, canReadHa) { mutableStateOf(false) }
+    var haRefreshNonce by remember(session.api, printerId) { mutableIntStateOf(0) }
+    var resolvedLocationId by remember(session.api, printer?.location) { mutableStateOf<Int?>(null) }
+    var locationResolved by remember(session.api, printer?.location) { mutableStateOf(false) }
+
+    var showSkipObjects by remember(session.api, printerId) { mutableStateOf(false) }
+    var showAmsDrying by remember(session.api, printerId) { mutableStateOf(false) }
+    var showMotionDialog by remember(session.api, printerId) { mutableStateOf(false) }
+    var showKProfiles by remember(session.api, printerId) { mutableStateOf(false) }
+    var showHistory by remember(session.api, printerId) { mutableStateOf(false) }
+    var showPlateDetection by remember(session.api, printerId) { mutableStateOf(false) }
+    var showManageHa by remember(session.api, printerId) { mutableStateOf(false) }
+    var activeSlotTarget by remember(session.api, printerId) { mutableStateOf<AmsSlotTarget?>(null) }
+
+    val currentPendingHaSelectIds by rememberUpdatedState(pendingHaSelectIds)
+    val activeApi by rememberUpdatedState(session.api)
+    val activePrinterId by rememberUpdatedState(printerId)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -240,6 +315,9 @@ fun PrinterDetailScreen(
             if (isRefresh && loadedStatus?.connected == true) {
                 runCatchingNonCancel { session.printers.refreshStatus(printerId) }
             }
+            if (isRefresh && canReadFirmware) {
+                firmwareRefreshNonce++
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -257,6 +335,121 @@ fun PrinterDetailScreen(
 
     LaunchedEffect(session.api, printerId, serverFlavor) {
         loadDetail(isRefresh = false)
+    }
+
+    LaunchedEffect(session.api, printerId, canReadFirmware, firmwareRefreshNonce) {
+        if (!canReadFirmware || printerId <= 0) {
+            firmwareUpdate = null
+            return@LaunchedEffect
+        }
+        try {
+            firmwareUpdate = session.integrations.getPrinterFirmwareUpdate(printerId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.isIntegrationUnsupported() || e.isForbidden) firmwareUpdate = null
+        } catch (_: Throwable) {
+            // Keep existing firmware badge state on transient errors.
+        }
+    }
+
+    LaunchedEffect(lifecycleOwner, session.api, printerId, canReadHa, haRefreshNonce) {
+        if (!canReadHa || printerId <= 0) {
+            haSensors = emptyList()
+            haSelects = emptyList()
+            return@LaunchedEffect
+        }
+        if (haSensorsUnsupported && haSelectsUnsupported) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!haSensorsUnsupported) {
+                    try {
+                        haSensors = session.integrations.getPrinterHaSensorReadings(printerId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        if (e.isIntegrationUnsupported() || e.isForbidden) {
+                            haSensorsUnsupported = true
+                            haSensors = emptyList()
+                        }
+                    } catch (_: Throwable) {
+                        // Keep previously loaded sensor readings on transient errors.
+                    }
+                }
+                if (!haSelectsUnsupported) {
+                    try {
+                        val fetched = session.extras.getHaSelectStates(printerId)
+                        haSelects = mergeHaSelectStates(haSelects, fetched, currentPendingHaSelectIds)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        if (e.isIntegrationUnsupported() || e.isForbidden) {
+                            haSelectsUnsupported = true
+                            haSelects = emptyList()
+                        }
+                    } catch (_: Throwable) {
+                        // Keep previously loaded selects on transient errors.
+                    }
+                }
+                if (haSensorsUnsupported && haSelectsUnsupported) return@repeatOnLifecycle
+                delay(HA_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    LaunchedEffect(session.api, printer?.location, canReadHa, haRefreshNonce) {
+        val locName = printer?.location?.trim()?.takeIf { it.isNotEmpty() }
+        if (!canReadHa || locName == null) {
+            locationHaSensors = emptyList()
+            return@LaunchedEffect
+        }
+        try {
+            var locId = resolvedLocationId
+            if (!locationResolved) {
+                val locations = session.integrations.listPrinterLocations()
+                val match = locations.firstOrNull { it.name == locName && it.id != null }
+                    ?: locations.firstOrNull { it.name.equals(locName, ignoreCase = true) && it.id != null }
+                locId = match?.id
+                resolvedLocationId = locId
+                locationResolved = true
+            }
+            locationHaSensors = if (locId != null) {
+                session.integrations.getLocationHaSensorReadings(locId)
+            } else {
+                emptyList()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.isIntegrationUnsupported() || e.isForbidden) locationHaSensors = emptyList()
+        } catch (_: Throwable) {
+            // Keep existing location readings on transient errors.
+        }
+    }
+
+    fun chooseHaSelectOption(item: PrinterHaSelectState, option: String) {
+        if (!canControlHa || option == item.activeOption || item.id in pendingHaSelectIds) return
+        val reqApi = session.api
+        val reqPrinterId = printerId
+        pendingHaSelectIds = pendingHaSelectIds + item.id
+        scope.launch {
+            try {
+                val updated = session.extras.chooseHaSelectOption(item.id, option)
+                if (activeApi !== reqApi || activePrinterId != reqPrinterId) return@launch
+                haSelects = haSelects.map { if (it.id == updated.id) updated else it }
+                snackbarHostState.showSnackbar("${updated.name}: ${updated.state ?: option}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (activeApi === reqApi && activePrinterId == reqPrinterId) {
+                    snackbarHostState.showSnackbar(apiErrorMessage(e, "Could not update ${item.name}"))
+                }
+            } finally {
+                if (activeApi === reqApi && activePrinterId == reqPrinterId) {
+                    pendingHaSelectIds = pendingHaSelectIds - item.id
+                }
+            }
+        }
     }
 
     fun runAction(key: String, successMessage: String? = null, block: suspend () -> Unit) {
@@ -305,6 +498,41 @@ fun PrinterDetailScreen(
         canCamera &&
         traits.hasCamera(liveStatus?.connected) &&
         (isOnline || currentPrinter.hasExternalCamera)
+    val canSkipObjectsAction = currentPrinter != null &&
+        traits != null &&
+        canControl &&
+        traits.canSkipObjects &&
+        liveStatus?.isJobActive == true
+    val canAmsDryingAction = currentPrinter != null &&
+        traits != null &&
+        traits.isBambu &&
+        (liveStatus?.ams.orEmpty().isNotEmpty() || liveStatus?.supportsDrying == true)
+    val canMotionDialogAction = currentPrinter != null &&
+        traits != null &&
+        canControl &&
+        isOnline &&
+        (
+            traits.canSendGcode ||
+                traits.dualNozzle ||
+                (currentPrinter.nozzleCount ?: 0) >= 2 ||
+                traits.hasAirduct ||
+                liveStatus?.airductMode != null
+            )
+    val canKProfilesAction = currentPrinter != null &&
+        traits != null &&
+        traits.isBambu &&
+        isOnline
+    val canPlateDetectionAction = currentPrinter != null &&
+        traits != null &&
+        canPlateDetection &&
+        traits.hasCamera(liveStatus?.connected) &&
+        (isOnline || currentPrinter.hasExternalCamera)
+    val canPrinterFilesAction = currentPrinter != null &&
+        traits != null &&
+        onOpenPrinterFiles != null &&
+        canFiles &&
+        traits.canBrowseFiles
+    val canManageHaAction = currentPrinter != null && (canReadHa || canManageHa)
 
     Scaffold(
         modifier = modifier,
@@ -379,6 +607,99 @@ fun PrinterDetailScreen(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refresh printer",
                         )
+                    }
+                    if (currentPrinter != null) {
+                        Box {
+                            IconButton(onClick = { overflowExpanded = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "More tools",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = overflowExpanded,
+                                onDismissRequest = { overflowExpanded = false },
+                            ) {
+                                if (canSkipObjectsAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("Skip objects") },
+                                        leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showSkipObjects = true
+                                        },
+                                    )
+                                }
+                                if (canAmsDryingAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("AMS drying") },
+                                        leadingIcon = { Icon(Icons.Rounded.Thermostat, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showAmsDrying = true
+                                        },
+                                    )
+                                }
+                                if (canMotionDialogAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("Motion & extruder") },
+                                        leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showMotionDialog = true
+                                        },
+                                    )
+                                }
+                                if (canKProfilesAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("K-profiles") },
+                                        leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showKProfiles = true
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("History") },
+                                    leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
+                                    onClick = {
+                                        overflowExpanded = false
+                                        showHistory = true
+                                    },
+                                )
+                                if (canPlateDetectionAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("Plate detection") },
+                                        leadingIcon = { Icon(Icons.Rounded.CropFree, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showPlateDetection = true
+                                        },
+                                    )
+                                }
+                                if (canPrinterFilesAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("Printer files") },
+                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            onOpenPrinterFiles?.invoke(currentPrinter.id, currentPrinter.name)
+                                        },
+                                    )
+                                }
+                                if (canManageHaAction) {
+                                    DropdownMenuItem(
+                                        text = { Text("Home Assistant") },
+                                        leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            showManageHa = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )
@@ -511,6 +832,7 @@ fun PrinterDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "header") {
+                            val fw = firmwareUpdate
                             DetailHeaderCard(
                                 printer = currentPrinter,
                                 status = liveStatus,
@@ -532,7 +854,94 @@ fun PrinterDetailScreen(
                                     }
                                 },
                                 onOpenQueue = onOpenQueue,
+                                firmwareUpdate = fw,
+                                onOpenFirmwareUpdate = if (fw != null) {
+                                    { showFirmwareDialog = true }
+                                } else {
+                                    null
+                                },
                             )
+                        }
+
+                        item(key = "tools") {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (canSkipObjectsAction) {
+                                    AssistChip(
+                                        onClick = { showSkipObjects = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Checklist, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("Skip objects") },
+                                    )
+                                }
+                                if (canAmsDryingAction) {
+                                    AssistChip(
+                                        onClick = { showAmsDrying = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Thermostat, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("AMS drying") },
+                                    )
+                                }
+                                if (canMotionDialogAction) {
+                                    AssistChip(
+                                        onClick = { showMotionDialog = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("Motion & extruder") },
+                                    )
+                                }
+                                if (canKProfilesAction) {
+                                    AssistChip(
+                                        onClick = { showKProfiles = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Speed, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("K-profiles") },
+                                    )
+                                }
+                                AssistChip(
+                                    onClick = { showHistory = true },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.BarChart, null, Modifier.size(16.dp))
+                                    },
+                                    label = { Text("History") },
+                                )
+                                if (canPlateDetectionAction) {
+                                    AssistChip(
+                                        onClick = { showPlateDetection = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.CropFree, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("Plate detection") },
+                                    )
+                                }
+                                if (canPrinterFilesAction) {
+                                    AssistChip(
+                                        onClick = {
+                                            onOpenPrinterFiles?.invoke(currentPrinter.id, currentPrinter.name)
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("Files") },
+                                    )
+                                }
+                                if (canManageHaAction) {
+                                    AssistChip(
+                                        onClick = { showManageHa = true },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Tune, null, Modifier.size(16.dp))
+                                        },
+                                        label = { Text("Home Assistant") },
+                                    )
+                                }
+                            }
                         }
 
                         if (traits.hasHms && isOnline && visibleHms.isNotEmpty()) {
@@ -808,7 +1217,18 @@ fun PrinterDetailScreen(
                                     else -> "Bed down"
                                 }
 
-                                DetailSectionCard(title = "Motion & bed jog") {
+                                DetailSectionCard(
+                                    title = "Motion & bed jog",
+                                    trailing = if (canMotionDialogAction) {
+                                        {
+                                            TextButton(onClick = { showMotionDialog = true }) {
+                                                Text("XY / Extruder")
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                ) {
                                     val pos = liveStatus.position
                                     if (pos != null) {
                                         Text(
@@ -939,12 +1359,26 @@ fun PrinterDetailScreen(
                             item(key = "ams") {
                                 val isRack = isRackPrinterModel(modelText)
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SectionHeader(title = "AMS & external spool")
+                                    SectionHeader(
+                                        title = "AMS & external spool",
+                                        trailing = if (canAmsDryingAction) {
+                                            {
+                                                TextButton(onClick = { showAmsDrying = true }) {
+                                                    Text("Drying")
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
                                     liveStatus.ams.forEachIndexed { index, unit ->
                                         AmsUnitCard(
                                             unit = unit,
                                             position = index,
                                             status = liveStatus,
+                                            onTrayClick = { amsId, trayId, isHt, amsType, _ ->
+                                                activeSlotTarget = AmsSlotTarget(amsId, trayId, isHt, amsType)
+                                            },
                                         )
                                     }
                                     if (liveStatus.vtTray.isNotEmpty()) {
@@ -952,6 +1386,43 @@ fun PrinterDetailScreen(
                                             trays = liveStatus.vtTray,
                                             status = liveStatus,
                                             isRack = isRack,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val showHaSection = canReadHa &&
+                            (haSensors.isNotEmpty() || locationHaSensors.isNotEmpty() || haSelects.isNotEmpty())
+                        if (showHaSection) {
+                            item(key = "home_assistant") {
+                                DetailSectionCard(
+                                    title = "Home Assistant",
+                                    trailing = if (canManageHaAction) {
+                                        {
+                                            TextButton(onClick = { showManageHa = true }) {
+                                                Text("Manage")
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                ) {
+                                    if (haSensors.isNotEmpty()) {
+                                        HaSensorChipsRow(readings = haSensors)
+                                    }
+                                    if (locationHaSensors.isNotEmpty()) {
+                                        LocationHaSensorChipsRow(
+                                            readings = locationHaSensors,
+                                            locationName = currentPrinter.location,
+                                        )
+                                    }
+                                    if (haSelects.isNotEmpty()) {
+                                        HaSelectChipsRow(
+                                            selects = haSelects,
+                                            pendingIds = pendingHaSelectIds,
+                                            canControl = canControlHa,
+                                            onSelectOption = ::chooseHaSelectOption,
                                         )
                                     }
                                 }
@@ -1076,6 +1547,118 @@ fun PrinterDetailScreen(
         )
     }
 
+    val activeFirmware = firmwareUpdate
+    if (showFirmwareDialog && activeFirmware != null) {
+        FirmwareUpdateDialog(
+            info = activeFirmware,
+            onDismiss = { showFirmwareDialog = false },
+        )
+    }
+
+    if (showSkipObjects && currentPrinter != null) {
+        SkipObjectsDialog(
+            session = session,
+            printerId = printerId,
+            onDismiss = { showSkipObjects = false },
+            onSkipped = { count ->
+                showSkipObjects = false
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (count == 1) "Skipped 1 object" else "Skipped $count objects",
+                    )
+                }
+            },
+        )
+    }
+
+    if (showAmsDrying && currentPrinter != null) {
+        AmsDryingDialog(
+            session = session,
+            printerId = printerId,
+            status = liveStatus,
+            canControl = canControl,
+            onDismiss = { showAmsDrying = false },
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
+    val slotTarget = activeSlotTarget
+    if (slotTarget != null && currentPrinter != null) {
+        val currentTray = liveStatus?.ams
+            ?.withIndex()
+            ?.firstOrNull { (it.value.id ?: it.index) == slotTarget.amsId }
+            ?.let { (_, unit) ->
+                resolveAmsTrays(unit).firstOrNull { it.first == slotTarget.trayId }?.second
+            }
+        AmsSlotActionDialog(
+            session = session,
+            printerId = printerId,
+            amsId = slotTarget.amsId,
+            trayId = slotTarget.trayId,
+            canControl = canControl,
+            canRfid = canRfid,
+            onDismiss = { activeSlotTarget = null },
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            status = liveStatus,
+            isHt = slotTarget.isHt,
+            amsType = slotTarget.amsType,
+            tray = currentTray,
+            canUpdatePreset = canEdit,
+        )
+    }
+
+    if (showKProfiles && currentPrinter != null) {
+        KProfilesDialog(
+            session = session,
+            printerId = printerId,
+            status = liveStatus,
+            onDismiss = { showKProfiles = false },
+        )
+    }
+
+    if (showMotionDialog && currentPrinter != null) {
+        MotionAndAirductDialog(
+            session = session,
+            printer = currentPrinter,
+            status = liveStatus,
+            canControl = canControl,
+            onDismiss = { showMotionDialog = false },
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
+    if (showHistory && currentPrinter != null) {
+        PrinterHistoryDialog(
+            session = session,
+            printerId = printerId,
+            status = liveStatus,
+            onDismiss = { showHistory = false },
+        )
+    }
+
+    if (showPlateDetection && currentPrinter != null) {
+        PlateDetectionDialog(
+            session = session,
+            printer = currentPrinter,
+            currentUser = currentUser,
+            onDismiss = { showPlateDetection = false },
+        )
+    }
+
+    if (showManageHa && currentPrinter != null) {
+        ManageHomeAssistantDialog(
+            session = session,
+            printer = currentPrinter,
+            currentUser = currentUser,
+            onChanged = {
+                haSensorsUnsupported = false
+                haSelectsUnsupported = false
+                haRefreshNonce++
+            },
+            onDismiss = { showManageHa = false },
+        )
+    }
+
     if (showEditSheet && currentPrinter != null) {
         EditPrinterSheet(
             session = session,
@@ -1111,6 +1694,8 @@ internal fun DetailHeaderCard(
     clearingPlate: Boolean,
     onClearPlate: () -> Unit,
     onOpenQueue: () -> Unit,
+    firmwareUpdate: FirmwareUpdateInfo? = null,
+    onOpenFirmwareUpdate: (() -> Unit)? = null,
 ) {
     val isPreview = LocalInspectionMode.current
     val context = LocalContext.current
@@ -1195,6 +1780,12 @@ internal fun DetailHeaderCard(
                         }
                         if (!printer.active) {
                             CompactTag(label = "Inactive")
+                        }
+                        if (firmwareUpdate?.updateAvailable == true && onOpenFirmwareUpdate != null) {
+                            FirmwareUpdateBadge(
+                                info = firmwareUpdate,
+                                onClick = onOpenFirmwareUpdate,
+                            )
                         }
                     }
                 }
@@ -1353,6 +1944,7 @@ internal fun DetailHeaderCard(
 @Composable
 internal fun DetailSectionCard(
     title: String,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Card(
@@ -1367,7 +1959,7 @@ internal fun DetailSectionCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionHeader(title = title)
+            SectionHeader(title = title, trailing = trailing)
             content()
         }
     }
@@ -1576,6 +2168,7 @@ internal fun AmsUnitCard(
     unit: AmsUnit,
     position: Int,
     status: PrinterStatus,
+    onTrayClick: ((amsId: Int, trayId: Int, isHt: Boolean, amsType: Int?, tray: AmsTray) -> Unit)? = null,
 ) {
     val amsId = unit.id ?: position
     val isHt = unit.isAmsHt == true ||
@@ -1655,15 +2248,26 @@ internal fun AmsUnitCard(
                 for ((trayId, tray) in resolveAmsTrays(unit)) {
                     val globalId = FilamentMapping.globalTrayId(amsId, trayId, unit.amsType, isHt)
                     val active = isTrayActive(status, globalId, tray)
-                    val pillModifier = if (active) {
-                        Modifier.border(
-                            width = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(10.dp),
+                    val pillModifier = Modifier
+                        .then(
+                            if (active) {
+                                Modifier.border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                            } else {
+                                Modifier
+                            },
                         )
-                    } else {
-                        Modifier
-                    }
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onTrayClick != null) {
+                                Modifier.clickable { onTrayClick(amsId, trayId, isHt, unit.amsType, tray) }
+                            } else {
+                                Modifier
+                            },
+                        )
                     AmsTrayPill(
                         label = formatSlotLabel(amsId, trayId, isHt, unit.amsType),
                         colorHex = if (tray.isEmpty) null else tray.trayColor,

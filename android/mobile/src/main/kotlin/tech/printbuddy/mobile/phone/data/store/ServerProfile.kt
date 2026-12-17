@@ -335,14 +335,48 @@ object Permissions {
     const val SMART_PLUGS_CONTROL = "smart_plugs:control"
     const val MAKERWORLD_VIEW = "makerworld:view"
     const val MAKERWORLD_IMPORT = "makerworld:import"
+    const val FIRMWARE_READ = "firmware:read"
+    const val FIRMWARE_UPDATE = "firmware:update"
+    const val NOTIFICATIONS_READ = "notifications:read"
+    const val NOTIFICATIONS_CREATE = "notifications:create"
+    const val NOTIFICATIONS_UPDATE = "notifications:update"
+    const val NOTIFICATIONS_DELETE = "notifications:delete"
+    const val NOTIFICATIONS_USER_EMAIL = "notifications:user_email"
+    const val MAINTENANCE_READ = "maintenance:read"
+    const val MAINTENANCE_CREATE = "maintenance:create"
+    const val MAINTENANCE_UPDATE = "maintenance:update"
+    const val MAINTENANCE_DELETE = "maintenance:delete"
+    const val ARCHIVES_PURGE = "archives:purge"
+    const val LIBRARY_PURGE = "library:purge"
+    const val KPROFILES_CREATE = "kprofiles:create"
+    const val KPROFILES_UPDATE = "kprofiles:update"
+    const val KPROFILES_DELETE = "kprofiles:delete"
+    const val PROJECTS_CREATE = "projects:create"
+    const val PROJECTS_DELETE = "projects:delete"
+    const val FILAMENTS_CREATE = "filaments:create"
+    const val FILAMENTS_DELETE = "filaments:delete"
+    const val PRINTERS_DELETE = "printers:delete"
 
     private val API_KEY_DENIED = setOf(
         SETTINGS_UPDATE,
         PRINTERS_UPDATE,
+        PRINTERS_DELETE,
+        FILAMENTS_CREATE,
         FILAMENTS_UPDATE,
+        FILAMENTS_DELETE,
         SMART_PLUGS_CREATE,
         SMART_PLUGS_UPDATE,
         SMART_PLUGS_DELETE,
+        FIRMWARE_UPDATE,
+        NOTIFICATIONS_CREATE,
+        NOTIFICATIONS_UPDATE,
+        NOTIFICATIONS_DELETE,
+        NOTIFICATIONS_USER_EMAIL,
+        ARCHIVES_PURGE,
+        LIBRARY_PURGE,
+        KPROFILES_CREATE,
+        KPROFILES_UPDATE,
+        KPROFILES_DELETE,
     )
 
     fun isDeniedForApiKey(permission: String): Boolean {
