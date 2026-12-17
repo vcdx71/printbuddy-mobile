@@ -2,15 +2,6 @@ name: Change
 description: Something works, but not the way it should
 labels: ["change"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        **The app can file this for you.** Printers → ☰ menu → *Report a bug or an idea* → *Change*
-        sends the same request without a GitHub account, and fills in the versions below by itself.
-        Use this form when that route is not available to you.
-
-        No log belongs with a request like this either way — no amount of evidence about what the
-        app does now settles what it ought to do.
   - type: textarea
     id: request
     attributes:
@@ -32,13 +23,13 @@ body:
     id: app-version
     attributes:
       label: App version
-      placeholder: "0.12.1+1201000"
+      placeholder: "2026.12.7"
     validations:
       required: true
   - type: input
     id: server-version
     attributes:
-      label: bambuddy server version
-      description: So we can tell an idea from something a newer server already does.
+      label: Printbuddy server version
+      description: Helps distinguish an app change from a newer server version.
     validations:
       required: false

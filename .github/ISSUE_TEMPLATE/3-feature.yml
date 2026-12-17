@@ -2,14 +2,6 @@ name: Feature
 description: Something the app cannot do yet
 labels: ["feature"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        **The app can file this for you.** Printers → ☰ menu → *Report a bug or an idea* → *Feature*
-        sends the same request without a GitHub account, and fills in the versions below by itself.
-        Use this form when that route is not available to you.
-
-        No log belongs with a request like this either way — it is answered by reading it.
   - type: textarea
     id: request
     attributes:
@@ -20,18 +12,17 @@ body:
   - type: textarea
     id: server-support
     attributes:
-      label: Does the bambuddy server support it?
+      label: Does the Printbuddy server support it?
       description: >
         This is a client for your own server — if its API cannot do it, the app cannot either.
-        A link to the endpoint, the wiki page or the server feature helps; leave it empty if you
-        do not know.
+        A link to the endpoint, PR, or issue helps; leave it empty if you do not know.
     validations:
       required: false
   - type: dropdown
     id: app
     attributes:
       label: Where should it live?
-      description: The watch app is a deliberately smaller thing than the phone app.
+      description: The watch app is focused on quick monitoring and controls.
       options:
         - Phone (Android)
         - Watch (Wear OS)
@@ -42,6 +33,6 @@ body:
     id: app-version
     attributes:
       label: App version
-      placeholder: "0.12.1+1201000"
+      placeholder: "2026.12.7"
     validations:
       required: true
