@@ -1,0 +1,2 @@
+• Fix a release-build crash when tapping "Scan pairing QR code" caused by R8 stripping ML Kit's ComponentRegistrar constructors.
+• Guard Play Services QR scanner initialization against uncaught errors and add an automated DEX verification check to CI.
