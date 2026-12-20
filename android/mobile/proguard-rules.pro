@@ -22,3 +22,10 @@
 -keepclassmembers class tech.printbuddy.mobile.phone.ui.webimport.** {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# play-services-code-scanner pulls firebase-components:16.1.0, whose consumer
+# rule omits `{ <init>(); }` and causes R8 full mode to strip the no-arg
+# constructors of ML Kit's ComponentRegistrar implementations, crashing on scan.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}

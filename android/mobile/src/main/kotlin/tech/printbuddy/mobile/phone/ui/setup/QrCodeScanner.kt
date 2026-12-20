@@ -25,12 +25,12 @@ sealed interface QrScanOutcome {
  */
 object QrCodeScanner {
     suspend fun scanQrCode(context: Context): QrScanOutcome {
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .enableAutoZoom()
-            .build()
-        val scanner = GmsBarcodeScanning.getClient(context, options)
         return try {
+            val options = GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build()
+            val scanner = GmsBarcodeScanning.getClient(context, options)
             val barcode = scanner.startScan().await()
             val raw = barcode.rawValue?.trim()
             if (raw.isNullOrEmpty()) {

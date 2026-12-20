@@ -29,6 +29,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -97,6 +98,11 @@ WEAR_FORBIDDEN_PERMISSIONS = [
 
 WEAR_CAPABILITY = "printbuddy_phone_app"
 
+MOBILE_REQUIRED_DEX_INIT_CLASSES = [
+    "Lcom/google/mlkit/common/internal/CommonComponentRegistrar;",
+    "Lcom/google/mlkit/vision/common/internal/VisionCommonRegistrar;",
+]
+
 
 class Failure(Exception):
     """One assertion that did not hold, worded for the console."""
@@ -139,6 +145,58 @@ def run_aapt2(*args: str) -> str:
     if out.returncode != 0:
         raise Failure(f"aapt2 {' '.join(args)} failed:\n{out.stderr.strip()}")
     return out.stdout
+
+
+def dexdump() -> str:
+    direct = shutil.which("dexdump")
+    if direct:
+        return direct
+    aapt = Path(aapt2())
+    sibling = aapt.parent / "dexdump"
+    if sibling.is_file():
+        return str(sibling)
+    raise Failure("dexdump not found alongside aapt2")
+
+
+def assert_dex_no_arg_constructors(apk: Path, descriptors: list[str]) -> None:
+    """Verify reflective ML Kit ComponentRegistrars retained <init>()V under R8."""
+    remaining = set(descriptors)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with zipfile.ZipFile(apk) as z:
+            dex_names = [n for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)]
+            for name in dex_names:
+                if not remaining:
+                    break
+                raw_dex = z.read(name)
+                candidates = [d for d in remaining if d.encode("ascii") in raw_dex]
+                if not candidates:
+                    continue
+                dex_path = Path(tmpdir) / name
+                dex_path.write_bytes(raw_dex)
+                out = subprocess.run(
+                    [dexdump(), str(dex_path)],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                if out.returncode != 0:
+                    raise Failure(f"dexdump failed on {name}:\n{out.stderr.strip()}")
+                text = out.stdout
+                for desc in candidates:
+                    marker = f"Class descriptor  : '{desc}'"
+                    idx = text.find(marker)
+                    if idx < 0:
+                        continue
+                    next_class = text.find("Class descriptor  : '", idx + len(marker))
+                    section = text[idx:] if next_class < 0 else text[idx:next_class]
+                    if re.search(r"name\s*:\s*'<init>'\s*\n\s*type\s*:\s*'\(\)V'", section):
+                        remaining.remove(desc)
+        if remaining:
+            raise Failure(
+                "mobile DEX lost reflective <init>()V constructor under R8 (check proguard-rules.pro):\n  "
+                + "\n  ".join(sorted(remaining))
+            )
 
 
 def dump_manifest(apk: Path) -> str:
@@ -239,6 +297,8 @@ def check_mobile(apk: Path) -> list[str]:
             f"mobile APK lost Wear capability {WEAR_CAPABILITY!r} "
             "(check android/mobile/src/main/res/raw/keep.xml)"
         )
+
+    assert_dex_no_arg_constructors(apk, MOBILE_REQUIRED_DEX_INIT_CLASSES)
 
     size_mib = apk.stat().st_size / (1024 * 1024)
     return [
