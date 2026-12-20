@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
@@ -101,6 +102,10 @@ import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.ClientCert
 import tech.printbuddy.mobile.phone.data.net.CustomCa
 import tech.printbuddy.mobile.phone.data.net.DateTimeUtils
+import tech.printbuddy.mobile.phone.data.net.PairingParseResult
+import tech.printbuddy.mobile.phone.data.net.PairingPayload
+import tech.printbuddy.mobile.phone.data.net.PairingPayloadParser
+import tech.printbuddy.mobile.phone.data.net.PairingSource
 import tech.printbuddy.mobile.phone.data.net.TlsFactory
 import tech.printbuddy.mobile.phone.data.repo.ServerProbeResult
 import tech.printbuddy.mobile.phone.data.store.AuthMode
@@ -144,6 +149,8 @@ fun SetupScreen(
     container: PrintbuddyContainer,
     initialProfile: ServerProfile?,
     needsReauth: Boolean,
+    pendingPairingPrefill: PairingPayload? = null,
+    onConsumePairingPrefill: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -204,6 +211,8 @@ fun SetupScreen(
     var showApiKey by remember { mutableStateOf(false) }
 
     var isSigningIn by remember { mutableStateOf(false) }
+    var isScanningQr by remember { mutableStateOf(false) }
+    var pendingQrPairing by remember { mutableStateOf<PairingPayload?>(null) }
     var authError by remember { mutableStateOf<String?>(null) }
     var activeOidc by remember { mutableStateOf<OidcRequest?>(null) }
 
@@ -309,10 +318,35 @@ fun SetupScreen(
         }
     }
 
+    fun resetProbeState() {
+        probeGeneration++
+        isProbing = false
+        probeResult = null
+        probeError = null
+        probeNeedsEdgeSignIn = null
+        lastEdgeTarget = null
+        authError = null
+        pending2fa = null
+        twoFaCode = ""
+        twoFaInfo = null
+    }
+
     LaunchedEffect(Unit) {
         if (needsReauth && initialBaseUrl.isNotBlank() && !needsCertReimport && !needsEdgeReimport) {
             runProbe(initialBaseUrl)
         }
+    }
+
+    LaunchedEffect(pendingPairingPrefill) {
+        val prefill = pendingPairingPrefill ?: return@LaunchedEffect
+        urlInput = prefill.serverUrl
+        if (!prefill.apiKey.isNullOrBlank()) {
+            apiKey = prefill.apiKey
+            authTab = AuthTab.API_KEY
+        }
+        tlsExpanded = true
+        resetProbeState()
+        onConsumePairingPrefill()
     }
 
     suspend fun completeSignIn(
@@ -629,17 +663,13 @@ fun SetupScreen(
                         value = urlInput,
                         onValueChange = { next ->
                             if (next != urlInput) {
+                                val prev = urlInput
                                 urlInput = next
-                                probeGeneration++
-                                isProbing = false
-                                probeResult = null
-                                probeError = null
-                                probeNeedsEdgeSignIn = null
-                                lastEdgeTarget = null
-                                authError = null
-                                pending2fa = null
-                                twoFaCode = ""
-                                twoFaInfo = null
+                                if (prev.isNotBlank() && !isSameServerOriginOrUpgrade(prev, next)) {
+                                    apiKey = ""
+                                    password = ""
+                                }
+                                resetProbeState()
                             }
                         },
                         label = { Text(text = "Server URL") },
@@ -655,7 +685,7 @@ fun SetupScreen(
                     )
                     Button(
                         onClick = { runProbe() },
-                        enabled = !isProbing && !isSigningIn && urlInput.isNotBlank(),
+                        enabled = !isProbing && !isSigningIn && !isScanningQr && urlInput.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (isProbing) {
@@ -670,6 +700,73 @@ fun SetupScreen(
                             Text(text = if (probeResult != null) "Test connection" else "Connect")
                         }
                     }
+
+                    FilledTonalButton(
+                        onClick = {
+                            if (isScanningQr || isProbing || isSigningIn) return@FilledTonalButton
+                            isScanningQr = true
+                            probeError = null
+                            authError = null
+                            scope.launch {
+                                try {
+                                    when (val scan = QrCodeScanner.scanQrCode(context)) {
+                                        is QrScanOutcome.Scanned -> {
+                                            when (
+                                                val parsed = PairingPayloadParser.parse(
+                                                    raw = scan.rawValue,
+                                                    allowBareServerUrl = true,
+                                                )
+                                            ) {
+                                                is PairingParseResult.Valid -> {
+                                                    val payload = parsed.payload
+                                                    if (payload.source == PairingSource.SERVER_URL ||
+                                                        payload.apiKey.isNullOrEmpty()
+                                                    ) {
+                                                        val prev = urlInput
+                                                        urlInput = payload.serverUrl
+                                                        if (prev.isNotBlank() &&
+                                                            !isSameServerOriginOrUpgrade(prev, payload.serverUrl)
+                                                        ) {
+                                                            apiKey = ""
+                                                            password = ""
+                                                        }
+                                                        resetProbeState()
+                                                        runProbe(payload.serverUrl)
+                                                    } else {
+                                                        pendingQrPairing = payload
+                                                    }
+                                                }
+                                                is PairingParseResult.Invalid -> {
+                                                    probeError = parsed.message
+                                                }
+                                            }
+                                        }
+                                        QrScanOutcome.Cancelled -> Unit
+                                        is QrScanOutcome.Unavailable -> {
+                                            probeError = scan.message
+                                        }
+                                    }
+                                } finally {
+                                    isScanningQr = false
+                                }
+                            }
+                        },
+                        enabled = !isProbing && !isSigningIn && !isScanningQr,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                        Text(text = if (isScanningQr) "Opening scanner…" else "Scan pairing QR code")
+                    }
+                    Text(
+                        text = "Scan the QR code from Printbuddy Settings → Mobile or API Keys.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
 
                     val currentProbeError = probeError
                     if (currentProbeError != null) {
@@ -1130,6 +1227,33 @@ fun SetupScreen(
                 }
             }
         }
+    }
+
+    val qrPayload = pendingQrPairing
+    if (qrPayload != null) {
+        PairingConfirmDialog(
+            container = container,
+            payload = qrPayload,
+            currentProfile = initialProfile,
+            caOverride = caFor(qrPayload.serverUrl),
+            clientCertOverride = certFor(qrPayload.serverUrl),
+            edgeOverride = edgeFor(qrPayload.serverUrl),
+            useOverrides = caModified || certModified || edgeModified,
+            onPaired = { pendingQrPairing = null },
+            onNeedsTlsOrEdge = { failedPayload, err ->
+                pendingQrPairing = null
+                urlInput = failedPayload.serverUrl
+                if (!failedPayload.apiKey.isNullOrBlank()) {
+                    apiKey = failedPayload.apiKey
+                    authTab = AuthTab.API_KEY
+                }
+                tlsExpanded = true
+                probeResult = null
+                probeError = err.takeIf { it.isNotBlank() }
+                runProbe(failedPayload.serverUrl)
+            },
+            onDismiss = { pendingQrPairing = null },
+        )
     }
 
     if (showPasteCaDialog) {

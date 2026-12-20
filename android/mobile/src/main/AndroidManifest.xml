@@ -9,9 +9,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <!-- Do not hide the app from Wi-Fi-less devices (e.g. Ethernet-only tablets). -->
+    <!-- Do not hide the app from Wi-Fi-less or NFC-less devices (e.g. tablets). -->
     <uses-feature
         android:name="android.hardware.wifi"
+        android:required="false" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature
+        android:name="android.hardware.nfc"
         android:required="false" />
     <!-- Print alarm full-screen alert over the lock screen. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -68,6 +72,33 @@
                 <data android:mimeType="text/x.gcode" />
                 <data android:mimeType="application/x-gcode" />
                 <data android:mimeType="application/step" />
+            </intent-filter>
+            <!-- Open 3D model files directly from Android file managers. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="model/*" />
+                <data android:mimeType="application/sla" />
+                <data android:mimeType="application/vnd.ms-pki.stl" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="text/x-gcode" />
+                <data android:mimeType="text/x.gcode" />
+                <data android:mimeType="application/x-gcode" />
+                <data android:mimeType="application/step" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <!-- Server pairing deep links (e.g. scanned via the phone's Camera app). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="pair"
+                    android:scheme="printbuddy" />
+                <data
+                    android:host="config"
+                    android:scheme="printbuddy" />
             </intent-filter>
         </activity>
 

@@ -27,6 +27,7 @@ import tech.printbuddy.mobile.phone.data.model.SpoolCreateUpdate
 import tech.printbuddy.mobile.phone.data.model.SpoolUsageEntry
 import tech.printbuddy.mobile.phone.data.model.SpoolmanStatus
 import tech.printbuddy.mobile.phone.data.model.StorageLocation
+import tech.printbuddy.mobile.phone.data.model.normalizeTagUid
 import tech.printbuddy.mobile.phone.data.model.asIntList
 import tech.printbuddy.mobile.phone.data.model.asIntOrNull
 import tech.printbuddy.mobile.phone.data.model.asList
@@ -400,6 +401,36 @@ class InventoryRepository(private val api: PrintbuddyApiClient) {
     suspend fun resetConsumedCounter(spoolId: Int, backend: InventoryBackend? = null) {
         val resolved = resolveBackend(backend)
         api.post("${spoolsBase(resolved)}/$spoolId/reset-consumed-counter")
+    }
+
+    /**
+     * Links an NFC/RFID tag UID to an existing spool:
+     * - Native: `PATCH /api/v1/inventory/spools/{id}/link-tag`
+     * - Spoolman: `PATCH /api/v1/spoolman/inventory/spools/{id}/tag`
+     */
+    suspend fun linkSpoolTag(
+        spoolId: Int,
+        tagUid: String,
+        tagType: String? = null,
+        dataOrigin: String? = null,
+        backend: InventoryBackend? = null,
+    ) {
+        val cleanUid = normalizeTagUid(tagUid)
+        require(cleanUid.length >= 8 && cleanUid.length % 2 == 0) {
+            "NFC tag UID must be at least 8 even hex characters"
+        }
+        val resolved = resolveBackend(backend)
+        if (resolved == InventoryBackend.SPOOLMAN) {
+            val body = JSONObject().put("tag_uid", cleanUid)
+            api.patch("$ENDPOINT_SPOOLMAN_SPOOLS/$spoolId/tag", jsonBody = body.toString())
+        } else {
+            val body = JSONObject().apply {
+                put("tag_uid", cleanUid)
+                tagType?.trim()?.takeIf { it.isNotEmpty() }?.let { put("tag_type", it) }
+                dataOrigin?.trim()?.takeIf { it.isNotEmpty() }?.let { put("data_origin", it) }
+            }
+            api.patch("$ENDPOINT_NATIVE_SPOOLS/$spoolId/link-tag", jsonBody = body.toString())
+        }
     }
 
     /** `GET .../spools/{id}/usage`. Spoolman `404`/`405` returns empty. */

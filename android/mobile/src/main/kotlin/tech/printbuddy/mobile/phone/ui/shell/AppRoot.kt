@@ -84,6 +84,9 @@ import tech.printbuddy.mobile.SharedImportPayload
 import tech.printbuddy.mobile.phone.PrintbuddyContainer
 import tech.printbuddy.mobile.phone.Session
 import tech.printbuddy.mobile.phone.data.model.ServerFlavor
+import tech.printbuddy.mobile.phone.data.net.PairingParseResult
+import tech.printbuddy.mobile.phone.data.net.PairingPayload
+import tech.printbuddy.mobile.phone.data.net.PairingPayloadParser
 import tech.printbuddy.mobile.phone.data.store.AuthMode
 import tech.printbuddy.mobile.phone.data.store.CurrentUser
 import tech.printbuddy.mobile.phone.data.store.EdgeAccessConfig
@@ -113,6 +116,7 @@ import tech.printbuddy.mobile.phone.ui.settings.ServerNotificationsScreen
 import tech.printbuddy.mobile.phone.ui.settings.ServerSettingsScreen
 import tech.printbuddy.mobile.phone.ui.setup.EdgeAccessWebViewDialog
 import tech.printbuddy.mobile.phone.ui.setup.EdgeServiceTokenDialog
+import tech.printbuddy.mobile.phone.ui.setup.PairingConfirmDialog
 import tech.printbuddy.mobile.phone.ui.setup.SetupScreen
 import tech.printbuddy.mobile.phone.ui.theme.PrintbuddyPhoneTheme
 import tech.printbuddy.mobile.phone.ui.webimport.WebImportScreen
@@ -191,6 +195,9 @@ fun AppRoot(
 
     var edgeWebViewPrompt by remember { mutableStateOf<EdgeAccessPrompt?>(null) }
     var edgeTokenPrompt by remember { mutableStateOf<EdgeAccessPrompt?>(null) }
+    var pendingDeepLinkPairing by remember { mutableStateOf<PairingPayload?>(null) }
+    var deepLinkPairingError by remember { mutableStateOf<String?>(null) }
+    var setupPairingPrefill by remember { mutableStateOf<PairingPayload?>(null) }
 
     LaunchedEffect(edgePrompt) {
         if (edgePrompt == null) {
@@ -198,6 +205,23 @@ fun AppRoot(
             edgeTokenPrompt = null
         }
     }
+
+    LaunchedEffect(pendingSharedImport?.nonce) {
+        val rawPairing = pendingSharedImport?.pairingUri ?: return@LaunchedEffect
+        onConsumePendingSharedImport()
+        when (val parsed = PairingPayloadParser.parse(rawPairing, allowBareServerUrl = false)) {
+            is PairingParseResult.Valid -> {
+                deepLinkPairingError = null
+                pendingDeepLinkPairing = parsed.payload
+            }
+            is PairingParseResult.Invalid -> {
+                pendingDeepLinkPairing = null
+                deepLinkPairingError = parsed.message
+            }
+        }
+    }
+
+    val pendingFileOrTextImport = pendingSharedImport?.takeIf { it.pairingUri == null }
 
     PrintbuddyPhoneTheme(
         darkTheme = darkTheme,
@@ -213,6 +237,8 @@ fun AppRoot(
                     container = container,
                     initialProfile = profile,
                     needsReauth = needsReauth,
+                    pendingPairingPrefill = setupPairingPrefill,
+                    onConsumePairingPrefill = { setupPairingPrefill = null },
                 )
             } else {
                 key(activeSession.profile.baseUrl, activeSession.profile.authMode.name) {
@@ -224,12 +250,58 @@ fun AppRoot(
                         serverVersion = serverInfo?.displayVersion ?: serverVersion,
                         pendingPrinterId = pendingPrinterId,
                         onConsumePendingPrinter = onConsumePendingPrinter,
-                        pendingSharedImport = pendingSharedImport,
+                        pendingSharedImport = pendingFileOrTextImport,
                         onConsumePendingSharedImport = onConsumePendingSharedImport,
+                        onRoutePairingToSetup = { failedPayload ->
+                            setupPairingPrefill = failedPayload
+                            container.signOut(keepUrl = false)
+                        },
                         onExit = onExit,
                     )
                 }
             }
+        }
+
+        val activePairing = pendingDeepLinkPairing
+        val pairingError = deepLinkPairingError
+        if (activePairing != null) {
+            key(activePairing) {
+                PairingConfirmDialog(
+                    container = container,
+                    payload = activePairing,
+                    currentProfile = activeSession?.profile ?: profile,
+                    onPaired = {
+                        if (pendingDeepLinkPairing == activePairing) {
+                            pendingDeepLinkPairing = null
+                        }
+                    },
+                    onNeedsTlsOrEdge = { failedPayload, _ ->
+                        if (pendingDeepLinkPairing == activePairing) {
+                            pendingDeepLinkPairing = null
+                        }
+                        setupPairingPrefill = failedPayload
+                        if (activeSession != null) {
+                            container.signOut(keepUrl = false)
+                        }
+                    },
+                    onDismiss = {
+                        if (pendingDeepLinkPairing == activePairing) {
+                            pendingDeepLinkPairing = null
+                        }
+                    },
+                )
+            }
+        } else if (pairingError != null) {
+            AlertDialog(
+                onDismissRequest = { deepLinkPairingError = null },
+                title = { Text("Invalid pairing link") },
+                text = { Text(pairingError) },
+                confirmButton = {
+                    TextButton(onClick = { deepLinkPairingError = null }) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                },
+            )
         }
 
         val activeWebView = edgeWebViewPrompt
@@ -324,6 +396,7 @@ private fun SignedInShell(
     onConsumePendingPrinter: () -> Unit,
     pendingSharedImport: SharedImportPayload?,
     onConsumePendingSharedImport: () -> Unit,
+    onRoutePairingToSetup: (PairingPayload) -> Unit,
     onExit: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -629,6 +702,7 @@ private fun SignedInShell(
                             container = container,
                             onBack = ::pop,
                             onOpenNotifications = { push(PhoneRoute.AppNotifications) },
+                            onRoutePairingToSetup = onRoutePairingToSetup,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Watch
@@ -65,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,10 +100,16 @@ import tech.printbuddy.mobile.PrintAlarm
 import tech.printbuddy.mobile.R
 import tech.printbuddy.mobile.phone.PrintbuddyContainer
 import tech.printbuddy.mobile.phone.bg.NotificationHelper
+import tech.printbuddy.mobile.phone.data.net.PairingParseResult
+import tech.printbuddy.mobile.phone.data.net.PairingPayload
+import tech.printbuddy.mobile.phone.data.net.PairingPayloadParser
 import tech.printbuddy.mobile.phone.data.store.NotificationPrefs
 import tech.printbuddy.mobile.phone.data.store.ThemeMode
 import tech.printbuddy.mobile.phone.ui.common.ConfirmDialog
 import tech.printbuddy.mobile.phone.ui.common.SectionHeader
+import tech.printbuddy.mobile.phone.ui.setup.PairingConfirmDialog
+import tech.printbuddy.mobile.phone.ui.setup.QrCodeScanner
+import tech.printbuddy.mobile.phone.ui.setup.QrScanOutcome
 import tech.printbuddy.mobile.phone.ui.theme.AccentPreset
 
 private val LOW_FILAMENT_STEPS = listOf(5, 10, 15, 20)
@@ -118,6 +126,7 @@ fun AppSettingsScreen(
     container: PrintbuddyContainer,
     onBack: () -> Unit,
     onOpenNotifications: (() -> Unit)? = null,
+    onRoutePairingToSetup: ((PairingPayload) -> Unit)? = null,
     notificationsOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -133,6 +142,8 @@ fun AppSettingsScreen(
     var hasNotifPermission by remember { mutableStateOf(container.notificationHelper.hasPermission()) }
     var canFullScreen by remember { mutableStateOf(PrintAlarm.canUseFullScreenIntent(context)) }
     var isSyncingWatch by remember { mutableStateOf(false) }
+    var isScanningQr by remember { mutableStateOf(false) }
+    var pendingQrPairing by remember { mutableStateOf<PairingPayload?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var humidityDraft by remember(prefs.humidityThreshold) {
         mutableFloatStateOf(prefs.humidityThreshold.toFloat().coerceIn(30f, 80f))
@@ -873,6 +884,49 @@ fun AppSettingsScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        FilledTonalButton(
+                            onClick = {
+                                if (isScanningQr) return@FilledTonalButton
+                                isScanningQr = true
+                                scope.launch {
+                                    try {
+                                        when (val scan = QrCodeScanner.scanQrCode(context)) {
+                                            is QrScanOutcome.Scanned -> {
+                                                when (
+                                                    val parsed = PairingPayloadParser.parse(
+                                                        raw = scan.rawValue,
+                                                        allowBareServerUrl = false,
+                                                    )
+                                                ) {
+                                                    is PairingParseResult.Valid -> {
+                                                        pendingQrPairing = parsed.payload
+                                                    }
+                                                    is PairingParseResult.Invalid -> {
+                                                        snackbarHostState.showSnackbar(parsed.message)
+                                                    }
+                                                }
+                                            }
+                                            QrScanOutcome.Cancelled -> Unit
+                                            is QrScanOutcome.Unavailable -> {
+                                                snackbarHostState.showSnackbar(scan.message)
+                                            }
+                                        }
+                                    } finally {
+                                        isScanningQr = false
+                                    }
+                                }
+                            },
+                            enabled = !isScanningQr,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                            Text(text = if (isScanningQr) "Opening scanner…" else "Scan pairing QR code")
+                        }
                         OutlinedButton(
                             onClick = { showSignOutConfirm = true },
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -895,6 +949,36 @@ fun AppSettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+
+    val qrPairing = pendingQrPairing
+    if (qrPairing != null) {
+        key(qrPairing) {
+            PairingConfirmDialog(
+                container = container,
+                payload = qrPairing,
+                currentProfile = profile,
+                onPaired = {
+                    if (pendingQrPairing == qrPairing) {
+                        pendingQrPairing = null
+                    }
+                    scope.launch { snackbarHostState.showSnackbar("Paired with ${qrPairing.hostDisplay}.") }
+                },
+                onNeedsTlsOrEdge = onRoutePairingToSetup?.let { routeToSetup ->
+                    { failedPayload, _ ->
+                        if (pendingQrPairing == qrPairing) {
+                            pendingQrPairing = null
+                        }
+                        routeToSetup(failedPayload)
+                    }
+                },
+                onDismiss = {
+                    if (pendingQrPairing == qrPairing) {
+                        pendingQrPairing = null
+                    }
+                },
+            )
         }
     }
 

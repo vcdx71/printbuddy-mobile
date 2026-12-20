@@ -779,7 +779,7 @@ fun WebImportScreen(
                     }
 
                     Text(
-                        text = "Or paste (or share from any app) an HTTPS link to MakerWorld or another public 3D model site, or share a .3mf, .stl, .gcode, or .zip file.",
+                        text = "Or paste (or share from any app) an HTTPS link to MakerWorld or another public 3D model site, or share/open a .3mf, .stl, .gcode, .step, or .zip file.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

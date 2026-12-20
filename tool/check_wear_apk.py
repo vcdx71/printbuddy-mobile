@@ -87,8 +87,12 @@ MOBILE_FORBIDDEN_PERMISSIONS = [
     "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
     "VIBRATE",
     "CAMERA",
-    "NFC",
     "CHANGE_WIFI_MULTICAST_STATE",
+]
+
+WEAR_FORBIDDEN_PERMISSIONS = [
+    "CAMERA",
+    "NFC",
 ]
 
 WEAR_CAPABILITY = "printbuddy_phone_app"
@@ -191,6 +195,14 @@ def check_wear(apk: Path) -> list[str]:
         )
     if '"android.intent.action.SEND"' in manifest:
         raise Failure("wear manifest must not declare ACTION_SEND share target (phone only)")
+    bad_wear_perms = [
+        p for p in WEAR_FORBIDDEN_PERMISSIONS if f'"android.permission.{p}"' in manifest
+    ]
+    if bad_wear_perms:
+        raise Failure(
+            "wear manifest declares disallowed phone-only permissions:\n  "
+            + "\n  ".join(bad_wear_perms)
+        )
 
     size_mib = apk.stat().st_size / (1024 * 1024)
     return [

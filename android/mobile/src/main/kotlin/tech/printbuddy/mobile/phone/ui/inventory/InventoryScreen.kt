@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -103,6 +104,7 @@ import tech.printbuddy.mobile.phone.data.model.EXTERNAL_HOLDER_UNIT
 import tech.printbuddy.mobile.phone.data.model.FilamentSpool
 import tech.printbuddy.mobile.phone.data.model.InventoryBackend
 import tech.printbuddy.mobile.phone.data.model.LocalPreset
+import tech.printbuddy.mobile.phone.data.model.OfdSpoolPrefill
 import tech.printbuddy.mobile.phone.data.model.PrinterStatus
 import tech.printbuddy.mobile.phone.data.model.PrinterWithStatus
 import tech.printbuddy.mobile.phone.data.model.SlotConfigOutcome
@@ -120,6 +122,7 @@ import tech.printbuddy.mobile.phone.data.model.rackSlotCount
 import tech.printbuddy.mobile.phone.data.model.unitAmsType
 import tech.printbuddy.mobile.phone.data.net.ApiException
 import tech.printbuddy.mobile.phone.data.net.WsEvent
+import tech.printbuddy.mobile.phone.data.nfc.OPENPRINTTAG_DATA_ORIGIN
 import tech.printbuddy.mobile.phone.data.repo.BulkSpoolOutcome
 import tech.printbuddy.mobile.phone.data.repo.SpoolBulkPatch
 import tech.printbuddy.mobile.phone.data.store.AuthMode
@@ -186,6 +189,9 @@ fun InventoryScreen(
     var bulkBusy by remember(session) { mutableStateOf(false) }
 
     var showCreateSheet by remember { mutableStateOf(false) }
+    var createPrefill by remember { mutableStateOf<OfdSpoolPrefill?>(null) }
+    var showNfcScanSheet by remember { mutableStateOf(false) }
+    var linkingNfcTag by remember { mutableStateOf(false) }
     var editingSpool by remember { mutableStateOf<FilamentSpool?>(null) }
     var savingSpool by remember { mutableStateOf(false) }
     var sheetError by remember { mutableStateOf<String?>(null) }
@@ -300,6 +306,8 @@ fun InventoryScreen(
                     archiveTarget = null
                     assignTarget = null
                     editingSpool = null
+                    showNfcScanSheet = false
+                    createPrefill = null
                 }
             }
         } catch (e: CancellationException) {
@@ -705,6 +713,16 @@ fun InventoryScreen(
                         }
                     },
                     actions = {
+                        if (selectedTab == TAB_SPOOLS) {
+                            IconButton(
+                                onClick = { showNfcScanSheet = true },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Nfc,
+                                    contentDescription = "Scan OpenPrintTag",
+                                )
+                            }
+                        }
                         TextButton(onClick = onOpenOfdBrowser) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoStories,
@@ -792,6 +810,7 @@ fun InventoryScreen(
                 ExtendedFloatingActionButton(
                     onClick = {
                         sheetError = null
+                        createPrefill = null
                         showCreateSheet = true
                     },
                     icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
@@ -991,30 +1010,77 @@ fun InventoryScreen(
 
     val activeEdit = editingSpool
     if (showCreateSheet || activeEdit != null) {
+        val activePrefill = if (activeEdit == null) createPrefill else null
         SpoolEditSheet(
             initialSpool = activeEdit,
+            prefill = activePrefill,
             backend = backend,
             saving = savingSpool,
             errorMessage = sheetError,
             onDismiss = {
                 if (!savingSpool) {
                     showCreateSheet = false
+                    createPrefill = null
                     editingSpool = null
                     sheetError = null
                 }
             },
             onOpenOfdBrowser = if (activeEdit == null) onOpenOfdBrowser else null,
+            onScanNfc = if (activeEdit == null) {
+                {
+                    showCreateSheet = false
+                    createPrefill = null
+                    showNfcScanSheet = true
+                }
+            } else {
+                null
+            },
             onSave = { request ->
+                val targetBackend = backend
                 scope.launch {
                     savingSpool = true
                     sheetError = null
                     try {
                         if (activeEdit == null) {
-                            session.inventory.createSpool(request, backend = backend)
+                            val created = session.inventory.createSpool(request, backend = targetBackend)
+                            val scannedUid = activePrefill?.tagUid?.takeIf { it.isNotBlank() }
+                            var tagLinked = false
+                            var linkWarning: String? = null
+                            if (scannedUid != null) {
+                                if (created.id > 0) {
+                                    try {
+                                        session.inventory.linkSpoolTag(
+                                            spoolId = created.id,
+                                            tagUid = scannedUid,
+                                            tagType = if (activePrefill.dataOrigin == OPENPRINTTAG_DATA_ORIGIN) {
+                                                OPENPRINTTAG_DATA_ORIGIN
+                                            } else {
+                                                null
+                                            },
+                                            dataOrigin = activePrefill.dataOrigin,
+                                            backend = targetBackend,
+                                        )
+                                        tagLinked = true
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        linkWarning = formatInventoryError(e, "Could not link NFC tag.")
+                                    }
+                                } else {
+                                    linkWarning = "Server did not return a spool ID."
+                                }
+                            }
                             showCreateSheet = false
-                            showSnack("Spool added.")
+                            createPrefill = null
+                            showSnack(
+                                when {
+                                    linkWarning != null -> "Spool added, but tag not linked: $linkWarning"
+                                    tagLinked -> "Spool added and NFC tag linked."
+                                    else -> "Spool added."
+                                },
+                            )
                         } else {
-                            session.inventory.updateSpool(activeEdit.id, request, backend = backend)
+                            session.inventory.updateSpool(activeEdit.id, request, backend = targetBackend)
                             editingSpool = null
                             showSnack("Spool updated.")
                         }
@@ -1028,6 +1094,54 @@ fun InventoryScreen(
                         )
                     } finally {
                         savingSpool = false
+                    }
+                }
+            },
+        )
+    }
+
+    if (showNfcScanSheet) {
+        OpenPrintTagScanSheet(
+            spools = spools,
+            canEdit = canEdit,
+            linkingBusy = linkingNfcTag,
+            onDismiss = { showNfcScanSheet = false },
+            onAddSpool = { prefill ->
+                showNfcScanSheet = false
+                sheetError = null
+                createPrefill = prefill
+                showCreateSheet = true
+            },
+            onEditSpool = { spool ->
+                showNfcScanSheet = false
+                sheetError = null
+                editingSpool = spool
+            },
+            onAssignSpool = { spool ->
+                showNfcScanSheet = false
+                assignTarget = spool
+            },
+            onLinkTagToSpool = { spool, tagUid, isOpenPrintTag ->
+                val targetBackend = backend
+                scope.launch {
+                    linkingNfcTag = true
+                    try {
+                        session.inventory.linkSpoolTag(
+                            spoolId = spool.id,
+                            tagUid = tagUid,
+                            tagType = if (isOpenPrintTag) OPENPRINTTAG_DATA_ORIGIN else null,
+                            dataOrigin = if (isOpenPrintTag) OPENPRINTTAG_DATA_ORIGIN else "nfc_link",
+                            backend = targetBackend,
+                        )
+                        showNfcScanSheet = false
+                        showSnack("NFC tag linked to ${spoolDisplayTitle(spool)}.")
+                        loadSpools(silent = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        showSnack(formatInventoryError(e, "Could not link NFC tag."))
+                    } finally {
+                        linkingNfcTag = false
                     }
                 }
             },

@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import tech.printbuddy.mobile.phone.data.model.OfdSpoolPrefill
 import tech.printbuddy.mobile.phone.data.model.SpoolCreateUpdate
 import tech.printbuddy.mobile.phone.data.net.ApiErrorCode
 import tech.printbuddy.mobile.phone.data.net.ApiException
+import tech.printbuddy.mobile.phone.data.nfc.OPENPRINTTAG_DATA_ORIGIN
 import tech.printbuddy.mobile.phone.ui.common.FilamentSwatch
 import tech.printbuddy.mobile.phone.ui.common.parseFilamentColor
 import kotlin.math.roundToInt
@@ -109,6 +111,7 @@ internal fun SpoolEditSheet(
     onDismiss: () -> Unit,
     onSave: (SpoolCreateUpdate) -> Unit,
     onOpenOfdBrowser: (() -> Unit)? = null,
+    onScanNfc: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEdit = initialSpool != null
@@ -121,10 +124,12 @@ internal fun SpoolEditSheet(
             ?: "1000"
     }
     val initialRemainingText = remember(stateKey) {
-        if (initialSpool != null && initialSpool.labelWeight > 0) {
-            initialSpool.remainingWeight.roundToInt().toString()
-        } else {
-            ""
+        when {
+            initialSpool != null && initialSpool.labelWeight > 0 ->
+                initialSpool.remainingWeight.roundToInt().toString()
+            prefill?.remainingWeight != null ->
+                prefill.remainingWeight.roundToInt().toString()
+            else -> ""
         }
     }
 
@@ -147,7 +152,8 @@ internal fun SpoolEditSheet(
     var labelWeightText by remember(stateKey) { mutableStateOf(initialLabelText) }
     var remainingWeightText by remember(stateKey) { mutableStateOf(initialRemainingText) }
     var coreWeightText by remember(stateKey) {
-        mutableStateOf(initialSpool?.coreWeight?.takeIf { it > 0 }?.toString().orEmpty())
+        val core = initialSpool?.coreWeight?.takeIf { it > 0 } ?: prefill?.coreWeight?.takeIf { it > 0 }
+        mutableStateOf(core?.toString().orEmpty())
     }
     var nozzleMinText by remember(stateKey) {
         mutableStateOf((initialSpool?.nozzleTempMin ?: prefill?.nozzleTempMin)?.toString().orEmpty())
@@ -156,13 +162,13 @@ internal fun SpoolEditSheet(
         mutableStateOf((initialSpool?.nozzleTempMax ?: prefill?.nozzleTempMax)?.toString().orEmpty())
     }
     var storageLocation by remember(stateKey) {
-        mutableStateOf(initialSpool?.storageLocation.orEmpty())
+        mutableStateOf(initialSpool?.storageLocation ?: prefill?.storageLocation.orEmpty())
     }
     var materialNumber by remember(stateKey) {
         mutableStateOf(initialSpool?.materialNumber.orEmpty())
     }
     var note by remember(stateKey) {
-        mutableStateOf(initialSpool?.note.orEmpty())
+        mutableStateOf(initialSpool?.note ?: prefill?.note.orEmpty())
     }
     var validationError by remember(stateKey) { mutableStateOf<String?>(null) }
 
@@ -209,22 +215,78 @@ internal fun SpoolEditSheet(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!isEdit && prefill == null && onOpenOfdBrowser != null) {
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenOfdBrowser()
-                        },
-                        enabled = !saving,
+                if (!isEdit && prefill == null && (onOpenOfdBrowser != null || onScanNfc != null)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onScanNfc != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onScanNfc()
+                                },
+                                enabled = !saving,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Nfc,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                                )
+                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                                Text("Scan NFC", maxLines = 1)
+                            }
+                        }
+                        if (onOpenOfdBrowser != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onOpenOfdBrowser()
+                                },
+                                enabled = !saving,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoStories,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                                )
+                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                                Text("OFD catalog", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                val linkedTagUid = if (!isEdit) prefill?.tagUid?.takeIf { it.isNotBlank() } else null
+                if (linkedTagUid != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.IconSize),
-                        )
-                        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                        Text("Browse OFD catalog")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Nfc,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (prefill?.dataOrigin == OPENPRINTTAG_DATA_ORIGIN) {
+                                    "OpenPrintTag scanned · NFC tag $linkedTagUid will link on save"
+                                } else {
+                                    "NFC tag $linkedTagUid will link on save"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                     }
                 }
 
@@ -667,6 +729,7 @@ internal fun SpoolEditSheet(
                                 brand = brandVal,
                                 colorName = colorNameVal,
                                 rgba = normalizedRgba,
+                                extraColors = if (!isEdit) prefill?.extraColors else null,
                                 labelWeight = labelWeight,
                                 weightUsed = weightUsed,
                                 coreWeight = coreWeight,

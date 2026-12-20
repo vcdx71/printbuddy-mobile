@@ -121,6 +121,8 @@ dependencies {
 
     // Phone↔watch Data Layer (matches :wear version).
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // Play Services QR code scanner (no CAMERA permission or bundled ML models).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     val coroutinesVersion = "1.10.2"
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion")
