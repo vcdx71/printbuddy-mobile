@@ -1,0 +1,3 @@
+• Scan Printbuddy pairing QR codes on Setup or in App settings (no camera permission needed), or open printbuddy://pair links from your camera app.
+• Scan OpenPrintTag NFC filament spools (ISO 15693 SLIX2 & NDEF) in Filaments to match existing spools, pre-fill new spools, and link NFC tag UIDs.
+• Tap .3mf, .stl, .gcode, .step, or .obj files in Android file managers to open and upload them directly into your Printbuddy Library.
